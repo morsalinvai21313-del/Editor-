@@ -11,10 +11,14 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.R
 import com.example.databinding.PanelShapeStudioBinding
 import com.example.engine.ColorStudioManager
+import com.example.model.GradientType
+import com.example.model.ShapeBooleanOp
 import com.example.model.ShapeCategory
 import com.example.model.ShapeEmbossMode
 import com.example.model.ShapeType
+import com.example.model.StrokeAlignment
 import com.example.model.StrokeStyleMode
+import com.example.model.VectorToolMode
 import com.example.ui.editor.ColorPickerDialogHelper
 import com.example.ui.editor.EditorUiState
 import com.example.ui.editor.EditorViewModel
@@ -23,16 +27,20 @@ import com.example.ui.editor.EyedropperTarget
 import com.example.ui.editor.adapters.ColorSwatchAdapter
 import com.example.ui.editor.adapters.ShapeAdapter
 import com.example.ui.editor.adapters.SwatchOption
+import com.google.android.material.snackbar.Snackbar
 import kotlin.math.roundToInt
 
 class ShapeStudioPanelController(
     private val activity: AppCompatActivity,
     private val binding: PanelShapeStudioBinding,
-    private val viewModel: EditorViewModel
+    private val viewModel: EditorViewModel,
+    private val onRequestImportSvg: () -> Unit = {},
+    private val onRequestExportSvg: () -> Unit = {}
 ) {
 
     enum class ShapeTab(val labelRes: Int) {
         SHAPES(R.string.shape_tab_shapes),
+        VECTOR(R.string.shape_tab_vector),
         FILL(R.string.shape_tab_fill),
         STROKE(R.string.shape_tab_stroke),
         EFFECTS(R.string.shape_tab_effects),
@@ -139,7 +147,7 @@ class ShapeStudioPanelController(
                 ColorStudioManager.recordRecentColor(activity, opt.colorInt)
                 viewModel.updateSelectedShape {
                     val width = if (it.strokeWidth <= 0f) 4f else it.strokeWidth
-                    it.copy(strokeColor = opt.colorInt, strokeWidth = width)
+                    it.copy(strokeColor = opt.colorInt, strokeWidth = width, strokeUseGradient = false)
                 }
             }
         }
@@ -157,6 +165,21 @@ class ShapeStudioPanelController(
         binding.sliderShapeOpacityQuick.addOnChangeListener { _, value, fromUser ->
             if (fromUser && !suppressCallbacks) {
                 viewModel.updateSelectedShape { it.copy(opacity = (value / 100f).coerceIn(0.1f, 1f)) }
+            }
+        }
+        binding.sliderPolygonSides.addOnChangeListener { _, value, fromUser ->
+            if (fromUser && !suppressCallbacks) {
+                viewModel.updateSelectedShape { it.copy(polygonSides = value.roundToInt().coerceIn(3, 16)) }
+            }
+        }
+        binding.sliderStarPoints.addOnChangeListener { _, value, fromUser ->
+            if (fromUser && !suppressCallbacks) {
+                viewModel.updateSelectedShape { it.copy(starPoints = value.roundToInt().coerceIn(3, 16)) }
+            }
+        }
+        binding.sliderStarInnerRadius.addOnChangeListener { _, value, fromUser ->
+            if (fromUser && !suppressCallbacks) {
+                viewModel.updateSelectedShape { it.copy(starInnerRadiusRatio = (value / 100f).coerceIn(0.15f, 0.85f)) }
             }
         }
 
@@ -181,12 +204,17 @@ class ShapeStudioPanelController(
         }
         binding.btnShapeGradLinear.setOnClickListener {
             viewModel.updateSelectedShape {
-                it.copy(useGradient = true, gradient = it.gradient.copy(enabled = true, isRadial = false))
+                it.copy(useGradient = true, gradient = it.gradient.copy(enabled = true, isRadial = false, gradientType = GradientType.LINEAR))
             }
         }
         binding.btnShapeGradRadial.setOnClickListener {
             viewModel.updateSelectedShape {
-                it.copy(useGradient = true, gradient = it.gradient.copy(enabled = true, isRadial = true))
+                it.copy(useGradient = true, gradient = it.gradient.copy(enabled = true, isRadial = true, gradientType = GradientType.RADIAL))
+            }
+        }
+        binding.btnShapeGradSweep.setOnClickListener {
+            viewModel.updateSelectedShape {
+                it.copy(useGradient = true, gradient = it.gradient.copy(enabled = true, isRadial = false, gradientType = GradientType.SWEEP))
             }
         }
         binding.btnShapeGradStop1.setOnClickListener { editGradStop(0) }
@@ -198,14 +226,29 @@ class ShapeStudioPanelController(
                 }
             }
         }
+        binding.sliderShapeFillOpacity.addOnChangeListener { _, value, fromUser ->
+            if (fromUser && !suppressCallbacks) {
+                viewModel.updateSelectedShape { it.copy(fillOpacity = (value / 100f).coerceIn(0f, 1f)) }
+            }
+        }
 
         // Stroke
         binding.btnShapeStrokePicker.setOnClickListener {
             val cur = viewModel.uiState.value.selectedShapeLayer()?.strokeColor ?: Color.WHITE
             ColorPickerDialogHelper.show(activity, cur) { chosen ->
                 viewModel.updateSelectedShape {
-                    it.copy(strokeColor = chosen, strokeWidth = if (it.strokeWidth <= 0f) 4f else it.strokeWidth)
+                    it.copy(strokeColor = chosen, strokeUseGradient = false, strokeWidth = if (it.strokeWidth <= 0f) 4f else it.strokeWidth)
                 }
+            }
+        }
+        binding.btnShapeStrokeGradientToggle.setOnClickListener {
+            viewModel.updateSelectedShape {
+                val width = if (it.strokeWidth <= 0f) 4f else it.strokeWidth
+                it.copy(
+                    strokeWidth = width,
+                    strokeUseGradient = !it.strokeUseGradient,
+                    strokeGradient = it.strokeGradient.copy(enabled = true)
+                )
             }
         }
         binding.btnShapeStrokeSolid.setOnClickListener {
@@ -217,9 +260,23 @@ class ShapeStudioPanelController(
         binding.btnShapeStrokeDotted.setOnClickListener {
             viewModel.updateSelectedShape { it.copy(strokeStyle = StrokeStyleMode.DOTTED) }
         }
+        binding.btnStrokeAlignCenter.setOnClickListener {
+            viewModel.updateSelectedShape { it.copy(strokeAlignment = StrokeAlignment.CENTER) }
+        }
+        binding.btnStrokeAlignInside.setOnClickListener {
+            viewModel.updateSelectedShape { it.copy(strokeAlignment = StrokeAlignment.INSIDE) }
+        }
+        binding.btnStrokeAlignOutside.setOnClickListener {
+            viewModel.updateSelectedShape { it.copy(strokeAlignment = StrokeAlignment.OUTSIDE) }
+        }
         binding.sliderShapeStrokeWidth.addOnChangeListener { _, value, fromUser ->
             if (fromUser && !suppressCallbacks) {
                 viewModel.updateSelectedShape { it.copy(strokeWidth = value) }
+            }
+        }
+        binding.sliderShapeStrokeOpacity.addOnChangeListener { _, value, fromUser ->
+            if (fromUser && !suppressCallbacks) {
+                viewModel.updateSelectedShape { it.copy(strokeOpacity = (value / 100f).coerceIn(0f, 1f)) }
             }
         }
         binding.sliderShapeCorner.addOnChangeListener { _, value, fromUser ->
@@ -259,6 +316,20 @@ class ShapeStudioPanelController(
         binding.sliderShapeShadowAngle.addOnChangeListener { _, v, f ->
             if (f && !suppressCallbacks) {
                 viewModel.updateSelectedShape { it.copy(shadow = it.shadow.copy(enabled = true, angleDegrees = v)) }
+            }
+        }
+        binding.btnShapeInnerShadowToggle.setOnClickListener {
+            viewModel.updateSelectedShape { it.copy(innerShadow = it.innerShadow.copy(enabled = !it.innerShadow.enabled)) }
+        }
+        binding.btnShapeInnerShadowColor.setOnClickListener {
+            val cur = viewModel.uiState.value.selectedShapeLayer()?.innerShadow?.colorInt ?: Color.BLACK
+            ColorPickerDialogHelper.show(activity, cur, R.string.shadow_color) { chosen ->
+                viewModel.updateSelectedShape { it.copy(innerShadow = it.innerShadow.copy(enabled = true, colorInt = chosen)) }
+            }
+        }
+        binding.sliderShapeInnerShadowBlur.addOnChangeListener { _, v, f ->
+            if (f && !suppressCallbacks) {
+                viewModel.updateSelectedShape { it.copy(innerShadow = it.innerShadow.copy(enabled = true, blurRadius = v)) }
             }
         }
 
@@ -446,6 +517,11 @@ class ShapeStudioPanelController(
                 viewModel.updateSelectedShape { it.copy(surface = it.surface.copy(directionalLightDegrees = v)) }
             }
         }
+        binding.sliderShapeBlur.addOnChangeListener { _, v, f ->
+            if (f && !suppressCallbacks) {
+                viewModel.updateSelectedShape { it.copy(blurRadius = v.coerceIn(0f, 28f)) }
+            }
+        }
         binding.btnShapeSurfaceHighlightColor.setOnClickListener {
             val cur = viewModel.uiState.value.selectedShapeLayer()?.surface?.highlightColor ?: Color.WHITE
             ColorPickerDialogHelper.show(activity, cur, R.string.shape_highlight_color) { chosen ->
@@ -472,6 +548,48 @@ class ShapeStudioPanelController(
         binding.btnShapeCenterPos.setOnClickListener {
             viewModel.updateSelectedShape { it.copy(x = 0.5f, y = 0.5f) }
         }
+
+        // Vector Drawing, Node Edit, SVG & Boolean Operations
+        binding.btnVectorModeSelect.setOnClickListener { viewModel.setVectorToolMode(VectorToolMode.NONE) }
+        binding.btnVectorModePen.setOnClickListener { viewModel.setVectorToolMode(VectorToolMode.PEN) }
+        binding.btnVectorModeBezier.setOnClickListener { viewModel.setVectorToolMode(VectorToolMode.BEZIER) }
+        binding.btnVectorModeFreehand.setOnClickListener { viewModel.setVectorToolMode(VectorToolMode.FREEHAND) }
+        binding.btnVectorModeNodes.setOnClickListener { viewModel.setVectorToolMode(VectorToolMode.NODE_EDIT) }
+
+        binding.btnVectorNodeModeToggle.setOnClickListener { viewModel.toggleVectorNodeMode() }
+        binding.btnVectorClosePath.setOnClickListener { viewModel.toggleSelectedVectorClosed() }
+        binding.btnVectorDeleteNode.setOnClickListener { viewModel.deleteSelectedVectorNode() }
+        binding.btnVectorResetPath.setOnClickListener { viewModel.resetSelectedShapeCustomPath() }
+        binding.btnSvgImport.setOnClickListener { onRequestImportSvg() }
+        binding.btnSvgExport.setOnClickListener { onRequestExportSvg() }
+
+        binding.btnBoolUnion.setOnClickListener { triggerBooleanOp(ShapeBooleanOp.UNION) }
+        binding.btnBoolSubtract.setOnClickListener { triggerBooleanOp(ShapeBooleanOp.SUBTRACT) }
+        binding.btnBoolIntersect.setOnClickListener { triggerBooleanOp(ShapeBooleanOp.INTERSECT) }
+        binding.btnBoolExclude.setOnClickListener { triggerBooleanOp(ShapeBooleanOp.EXCLUDE) }
+        binding.btnBoolCombine.setOnClickListener { triggerBooleanOp(ShapeBooleanOp.COMBINE) }
+        binding.btnBoolSplit.setOnClickListener { triggerBooleanOp(ShapeBooleanOp.SPLIT) }
+        binding.btnShapeGroup.setOnClickListener {
+            if (!viewModel.groupActiveOrAdjacentShapes()) {
+                Snackbar.make(binding.root, R.string.layer_min_two_for_group, Snackbar.LENGTH_SHORT).show()
+            }
+        }
+        binding.btnShapeUngroup.setOnClickListener {
+            viewModel.ungroupActiveShapeGroup()
+        }
+    }
+
+    private fun triggerBooleanOp(op: ShapeBooleanOp) {
+        val ok = viewModel.applyBooleanOperation(op)
+        if (ok) {
+            Snackbar.make(
+                binding.root,
+                activity.getString(R.string.shape_boolean_applied, activity.getString(op.labelRes)),
+                Snackbar.LENGTH_SHORT
+            ).show()
+        } else {
+            Snackbar.make(binding.root, R.string.shape_boolean_need_two, Snackbar.LENGTH_SHORT).show()
+        }
     }
 
     private fun editGradStop(index: Int) {
@@ -490,6 +608,7 @@ class ShapeStudioPanelController(
         activeTab = tab
         tabViews.forEach { (t, tv) -> stylePill(tv, t == tab) }
         binding.sectionShapePicker.visibility = if (tab == ShapeTab.SHAPES) View.VISIBLE else View.GONE
+        binding.sectionShapeVector.visibility = if (tab == ShapeTab.VECTOR) View.VISIBLE else View.GONE
         binding.sectionShapeFill.visibility = if (tab == ShapeTab.FILL) View.VISIBLE else View.GONE
         binding.sectionShapeStroke.visibility = if (tab == ShapeTab.STROKE) View.VISIBLE else View.GONE
         binding.sectionShapeEffects.visibility = if (tab == ShapeTab.EFFECTS) View.VISIBLE else View.GONE
@@ -537,10 +656,35 @@ class ShapeStudioPanelController(
 
         suppressCallbacks = true
         try {
+            // Vector draw mode pills always reflect active tool mode even before shape creation
+            stylePill(binding.btnVectorModeSelect, state.vectorToolMode == VectorToolMode.NONE)
+            stylePill(binding.btnVectorModePen, state.vectorToolMode == VectorToolMode.PEN)
+            stylePill(binding.btnVectorModeBezier, state.vectorToolMode == VectorToolMode.BEZIER)
+            stylePill(binding.btnVectorModeFreehand, state.vectorToolMode == VectorToolMode.FREEHAND)
+            stylePill(binding.btnVectorModeNodes, state.vectorToolMode == VectorToolMode.NODE_EDIT)
+
             if (shape != null) {
                 val opPct = (shape.opacity * 100f).roundToInt().coerceIn(10, 100)
                 binding.sliderShapeOpacityQuick.setSnappedValue(opPct.toFloat())
                 binding.tvShapeOpacityQuickVal.text = "${opPct}%"
+
+                val isPolygon = shape.type in setOf(ShapeType.TRIANGLE, ShapeType.PENTAGON, ShapeType.HEXAGON, ShapeType.OCTAGON)
+                val isStar = shape.type == ShapeType.STAR
+                binding.groupShapePolygonParams.visibility = if (isPolygon) View.VISIBLE else View.GONE
+                binding.groupShapeStarParams.visibility = if (isStar) View.VISIBLE else View.GONE
+                if (isPolygon) {
+                    val sides = shape.polygonSides.coerceIn(3, 16)
+                    binding.sliderPolygonSides.setSnappedValue(sides.toFloat())
+                    binding.tvPolygonSidesVal.text = "$sides"
+                }
+                if (isStar) {
+                    val pts = shape.starPoints.coerceIn(3, 16)
+                    val innerPct = (shape.starInnerRadiusRatio * 100f).roundToInt().coerceIn(15, 85)
+                    binding.sliderStarPoints.setSnappedValue(pts.toFloat())
+                    binding.tvStarPointsVal.text = "$pts"
+                    binding.sliderStarInnerRadius.setSnappedValue(innerPct.toFloat())
+                    binding.tvStarInnerRadiusVal.text = "${innerPct}%"
+                }
 
                 stylePill(binding.btnShapeFillSolid, !shape.useGradient)
                 stylePill(binding.btnShapeFillGradient, shape.useGradient)
@@ -551,23 +695,35 @@ class ShapeStudioPanelController(
                 } else {
                     fillSwatchAdapter.submitOptions(savedSwatches, SwatchOption.SolidColor(shape.fillColor))
                 }
-                stylePill(binding.btnShapeGradLinear, !shape.gradient.isRadial)
-                stylePill(binding.btnShapeGradRadial, shape.gradient.isRadial)
+                val fgType = shape.gradient.effectiveGradientType()
+                stylePill(binding.btnShapeGradLinear, fgType == GradientType.LINEAR)
+                stylePill(binding.btnShapeGradRadial, fgType == GradientType.RADIAL)
+                stylePill(binding.btnShapeGradSweep, fgType == GradientType.SWEEP)
                 binding.sliderShapeGradAngle.setSnappedValue(shape.gradient.angleDegrees)
                 binding.tvShapeGradAngleVal.text = "${shape.gradient.angleDegrees.roundToInt()}°"
+                val fillOpPct = (shape.fillOpacity * 100f).roundToInt().coerceIn(0, 100)
+                binding.sliderShapeFillOpacity.setSnappedValue(fillOpPct.toFloat())
+                binding.tvShapeFillOpacityVal.text = "${fillOpPct}%"
 
                 // Stroke
                 strokeSwatchAdapter.submitOptions(savedSwatches, SwatchOption.SolidColor(shape.strokeColor))
+                stylePill(binding.btnShapeStrokeGradientToggle, shape.strokeUseGradient)
                 stylePill(binding.btnShapeStrokeSolid, shape.strokeStyle == StrokeStyleMode.SOLID)
                 stylePill(binding.btnShapeStrokeDashed, shape.strokeStyle == StrokeStyleMode.DASHED)
                 stylePill(binding.btnShapeStrokeDotted, shape.strokeStyle == StrokeStyleMode.DOTTED)
+                stylePill(binding.btnStrokeAlignCenter, shape.strokeAlignment == StrokeAlignment.CENTER)
+                stylePill(binding.btnStrokeAlignInside, shape.strokeAlignment == StrokeAlignment.INSIDE)
+                stylePill(binding.btnStrokeAlignOutside, shape.strokeAlignment == StrokeAlignment.OUTSIDE)
                 binding.sliderShapeStrokeWidth.setSnappedValue(shape.strokeWidth)
                 binding.tvShapeStrokeWidthVal.text = "${shape.strokeWidth.roundToInt()}px"
+                val stOpPct = (shape.strokeOpacity * 100f).roundToInt().coerceIn(0, 100)
+                binding.sliderShapeStrokeOpacity.setSnappedValue(stOpPct.toFloat())
+                binding.tvShapeStrokeOpacityVal.text = "${stOpPct}%"
                 val cornerPct = (shape.cornerRadiusRatio * 100f).roundToInt().coerceIn(0, 100)
                 binding.sliderShapeCorner.setSnappedValue(cornerPct.toFloat())
                 binding.tvShapeCornerVal.text = "${cornerPct}%"
 
-                // Effects: Shadow
+                // Effects: Shadow & Inner Shadow
                 stylePill(binding.btnShapeShadowToggle, shape.shadow.enabled)
                 binding.sliderShapeShadowBlur.setSnappedValue(shape.shadow.blurRadius)
                 binding.tvShapeShadowBlurVal.text = "${shape.shadow.blurRadius.roundToInt()}"
@@ -575,6 +731,9 @@ class ShapeStudioPanelController(
                 binding.tvShapeShadowDistVal.text = "${shape.shadow.distance.roundToInt()}"
                 binding.sliderShapeShadowAngle.setSnappedValue(shape.shadow.angleDegrees)
                 binding.tvShapeShadowAngleVal.text = "${shape.shadow.angleDegrees.roundToInt()}°"
+                stylePill(binding.btnShapeInnerShadowToggle, shape.innerShadow.enabled)
+                binding.sliderShapeInnerShadowBlur.setSnappedValue(shape.innerShadow.blurRadius.coerceIn(0f, 28f))
+                binding.tvShapeInnerShadowBlurVal.text = "${shape.innerShadow.blurRadius.roundToInt()}"
 
                 // Effects: 3D
                 stylePill(binding.btnShape3DToggle, shape.extrusion3d.enabled)
@@ -621,7 +780,7 @@ class ShapeStudioPanelController(
                 binding.sliderShapeInnerGlowRadius.setSnappedValue(shape.glow.innerRadius)
                 binding.tvShapeInnerGlowVal.text = "${shape.glow.innerRadius.roundToInt()}"
 
-                // Effects: Surface Materials & Lighting
+                // Effects: Surface Materials, Lighting & Blur
                 val metPct = (shape.surface.metallicIntensity * 100f).roundToInt().coerceIn(0, 100)
                 val glsPct = (shape.surface.glassIntensity * 100f).roundToInt().coerceIn(0, 100)
                 val softPct = (shape.surface.softLightingIntensity * 100f).roundToInt().coerceIn(0, 100)
@@ -639,6 +798,8 @@ class ShapeStudioPanelController(
                 binding.tvShapeHighlightVal.text = "${hiSurfPct}%"
                 binding.sliderShapeSurfaceDir.setSnappedValue(shape.surface.directionalLightDegrees)
                 binding.tvShapeSurfaceDirVal.text = "${shape.surface.directionalLightDegrees.roundToInt()}°"
+                binding.sliderShapeBlur.setSnappedValue(shape.blurRadius.coerceIn(0f, 28f))
+                binding.tvShapeBlurVal.text = "${shape.blurRadius.roundToInt()}"
 
                 // Transform
                 val wPct = (shape.widthRatio * 100f).roundToInt().coerceIn(6, 95)
@@ -649,6 +810,9 @@ class ShapeStudioPanelController(
                 binding.tvShapeHeightVal.text = "${hPct}%"
                 binding.sliderShapeRotation.setSnappedValue(shape.rotationDegrees)
                 binding.tvShapeRotationVal.text = "${shape.rotationDegrees.roundToInt()}°"
+            } else {
+                binding.groupShapePolygonParams.visibility = View.GONE
+                binding.groupShapeStarParams.visibility = View.GONE
             }
         } finally {
             suppressCallbacks = false

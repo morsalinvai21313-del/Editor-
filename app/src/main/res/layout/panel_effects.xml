@@ -187,7 +187,7 @@
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvAppliedEffects"
             android:layout_width="match_parent"
-            android:layout_height="176dp"
+            android:layout_height="@dimen/editor_section_scroll_height"
             android:clipToPadding="false"
             android:overScrollMode="never" />
 
@@ -360,7 +360,7 @@
             <!-- Scrollable Dynamic Parameter Sliders -->
             <ScrollView
                 android:layout_width="match_parent"
-                android:layout_height="128dp"
+                android:layout_height="@dimen/editor_section_scroll_height"
                 android:layout_marginTop="4dp"
                 android:overScrollMode="never">
 
@@ -448,7 +448,7 @@
 
         <ScrollView
             android:layout_width="match_parent"
-            android:layout_height="120dp"
+            android:layout_height="@dimen/editor_section_scroll_height"
             android:layout_marginTop="4dp"
             android:overScrollMode="never">
 
@@ -510,16 +510,17 @@
             android:id="@+id/btnEffectsCancel"
             style="@style/Pixora.Button.SecondaryPill"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"
             android:layout_weight="1"
+            android:minHeight="44dp"
             android:text="@string/action_cancel" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnEffectsApply"
             style="@style/Pixora.Button.PrimaryGradient"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:minHeight="44dp"

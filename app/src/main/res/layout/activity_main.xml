@@ -27,17 +27,19 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- HEADER -->
+            <!-- HEADER (Responsive across 320dp+, portrait/landscape, and scaled fonts) -->
             <androidx.constraintlayout.widget.ConstraintLayout
                 android:id="@+id/headerContainer"
                 android:layout_width="match_parent"
-                android:layout_height="@dimen/header_height"
-                android:paddingHorizontal="@dimen/space_base">
+                android:layout_height="wrap_content"
+                android:minHeight="@dimen/header_height"
+                android:paddingHorizontal="@dimen/header_horizontal_padding"
+                android:paddingVertical="4dp">
 
                 <FrameLayout
                     android:id="@+id/logoMarkContainer"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
                     android:background="@drawable/bg_icon_circle_dark"
                     android:padding="5dp"
                     app:layout_constraintBottom_toBottomOf="parent"
@@ -55,11 +57,19 @@
                 <TextView
                     android:id="@+id/tvBrandName"
                     style="@style/Pixora.Text.BrandTitle"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_marginEnd="6dp"
                     android:text="@string/brand_wordmark"
+                    app:autoSizeMaxTextSize="20sp"
+                    app:autoSizeMinTextSize="13sp"
+                    app:autoSizeStepGranularity="1sp"
+                    app:autoSizeTextType="uniform"
+                    app:layout_constrainedWidth="true"
                     app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintEnd_toStartOf="@id/btnPro"
+                    app:layout_constraintHorizontal_bias="0"
                     app:layout_constraintStart_toEndOf="@id/logoMarkContainer"
                     app:layout_constraintTop_toTopOf="parent" />
 
@@ -68,10 +78,11 @@
                     style="@style/Pixora.Button.ProBadge"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="@dimen/space_xs"
+                    android:layout_marginEnd="@dimen/space_xxs"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center_vertical"
+                    android:minHeight="36dp"
                     android:orientation="horizontal"
                     app:layout_constraintBottom_toBottomOf="parent"
                     app:layout_constraintEnd_toStartOf="@id/btnNotifications"
@@ -86,8 +97,9 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="5dp"
+                        android:layout_marginStart="4dp"
                         android:fontFamily="@font/plus_jakarta_sans"
+                        android:maxLines="1"
                         android:text="@string/pro_badge"
                         android:textColor="@color/text_primary"
                         android:textSize="11sp"
@@ -148,7 +160,7 @@
             <LinearLayout
                 android:id="@+id/btnStartEditing"
                 android:layout_width="match_parent"
-                android:layout_height="@dimen/cta_height"
+                android:layout_height="wrap_content"
                 android:layout_marginHorizontal="@dimen/space_base"
                 android:layout_marginTop="@dimen/space_md"
                 android:background="@drawable/bg_gradient_cta_ripple"
@@ -156,7 +168,10 @@
                 android:contentDescription="@string/new_project_cta"
                 android:focusable="true"
                 android:gravity="center"
+                android:minHeight="@dimen/cta_height"
                 android:orientation="horizontal"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="12dp"
                 android:tag="home_new_project_button">
 
                 <ImageView
@@ -169,7 +184,9 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="10dp"
+                    android:ellipsize="end"
                     android:fontFamily="@font/plus_jakarta_sans"
+                    android:maxLines="2"
                     android:text="@string/new_project_cta"
                     android:textColor="@color/text_on_accent"
                     android:textSize="@dimen/text_cta"
@@ -304,7 +321,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
 
-    <!-- 5-TAB BOTTOM NAVIGATION -->
+    <!-- 5-TAB BOTTOM NAVIGATION (Font-scale & inset safe) -->
     <LinearLayout
         android:id="@+id/bottomNavContainer"
         android:layout_width="0dp"
@@ -314,6 +331,7 @@
         android:gravity="center_vertical"
         android:minHeight="@dimen/bottom_nav_height"
         android:orientation="horizontal"
+        android:paddingHorizontal="4dp"
         android:paddingTop="6dp"
         android:paddingBottom="6dp"
         android:weightSum="5"
@@ -325,13 +343,16 @@
         <LinearLayout
             android:id="@+id/navHome"
             android:layout_width="0dp"
-            android:layout_height="52dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:orientation="vertical">
+            android:minHeight="52dp"
+            android:orientation="vertical"
+            android:paddingHorizontal="2dp"
+            android:paddingVertical="4dp">
 
             <ImageView
                 android:id="@+id/ivNavHome"
@@ -344,9 +365,10 @@
             <TextView
                 android:id="@+id/tvNavHome"
                 style="@style/Pixora.BottomNav.Label"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
+                android:gravity="center"
                 android:text="@string/nav_home"
                 android:textColor="@color/accent_coral" />
         </LinearLayout>
@@ -355,13 +377,16 @@
         <LinearLayout
             android:id="@+id/navProjects"
             android:layout_width="0dp"
-            android:layout_height="52dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:orientation="vertical">
+            android:minHeight="52dp"
+            android:orientation="vertical"
+            android:paddingHorizontal="2dp"
+            android:paddingVertical="4dp">
 
             <ImageView
                 android:id="@+id/ivNavProjects"
@@ -374,9 +399,10 @@
             <TextView
                 android:id="@+id/tvNavProjects"
                 style="@style/Pixora.BottomNav.Label"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
+                android:gravity="center"
                 android:text="@string/nav_projects"
                 android:textColor="@color/nav_inactive" />
         </LinearLayout>
@@ -385,13 +411,15 @@
         <LinearLayout
             android:id="@+id/navCreate"
             android:layout_width="0dp"
-            android:layout_height="56dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
             android:clickable="true"
             android:contentDescription="@string/new_project_cta"
             android:focusable="true"
             android:gravity="center"
+            android:minHeight="52dp"
             android:orientation="vertical"
+            android:paddingVertical="4dp"
             android:tag="nav_create_project_button">
 
             <FrameLayout
@@ -412,13 +440,16 @@
         <LinearLayout
             android:id="@+id/navTools"
             android:layout_width="0dp"
-            android:layout_height="52dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:orientation="vertical">
+            android:minHeight="52dp"
+            android:orientation="vertical"
+            android:paddingHorizontal="2dp"
+            android:paddingVertical="4dp">
 
             <ImageView
                 android:id="@+id/ivNavTools"
@@ -431,9 +462,10 @@
             <TextView
                 android:id="@+id/tvNavTools"
                 style="@style/Pixora.BottomNav.Label"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
+                android:gravity="center"
                 android:text="@string/nav_tools"
                 android:textColor="@color/nav_inactive" />
         </LinearLayout>
@@ -442,13 +474,16 @@
         <LinearLayout
             android:id="@+id/navProfile"
             android:layout_width="0dp"
-            android:layout_height="52dp"
+            android:layout_height="wrap_content"
             android:layout_weight="1"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:orientation="vertical">
+            android:minHeight="52dp"
+            android:orientation="vertical"
+            android:paddingHorizontal="2dp"
+            android:paddingVertical="4dp">
 
             <ImageView
                 android:id="@+id/ivNavProfile"
@@ -461,9 +496,10 @@
             <TextView
                 android:id="@+id/tvNavProfile"
                 style="@style/Pixora.BottomNav.Label"
-                android:layout_width="wrap_content"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
+                android:gravity="center"
                 android:text="@string/nav_profile"
                 android:textColor="@color/nav_inactive" />
         </LinearLayout>

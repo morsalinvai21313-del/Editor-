@@ -68,7 +68,7 @@
     <ScrollView
         android:id="@+id/transformControlsScroll"
         android:layout_width="match_parent"
-        android:layout_height="170dp"
+        android:layout_height="@dimen/editor_section_scroll_height"
         android:layout_marginTop="6dp"
         android:fillViewport="true"
         android:overScrollMode="never"

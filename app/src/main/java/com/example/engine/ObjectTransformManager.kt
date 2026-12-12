@@ -758,13 +758,19 @@ object ObjectTransformManager {
 
     private fun scaleText(t: TextOverlayLayer, fx: Float, fy: Float, aspectLocked: Boolean): TextOverlayLayer {
         return if (aspectLocked) {
-            t.copy(scale = (t.scale * fx).coerceIn(0.25f, 3.5f))
+            t.copy(
+                scale = (t.scale * fx).coerceIn(0.25f, 3.5f),
+                boxWidthRatio = if (t.boxWidthRatio > 0.01f) (t.boxWidthRatio * fx).coerceIn(0.12f, 3.5f) else t.boxWidthRatio,
+                boxHeightRatio = if (t.boxHeightRatio > 0.01f) (t.boxHeightRatio * fx).coerceIn(0.08f, 3.5f) else t.boxHeightRatio
+            )
         } else {
             t.copy(
                 curve = t.curve.copy(
-                    scaleX = (t.curve.scaleX * fx).coerceIn(0.5f, 2.2f),
-                    scaleY = (t.curve.scaleY * fy).coerceIn(0.5f, 2.2f)
-                )
+                    scaleX = (t.curve.scaleX * fx).coerceIn(0.35f, 3.0f),
+                    scaleY = (t.curve.scaleY * fy).coerceIn(0.35f, 3.0f)
+                ),
+                boxWidthRatio = if (t.boxWidthRatio > 0.01f) (t.boxWidthRatio * fx).coerceIn(0.12f, 3.5f) else t.boxWidthRatio,
+                boxHeightRatio = if (t.boxHeightRatio > 0.01f) (t.boxHeightRatio * fy).coerceIn(0.08f, 3.5f) else t.boxHeightRatio
             )
         }
     }

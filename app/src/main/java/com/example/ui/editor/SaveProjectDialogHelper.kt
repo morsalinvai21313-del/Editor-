@@ -20,6 +20,8 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 object SaveProjectDialogHelper {
 
@@ -104,7 +106,11 @@ object SaveProjectDialogHelper {
             .create()
 
         ViewCompat.setOnApplyWindowInsetsListener(dialogBinding.scrollSaveProjectRoot) { v, insets ->
-            val sysBars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            val sysBars = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or
+                    WindowInsetsCompat.Type.displayCutout() or
+                    WindowInsetsCompat.Type.ime()
+            )
             v.setPadding(0, 0, 0, sysBars.bottom.coerceAtLeast(0))
             insets
         }
@@ -185,8 +191,17 @@ object SaveProjectDialogHelper {
         }
 
         dialog.show()
-        @Suppress("DEPRECATION")
-        dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        dialog.window?.let { win ->
+            val dm = activity.resources.displayMetrics
+            val maxDialogWidth = (560f * dm.density).roundToInt()
+            val horizontalPad = (28f * dm.density).roundToInt()
+            val targetWidth = min(dm.widthPixels - horizontalPad, maxDialogWidth)
+            if (targetWidth > 0) {
+                win.setLayout(targetWidth, WindowManager.LayoutParams.WRAP_CONTENT)
+            }
+            @Suppress("DEPRECATION")
+            win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         return dialog
     }
 }

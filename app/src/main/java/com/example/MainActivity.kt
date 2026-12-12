@@ -112,11 +112,15 @@ class MainActivity : AppCompatActivity(), ProjectEntryBottomSheet.Listener {
 
         InsetsHelper.applyEdgeToEdgePadding(
             topTarget = binding.headerContainer,
-            bottomTarget = binding.bottomNavContainer
+            bottomTarget = binding.bottomNavContainer,
+            horizontalTargets = listOf(binding.homeScrollView)
         )
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(binding.secondaryTabContainer) { view, insets ->
-            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-            view.setPadding(view.paddingLeft, bars.top, view.paddingRight, view.paddingBottom)
+            val bars = insets.getInsets(
+                androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                    androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+            )
+            view.setPadding(bars.left, bars.top, bars.right, view.paddingBottom)
             insets
         }
 

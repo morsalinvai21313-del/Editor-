@@ -5,38 +5,83 @@
     android:layout_height="wrap_content"
     android:orientation="vertical">
 
-    <LinearLayout
+    <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="34dp"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:scrollbars="none">
 
-        <TextView
-            android:id="@+id/btnShadowEnable"
+        <LinearLayout
             android:layout_width="wrap_content"
-            android:layout_height="30dp"
-            android:layout_marginEnd="8dp"
-            android:background="@drawable/bg_pill_coral"
-            android:gravity="center"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:text="@string/effect_enable"
-            android:textColor="@color/text_primary"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/btnShadowColorPicker"
-            android:layout_width="wrap_content"
-            android:layout_height="30dp"
-            android:background="@drawable/bg_pill_dark"
-            android:gravity="center"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:text="@string/shadow_color"
-            android:textColor="@color/text_primary"
-            android:textSize="11sp" />
-    </LinearLayout>
+            <TextView
+                android:id="@+id/btnShadowEnable"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_coral"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@string/effect_enable"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnShadowModeSoft"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/bg_pill_coral"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/shadow_mode_soft"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/btnShadowModeHard"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/shadow_mode_hard"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/btnShadowModeInner"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/shadow_mode_inner"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/btnShadowColorPicker"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@string/shadow_color"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp" />
+        </LinearLayout>
+    </HorizontalScrollView>
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvShadowColors"
@@ -98,6 +143,60 @@
         <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/shadow_spread" android:textColor="@color/text_secondary" android:textSize="11sp" />
         <com.google.android.material.slider.Slider android:id="@+id/sliderShadowSpread" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="0.0" android:valueFrom="0.0" android:valueTo="18.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
         <TextView android:id="@+id/tvShadowSpreadVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- Inner Shadow Controls -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:layout_marginTop="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/btnInnerShadowEnable"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_pill_dark"
+            android:gravity="center"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="@string/text_inner_shadow_toggle"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/btnInnerShadowColor"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:background="@drawable/bg_pill_dark"
+            android:gravity="center"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="@string/shadow_color"
+            android:textColor="@color/text_primary"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="32dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/shadow_blur" android:textColor="@color/text_secondary" android:textSize="11sp" />
+        <com.google.android.material.slider.Slider android:id="@+id/sliderInnerShadowBlur" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="6.0" android:valueFrom="0.0" android:valueTo="24.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+        <TextView android:id="@+id/tvInnerShadowBlurVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="32dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/shadow_distance" android:textColor="@color/text_secondary" android:textSize="11sp" />
+        <com.google.android.material.slider.Slider android:id="@+id/sliderInnerShadowDist" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="3.0" android:valueFrom="0.0" android:valueTo="20.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+        <TextView android:id="@+id/tvInnerShadowDistVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
     </LinearLayout>
 
 </LinearLayout>

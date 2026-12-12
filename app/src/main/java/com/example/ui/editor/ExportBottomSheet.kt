@@ -11,6 +11,7 @@ import com.example.R
 import com.example.databinding.SheetExportBinding
 import com.example.engine.ImageExportManager
 import com.example.model.ExportFormat
+import com.example.utils.InsetsHelper
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import kotlinx.coroutines.launch
 
@@ -35,6 +36,7 @@ class ExportBottomSheet(
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        InsetsHelper.applyBottomSheetInsets(binding.root)
 
         val (outW, outH) = viewModel.uiState.value.outputDimensions()
         binding.tvExportDimensions.text = getString(R.string.export_resolution_info, outW, outH)

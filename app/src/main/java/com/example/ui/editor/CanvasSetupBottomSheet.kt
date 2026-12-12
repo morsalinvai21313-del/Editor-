@@ -55,6 +55,7 @@ class CanvasSetupBottomSheet : BottomSheetDialogFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        com.example.utils.InsetsHelper.applyBottomSheetInsets(binding.root)
 
         val initName = arguments?.getString(ARG_NAME).orEmpty().ifBlank { getString(R.string.canvas_name_hint) }
         val initW = arguments?.getInt(ARG_WIDTH, 1080) ?: 1080

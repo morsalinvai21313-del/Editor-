@@ -106,6 +106,55 @@ data class ShapeSurfaceStyle(
     val directionalLightDegrees: Float = 315f
 )
 
+enum class StrokeAlignment(@StringRes val labelRes: Int) {
+    CENTER(R.string.stroke_align_center),
+    INSIDE(R.string.stroke_align_inside),
+    OUTSIDE(R.string.stroke_align_outside)
+}
+
+enum class VectorPointMode {
+    CORNER, SMOOTH, SYMMETRIC
+}
+
+data class VectorPoint(
+    val x: Float,
+    val y: Float,
+    val inDx: Float = 0f,
+    val inDy: Float = 0f,
+    val outDx: Float = 0f,
+    val outDy: Float = 0f,
+    val mode: VectorPointMode = VectorPointMode.CORNER
+)
+
+data class VectorSubpath(
+    val points: List<VectorPoint> = emptyList(),
+    val closed: Boolean = true
+)
+
+data class VectorPathData(
+    val subpaths: List<VectorSubpath> = emptyList(),
+    val fillRuleEvenOdd: Boolean = false
+) {
+    fun isValid(): Boolean = subpaths.any { it.points.size >= 2 }
+}
+
+enum class VectorToolMode(@StringRes val labelRes: Int) {
+    NONE(R.string.vector_mode_select),
+    PEN(R.string.vector_mode_pen),
+    BEZIER(R.string.vector_mode_bezier),
+    FREEHAND(R.string.vector_mode_freehand),
+    NODE_EDIT(R.string.vector_mode_node_edit)
+}
+
+enum class ShapeBooleanOp(@StringRes val labelRes: Int) {
+    UNION(R.string.shape_op_union),
+    SUBTRACT(R.string.shape_op_subtract),
+    INTERSECT(R.string.shape_op_intersect),
+    EXCLUDE(R.string.shape_op_exclude),
+    COMBINE(R.string.shape_op_combine),
+    SPLIT(R.string.shape_op_split)
+}
+
 data class ShapeOverlayLayer(
     val id: String,
     val customName: String? = null,
@@ -141,7 +190,26 @@ data class ShapeOverlayLayer(
     val isVisible: Boolean = true,
     val lockMode: LayerLockMode = LayerLockMode.NONE,
     val isLocked: Boolean = false,
-    val parentGroupId: String? = null
+    val parentGroupId: String? = null,
+    val polygonSides: Int = 6,
+    val starPoints: Int = 5,
+    val starInnerRadiusRatio: Float = 0.44f,
+    val fillOpacity: Float = 1f,
+    val strokeOpacity: Float = 1f,
+    val strokeAlignment: StrokeAlignment = StrokeAlignment.CENTER,
+    val strokeUseGradient: Boolean = false,
+    val strokeGradient: TextGradientConfig = TextGradientConfig(
+        enabled = false,
+        colors = listOf(Color.WHITE, 0xFFFF525A.toInt())
+    ),
+    val blurRadius: Float = 0f,
+    val innerShadow: TextShadowStyle = TextShadowStyle(
+        enabled = false,
+        mode = TextShadowMode.INNER
+    ),
+    val vectorPath: VectorPathData? = null,
+    val useCustomVectorPath: Boolean = false,
+    val svgSourceTag: String? = null
 ) {
     val effectiveLockMode: LayerLockMode
         get() = if (lockMode != LayerLockMode.NONE) lockMode else if (isLocked) LayerLockMode.ALL else LayerLockMode.NONE

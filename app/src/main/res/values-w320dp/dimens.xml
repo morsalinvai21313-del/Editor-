@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Small phone responsive adjustments (320dp width) -->
+    <dimen name="header_horizontal_padding">10dp</dimen>
+    <dimen name="editor_toolbar_btn_size">40dp</dimen>
+    <dimen name="editor_tool_tile_width">66dp</dimen>
+    <dimen name="hero_height">186dp</dimen>
+    <dimen name="text_brand">17sp</dimen>
+</resources>

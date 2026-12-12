@@ -175,7 +175,8 @@ object FontManager {
             require(ext == "ttf" || ext == "otf") { "Only .ttf and .otf files are supported" }
 
             val fontsDir = File(context.filesDir, "custom_fonts").apply { if (!exists()) mkdirs() }
-            val safeFile = File(fontsDir, "font_${UUID.randomUUID()}.$ext")
+            val uniqueToken = UUID.randomUUID().toString()
+            val safeFile = File(fontsDir, "font_$uniqueToken.$ext")
             context.contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(safeFile).use { output ->
                     input.copyTo(output)
@@ -196,7 +197,7 @@ object FontManager {
                 .ifBlank { "Custom Font" }
 
             val descriptor = FontDescriptor(
-                id = "custom_${UUID.randomUUID()}",
+                id = "custom_$uniqueToken",
                 displayName = cleanDisplay,
                 sourceType = FontSourceType.CUSTOM,
                 filePath = safeFile.absolutePath
@@ -220,15 +221,17 @@ object FontManager {
         val ext = sourceFontFile.extension.lowercase().let { if (it == "otf") "otf" else "ttf" }
         val fontsDir = File(context.filesDir, "custom_fonts").apply { if (!exists()) mkdirs() }
         val safeId = fontId.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "custom_${UUID.randomUUID()}" }
-        val destFile = File(fontsDir, "restored_${safeId}.$ext")
+        val existingById = customFonts.firstOrNull { it.id == fontId }
+        val existingFile = existingById?.filePath?.let(::File)?.takeIf { it.exists() && it.length() > 0L }
+        val destFile = existingFile ?: File(fontsDir, "restored_${safeId}.$ext")
         runCatching {
-            if (sourceFontFile.canonicalPath != destFile.canonicalPath) {
+            if (existingFile == null && sourceFontFile.canonicalPath != destFile.canonicalPath) {
                 sourceFontFile.copyTo(destFile, overwrite = true)
             }
         }.onFailure { return null }
 
         val tf = runCatching { Typeface.createFromFile(destFile) }.getOrNull() ?: run {
-            destFile.delete()
+            if (existingFile == null) destFile.delete()
             return null
         }
 
@@ -249,6 +252,10 @@ object FontManager {
         return descriptor
     }
 
+    fun findDescriptor(context: Context?, fontId: String): FontDescriptor? {
+        return getAllFonts(context).firstOrNull { it.id == fontId }
+    }
+
     fun resolveTypeface(
         context: Context?,
         fontId: String,
@@ -265,7 +272,16 @@ object FontManager {
             return Typeface.create(Typeface.SANS_SERIF, style)
         }
         ensureLoaded(context)
+        val desc = getAllFonts(context).firstOrNull { it.id == fontId }
         val base = getBaseTypeface(context, fontId)
+        if (style == Typeface.NORMAL) {
+            return base
+        }
+        // For single-file custom fonts (including Bengali custom TTF/OTF), avoid overriding if NORMAL works;
+        // Typeface.create with style preserves base font + synthesizes style cleanly in Skia/Minikin.
+        if (desc?.sourceType == FontSourceType.CUSTOM && isBold && !isItalic) {
+            return base
+        }
         return Typeface.create(base, style)
     }
 
@@ -295,6 +311,13 @@ object FontManager {
         return resolved
     }
 
+    fun resetForTest(context: Context? = null) {
+        customFonts.clear()
+        typefaceCache.clear()
+        loaded = false
+        context?.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)?.edit()?.clear()?.commit()
+    }
+
     private fun saveCustomFonts(context: Context) {
         val arr = JSONArray()
         customFonts.forEach { font ->
@@ -307,7 +330,7 @@ object FontManager {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putString(KEY_CUSTOM_FONTS, arr.toString())
-            .apply()
+            .commit()
     }
 
     private fun resolveDisplayName(context: Context, uri: Uri): String? {

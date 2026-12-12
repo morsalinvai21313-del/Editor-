@@ -168,7 +168,8 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:fontFamily="@font/plus_jakarta_sans"
-                    android:maxLines="1"
+                    android:gravity="center"
+                    android:maxLines="2"
                     android:text="@string/save_dest_workspace_title"
                     android:textColor="@color/text_primary"
                     android:textSize="12sp"
@@ -179,7 +180,8 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:fontFamily="@font/inter"
-                    android:maxLines="1"
+                    android:gravity="center"
+                    android:maxLines="2"
                     android:text="@string/save_dest_workspace_sub"
                     android:textColor="@color/text_primary"
                     android:textSize="10sp" />
@@ -205,7 +207,8 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:fontFamily="@font/plus_jakarta_sans"
-                    android:maxLines="1"
+                    android:gravity="center"
+                    android:maxLines="2"
                     android:text="@string/save_dest_device_title"
                     android:textColor="@color/text_primary"
                     android:textSize="12sp"
@@ -216,7 +219,8 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:fontFamily="@font/inter"
-                    android:maxLines="1"
+                    android:gravity="center"
+                    android:maxLines="2"
                     android:text="@string/save_dest_device_sub"
                     android:textColor="@color/text_secondary"
                     android:textSize="10sp" />
@@ -234,7 +238,7 @@
             android:indeterminateTint="@color/accent_coral"
             android:visibility="gone" />
 
-        <!-- Responsive Stacked Actions: Zero horizontal overflow on any device width -->
+        <!-- Responsive Actions: Wrap text cleanly across all font scales & screen widths -->
         <LinearLayout
             android:id="@+id/layoutSaveProjectActions"
             android:layout_width="match_parent"
@@ -250,9 +254,10 @@
                 android:ellipsize="end"
                 android:insetTop="0dp"
                 android:insetBottom="0dp"
-                android:maxLines="1"
+                android:maxLines="2"
                 android:minHeight="48dp"
-                android:paddingHorizontal="16dp"
+                android:paddingHorizontal="14dp"
+                android:paddingVertical="10dp"
                 android:text="@string/save_project_confirm"
                 android:textSize="14sp" />
 
@@ -273,9 +278,10 @@
                     android:ellipsize="end"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:maxLines="1"
+                    android:maxLines="2"
                     android:minHeight="48dp"
                     android:paddingHorizontal="10dp"
+                    android:paddingVertical="8dp"
                     android:text="@string/project_action_share"
                     android:textSize="13sp" />
 
@@ -289,9 +295,10 @@
                     android:ellipsize="end"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:maxLines="1"
+                    android:maxLines="2"
                     android:minHeight="48dp"
                     android:paddingHorizontal="10dp"
+                    android:paddingVertical="8dp"
                     android:text="@string/action_cancel"
                     android:textSize="13sp" />
             </LinearLayout>

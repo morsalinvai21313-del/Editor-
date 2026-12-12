@@ -73,14 +73,16 @@
         <LinearLayout
             android:id="@+id/btnProfileOpenSettings"
             android:layout_width="match_parent"
-            android:layout_height="52dp"
+            android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/space_base"
             android:background="@drawable/bg_card_surface"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_vertical"
+            android:minHeight="52dp"
             android:orientation="horizontal"
-            android:paddingHorizontal="@dimen/space_base">
+            android:paddingHorizontal="@dimen/space_base"
+            android:paddingVertical="10dp">
 
             <ImageView
                 android:layout_width="22dp"

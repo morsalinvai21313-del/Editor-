@@ -2,10 +2,13 @@ package com.example.engine
 
 import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
+import com.example.model.GradientType
 import com.example.model.StrokeStyleMode
 import com.example.model.TextGradientConfig
 import kotlin.math.PI
@@ -30,28 +33,37 @@ object GradientShaderBuilder {
 
         val w = max(bounds.width(), 1f)
         val h = max(bounds.height(), 1f)
+        val cx = bounds.left + w * config.centerX.coerceIn(0f, 1f)
+        val cy = bounds.top + h * config.centerY.coerceIn(0f, 1f)
 
-        return if (config.isRadial) {
-            val cx = bounds.left + w * config.centerX.coerceIn(0f, 1f)
-            val cy = bounds.top + h * config.centerY.coerceIn(0f, 1f)
-            val radius = (max(w, h) * 0.65f).coerceAtLeast(4f)
-            RadialGradient(cx, cy, radius, colors, stops, Shader.TileMode.CLAMP)
-        } else {
-            val rad = config.angleDegrees * (PI / 180.0)
-            val dx = cos(rad).toFloat()
-            val dy = sin(rad).toFloat()
-            val cx = bounds.left + w * config.centerX.coerceIn(0f, 1f)
-            val cy = bounds.top + h * config.centerY.coerceIn(0f, 1f)
-            val halfSpan = (max(w, h) * 0.55f).coerceAtLeast(2f)
-            LinearGradient(
-                cx - dx * halfSpan,
-                cy - dy * halfSpan,
-                cx + dx * halfSpan,
-                cy + dy * halfSpan,
-                colors,
-                stops,
-                Shader.TileMode.CLAMP
-            )
+        return when (config.effectiveGradientType()) {
+            GradientType.RADIAL -> {
+                val radius = (max(w, h) * 0.65f).coerceAtLeast(4f)
+                RadialGradient(cx, cy, radius, colors, stops, Shader.TileMode.CLAMP)
+            }
+            GradientType.SWEEP -> {
+                val sweep = SweepGradient(cx, cy, colors, stops)
+                if (kotlin.math.abs(config.angleDegrees) > 0.1f) {
+                    val m = Matrix().apply { setRotate(config.angleDegrees, cx, cy) }
+                    sweep.setLocalMatrix(m)
+                }
+                sweep
+            }
+            GradientType.LINEAR -> {
+                val rad = config.angleDegrees * (PI / 180.0)
+                val dx = cos(rad).toFloat()
+                val dy = sin(rad).toFloat()
+                val halfSpan = (max(w, h) * 0.55f).coerceAtLeast(2f)
+                LinearGradient(
+                    cx - dx * halfSpan,
+                    cy - dy * halfSpan,
+                    cx + dx * halfSpan,
+                    cy + dy * halfSpan,
+                    colors,
+                    stops,
+                    Shader.TileMode.CLAMP
+                )
+            }
         }
     }
 

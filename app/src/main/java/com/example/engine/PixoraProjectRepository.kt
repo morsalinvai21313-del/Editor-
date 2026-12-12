@@ -18,6 +18,7 @@ import com.example.model.EffectParams
 import com.example.model.EffectsState
 import com.example.model.FilterPreset
 import com.example.model.FilterState
+import com.example.model.GradientType
 import com.example.model.ImageOverlayLayer
 import com.example.model.LayerBlendMode
 import com.example.model.LayerGroup
@@ -41,6 +42,7 @@ import com.example.model.ShapeSurfaceStyle
 import com.example.model.ShapeType
 import com.example.model.StickerFormat
 import com.example.model.StickerOverlayLayer
+import com.example.model.StrokeAlignment
 import com.example.model.StrokeStyleMode
 import com.example.model.Text3DStyle
 import com.example.model.TextAlignOption
@@ -54,8 +56,17 @@ import com.example.model.TextGlowStyle
 import com.example.model.TextGradientConfig
 import com.example.model.TextOutlineStyle
 import com.example.model.TextOverlayLayer
+import com.example.model.TextPathPoint
+import com.example.model.TextShadowMode
 import com.example.model.TextShadowStyle
+import com.example.model.TextStrokeLayer
+import com.example.model.TextTransformMode
+import com.example.model.TextVerticalAlign
 import com.example.model.TransformState
+import com.example.model.VectorPathData
+import com.example.model.VectorPoint
+import com.example.model.VectorPointMode
+import com.example.model.VectorSubpath
 import com.example.model.VisualEffectType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -1517,6 +1528,21 @@ object PixoraProjectRepository {
         put("lockMode", l.lockMode.name)
         put("aspectLocked", l.aspectLocked)
         if (l.parentGroupId != null) put("parentGroupId", l.parentGroupId)
+        put("transformMode", l.transformMode.name)
+        put("verticalAlignment", l.verticalAlignment.name)
+        put("paddingDp", l.paddingDp.toDouble())
+        put("boxWidthRatio", l.boxWidthRatio.toDouble())
+        put("boxHeightRatio", l.boxHeightRatio.toDouble())
+        put("perspectiveX", l.perspectiveX.toDouble())
+        put("perspectiveY", l.perspectiveY.toDouble())
+        put("customPathPoints", JSONArray().apply {
+            l.customPathPoints.forEach { pt ->
+                put(JSONObject().apply {
+                    put("x", pt.x.toDouble())
+                    put("y", pt.y.toDouble())
+                })
+            }
+        })
     }
 
     private fun deserializeTextLayer(o: JSONObject): TextOverlayLayer {
@@ -1592,7 +1618,22 @@ object PixoraProjectRepository {
             isLocked = o.optBoolean("isLocked", false),
             lockMode = enumOrDefault(o.optString("lockMode"), LayerLockMode.NONE),
             aspectLocked = o.optBoolean("aspectLocked", true),
-            parentGroupId = o.optString("parentGroupId", "").ifBlank { null }
+            parentGroupId = o.optString("parentGroupId", "").ifBlank { null },
+            transformMode = enumOrDefault(o.optString("transformMode"), TextTransformMode.NORMAL),
+            verticalAlignment = enumOrDefault(o.optString("verticalAlignment"), TextVerticalAlign.CENTER),
+            paddingDp = o.optDouble("paddingDp", 0.0).toFloat(),
+            boxWidthRatio = o.optDouble("boxWidthRatio", 0.0).toFloat(),
+            boxHeightRatio = o.optDouble("boxHeightRatio", 0.0).toFloat(),
+            perspectiveX = o.optDouble("perspectiveX", 0.0).toFloat(),
+            perspectiveY = o.optDouble("perspectiveY", 0.0).toFloat(),
+            customPathPoints = o.optJSONArray("customPathPoints")?.let { arr ->
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val pt = arr.optJSONObject(i) ?: continue
+                        add(TextPathPoint(pt.optDouble("x", 0.0).toFloat(), pt.optDouble("y", 0.0).toFloat()))
+                    }
+                }
+            } ?: emptyList()
         )
     }
 
@@ -1640,6 +1681,19 @@ object PixoraProjectRepository {
         put("lockMode", l.lockMode.name)
         put("isLocked", l.isLocked)
         if (l.parentGroupId != null) put("parentGroupId", l.parentGroupId)
+        put("polygonSides", l.polygonSides)
+        put("starPoints", l.starPoints)
+        put("starInnerRadiusRatio", l.starInnerRadiusRatio.toDouble())
+        put("fillOpacity", l.fillOpacity.toDouble())
+        put("strokeOpacity", l.strokeOpacity.toDouble())
+        put("strokeAlignment", l.strokeAlignment.name)
+        put("strokeUseGradient", l.strokeUseGradient)
+        put("strokeGradient", serializeGradient(l.strokeGradient))
+        put("blurRadius", l.blurRadius.toDouble())
+        put("innerShadow", serializeShadow(l.innerShadow))
+        put("useCustomVectorPath", l.useCustomVectorPath)
+        if (l.svgSourceTag != null) put("svgSourceTag", l.svgSourceTag)
+        l.vectorPath?.let { put("vectorPath", serializeVectorPath(it)) }
     }
 
     private fun deserializeShapeLayer(o: JSONObject): ShapeOverlayLayer {
@@ -1689,8 +1743,75 @@ object PixoraProjectRepository {
             isVisible = o.optBoolean("isVisible", true),
             lockMode = enumOrDefault(o.optString("lockMode"), LayerLockMode.NONE),
             isLocked = o.optBoolean("isLocked", false),
-            parentGroupId = o.optString("parentGroupId", "").ifBlank { null }
+            parentGroupId = o.optString("parentGroupId", "").ifBlank { null },
+            polygonSides = o.optInt("polygonSides", 6).coerceIn(3, 16),
+            starPoints = o.optInt("starPoints", 5).coerceIn(3, 16),
+            starInnerRadiusRatio = o.optDouble("starInnerRadiusRatio", 0.44).toFloat(),
+            fillOpacity = o.optDouble("fillOpacity", 1.0).toFloat(),
+            strokeOpacity = o.optDouble("strokeOpacity", 1.0).toFloat(),
+            strokeAlignment = enumOrDefault(o.optString("strokeAlignment"), StrokeAlignment.CENTER),
+            strokeUseGradient = o.optBoolean("strokeUseGradient", false),
+            strokeGradient = deserializeGradient(o.optJSONObject("strokeGradient")),
+            blurRadius = o.optDouble("blurRadius", 0.0).toFloat(),
+            innerShadow = deserializeShadow(o.optJSONObject("innerShadow"), defaultEnabled = false)
+                .copy(mode = TextShadowMode.INNER),
+            vectorPath = deserializeVectorPath(o.optJSONObject("vectorPath")),
+            useCustomVectorPath = o.optBoolean("useCustomVectorPath", false),
+            svgSourceTag = o.optString("svgSourceTag", "").ifBlank { null }
         )
+    }
+
+    private fun serializeVectorPath(vp: VectorPathData): JSONObject = JSONObject().apply {
+        put("fillRuleEvenOdd", vp.fillRuleEvenOdd)
+        put("subpaths", JSONArray().apply {
+            vp.subpaths.forEach { sp ->
+                put(JSONObject().apply {
+                    put("closed", sp.closed)
+                    put("points", JSONArray().apply {
+                        sp.points.forEach { pt ->
+                            put(JSONObject().apply {
+                                put("x", pt.x.toDouble())
+                                put("y", pt.y.toDouble())
+                                put("inDx", pt.inDx.toDouble())
+                                put("inDy", pt.inDy.toDouble())
+                                put("outDx", pt.outDx.toDouble())
+                                put("outDy", pt.outDy.toDouble())
+                                put("mode", pt.mode.name)
+                            })
+                        }
+                    })
+                })
+            }
+        })
+    }
+
+    private fun deserializeVectorPath(o: JSONObject?): VectorPathData? {
+        if (o == null) return null
+        val spArr = o.optJSONArray("subpaths") ?: return null
+        val subpaths = buildList {
+            for (i in 0 until spArr.length()) {
+                val spObj = spArr.optJSONObject(i) ?: continue
+                val ptsArr = spObj.optJSONArray("points")
+                val points = if (ptsArr == null) emptyList() else buildList {
+                    for (j in 0 until ptsArr.length()) {
+                        val ptObj = ptsArr.optJSONObject(j) ?: continue
+                        add(
+                            VectorPoint(
+                                x = ptObj.optDouble("x", 0.0).toFloat(),
+                                y = ptObj.optDouble("y", 0.0).toFloat(),
+                                inDx = ptObj.optDouble("inDx", 0.0).toFloat(),
+                                inDy = ptObj.optDouble("inDy", 0.0).toFloat(),
+                                outDx = ptObj.optDouble("outDx", 0.0).toFloat(),
+                                outDy = ptObj.optDouble("outDy", 0.0).toFloat(),
+                                mode = enumOrDefault(ptObj.optString("mode"), VectorPointMode.CORNER)
+                            )
+                        )
+                    }
+                }
+                add(VectorSubpath(points = points, closed = spObj.optBoolean("closed", true)))
+            }
+        }
+        return VectorPathData(subpaths = subpaths, fillRuleEvenOdd = o.optBoolean("fillRuleEvenOdd", false))
     }
 
     private fun serializeStickerLayer(l: StickerOverlayLayer): JSONObject = JSONObject().apply {
@@ -1760,7 +1881,8 @@ object PixoraProjectRepository {
 
     private fun serializeGradient(g: TextGradientConfig): JSONObject = JSONObject().apply {
         put("enabled", g.enabled)
-        put("isRadial", g.isRadial)
+        put("isRadial", g.isRadial || g.effectiveGradientType() == GradientType.RADIAL)
+        put("gradientType", g.effectiveGradientType().name)
         put("colors", JSONArray().apply { g.colors.forEach { put(it) } })
         put("stops", JSONArray().apply { g.stops.forEach { put(it.toDouble()) } })
         put("angleDegrees", g.angleDegrees.toDouble())
@@ -1776,14 +1898,20 @@ object PixoraProjectRepository {
         val stops = o.optJSONArray("stops")?.let { a ->
             buildList { for (i in 0 until a.length()) add(a.optDouble(i).toFloat()) }
         }?.takeIf { it.isNotEmpty() } ?: listOf(0f, 1f)
+        val isRadial = o.optBoolean("isRadial", false)
+        val gradType = enumOrDefault(
+            o.optString("gradientType"),
+            if (isRadial) GradientType.RADIAL else GradientType.LINEAR
+        )
         return TextGradientConfig(
             enabled = o.optBoolean("enabled", false),
-            isRadial = o.optBoolean("isRadial", false),
+            isRadial = isRadial || gradType == GradientType.RADIAL,
             colors = colors,
             stops = stops,
             angleDegrees = o.optDouble("angleDegrees", 0.0).toFloat(),
             centerX = o.optDouble("centerX", 0.5).toFloat(),
-            centerY = o.optDouble("centerY", 0.5).toFloat()
+            centerY = o.optDouble("centerY", 0.5).toFloat(),
+            gradientType = gradType
         )
     }
 
@@ -1797,6 +1925,11 @@ object PixoraProjectRepository {
         put("offsetX", s.offsetX.toDouble())
         put("offsetY", s.offsetY.toDouble())
         put("spread", s.spread.toDouble())
+        put("mode", s.mode.name)
+        put("innerEnabled", s.innerEnabled)
+        put("innerColorInt", s.innerColorInt)
+        put("innerBlurRadius", s.innerBlurRadius.toDouble())
+        put("innerDistance", s.innerDistance.toDouble())
     }
 
     private fun deserializeShadow(o: JSONObject?, defaultEnabled: Boolean): TextShadowStyle {
@@ -1810,7 +1943,12 @@ object PixoraProjectRepository {
             angleDegrees = o.optDouble("angleDegrees", 45.0).toFloat(),
             offsetX = o.optDouble("offsetX", 0.0).toFloat(),
             offsetY = o.optDouble("offsetY", 0.0).toFloat(),
-            spread = o.optDouble("spread", 0.0).toFloat()
+            spread = o.optDouble("spread", 0.0).toFloat(),
+            mode = enumOrDefault(o.optString("mode"), TextShadowMode.SOFT_OUTER),
+            innerEnabled = o.optBoolean("innerEnabled", false),
+            innerColorInt = o.optInt("innerColorInt", 0xAA000000.toInt()),
+            innerBlurRadius = o.optDouble("innerBlurRadius", 6.0).toFloat(),
+            innerDistance = o.optDouble("innerDistance", 3.0).toFloat()
         )
     }
 
@@ -1849,16 +1987,42 @@ object PixoraProjectRepository {
         put("width", s.width.toDouble())
         put("useGradient", s.useGradient)
         put("gradient", serializeGradient(s.gradient))
+        put("extraStrokes", JSONArray().apply {
+            s.extraStrokes.forEach { st ->
+                put(JSONObject().apply {
+                    put("colorInt", st.colorInt)
+                    put("width", st.width.toDouble())
+                    put("useGradient", st.useGradient)
+                    put("gradient", serializeGradient(st.gradient))
+                })
+            }
+        })
     }
 
     private fun deserializeOutline(o: JSONObject?): TextOutlineStyle {
         if (o == null) return TextOutlineStyle()
+        val extraStrokes = o.optJSONArray("extraStrokes")?.let { arr ->
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val st = arr.optJSONObject(i) ?: continue
+                    add(
+                        TextStrokeLayer(
+                            colorInt = st.optInt("colorInt", Color.BLACK),
+                            width = st.optDouble("width", 3.0).toFloat(),
+                            useGradient = st.optBoolean("useGradient", false),
+                            gradient = deserializeGradient(st.optJSONObject("gradient"))
+                        )
+                    )
+                }
+            }
+        } ?: emptyList()
         return TextOutlineStyle(
             enabled = o.optBoolean("enabled", false),
             colorInt = o.optInt("colorInt", Color.BLACK),
             width = o.optDouble("width", 4.0).toFloat(),
             useGradient = o.optBoolean("useGradient", false),
-            gradient = deserializeGradient(o.optJSONObject("gradient"))
+            gradient = deserializeGradient(o.optJSONObject("gradient")),
+            extraStrokes = extraStrokes
         )
     }
 

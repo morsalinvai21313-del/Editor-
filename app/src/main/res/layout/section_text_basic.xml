@@ -87,6 +87,7 @@
                 android:id="@+id/btnAlignRight"
                 android:layout_width="wrap_content"
                 android:layout_height="32dp"
+                android:layout_marginEnd="10dp"
                 android:background="@drawable/bg_pill_dark"
                 android:fontFamily="@font/inter"
                 android:gravity="center"
@@ -95,6 +96,47 @@
                 android:text="@string/text_align_right"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/btnVAlignTop"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/bg_pill_dark"
+                android:fontFamily="@font/inter"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/text_valign_top"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/btnVAlignCenter"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginEnd="5dp"
+                android:background="@drawable/bg_pill_coral"
+                android:fontFamily="@font/inter"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/text_valign_center"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/btnVAlignBottom"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_pill_dark"
+                android:fontFamily="@font/inter"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/text_valign_bottom"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
 
         </LinearLayout>
 
@@ -245,6 +287,120 @@
 
         <TextView
             android:id="@+id/tvTextOpacityValue"
+            android:layout_width="40dp"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:textColor="@color/accent_coral"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- Text Padding -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="60dp"
+            android:layout_height="wrap_content"
+            android:text="@string/text_padding_label"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/sliderTextPadding"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:value="0.0"
+            android:valueFrom="0.0"
+            android:valueTo="48.0"
+            app:labelBehavior="gone"
+            app:thumbColor="@color/text_primary"
+            app:thumbRadius="6dp"
+            app:trackColorActive="@color/accent_coral"
+            app:trackColorInactive="@color/border_hairline"
+            app:trackHeight="3dp" />
+
+        <TextView
+            android:id="@+id/tvTextPaddingValue"
+            android:layout_width="40dp"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:textColor="@color/accent_coral"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- Text Box Width (0 = Auto) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="60dp"
+            android:layout_height="wrap_content"
+            android:text="@string/text_width_label"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/sliderTextBoxWidth"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:value="0.0"
+            android:valueFrom="0.0"
+            android:valueTo="200.0"
+            app:labelBehavior="gone"
+            app:thumbColor="@color/text_primary"
+            app:thumbRadius="6dp"
+            app:trackColorActive="@color/accent_coral"
+            app:trackColorInactive="@color/border_hairline"
+            app:trackHeight="3dp" />
+
+        <TextView
+            android:id="@+id/tvTextBoxWidthValue"
+            android:layout_width="40dp"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:textColor="@color/accent_coral"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- Text Box Height (0 = Auto) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="60dp"
+            android:layout_height="wrap_content"
+            android:text="@string/text_height_label"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/sliderTextBoxHeight"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:value="0.0"
+            android:valueFrom="0.0"
+            android:valueTo="200.0"
+            app:labelBehavior="gone"
+            app:thumbColor="@color/text_primary"
+            app:thumbRadius="6dp"
+            app:trackColorActive="@color/accent_coral"
+            app:trackColorInactive="@color/border_hairline"
+            app:trackHeight="3dp" />
+
+        <TextView
+            android:id="@+id/tvTextBoxHeightValue"
             android:layout_width="40dp"
             android:layout_height="wrap_content"
             android:gravity="end"

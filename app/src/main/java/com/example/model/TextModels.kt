@@ -14,6 +14,47 @@ enum class StrokeStyleMode(@StringRes val labelRes: Int) {
     DOTTED(R.string.stroke_dotted)
 }
 
+enum class GradientType {
+    LINEAR, RADIAL, SWEEP
+}
+
+enum class TextTransformMode(@StringRes val labelRes: Int) {
+    NORMAL(R.string.text_transform_normal),
+    CURVED(R.string.text_transform_curved),
+    CIRCULAR(R.string.text_transform_circular),
+    ARC_UP(R.string.curve_arc_up),
+    ARC_DOWN(R.string.curve_arc_down),
+    WAVE(R.string.curve_wave),
+    VERTICAL(R.string.text_transform_vertical),
+    ROTATED(R.string.text_transform_rotated),
+    PERSPECTIVE(R.string.text_transform_perspective),
+    PATH(R.string.text_transform_path)
+}
+
+enum class TextVerticalAlign(@StringRes val labelRes: Int) {
+    TOP(R.string.text_valign_top),
+    CENTER(R.string.text_valign_center),
+    BOTTOM(R.string.text_valign_bottom)
+}
+
+enum class TextShadowMode(@StringRes val labelRes: Int) {
+    SOFT_OUTER(R.string.shadow_mode_soft),
+    HARD_OUTER(R.string.shadow_mode_hard),
+    INNER(R.string.shadow_mode_inner)
+}
+
+data class TextStrokeLayer(
+    val colorInt: Int = Color.BLACK,
+    val width: Float = 3f,
+    val useGradient: Boolean = false,
+    val gradient: TextGradientConfig = TextGradientConfig()
+)
+
+data class TextPathPoint(
+    val x: Float,
+    val y: Float
+)
+
 data class TextGradientConfig(
     val enabled: Boolean = false,
     val isRadial: Boolean = false,
@@ -21,8 +62,19 @@ data class TextGradientConfig(
     val stops: List<Float> = listOf(0f, 1f),
     val angleDegrees: Float = 0f,
     val centerX: Float = 0.5f,
-    val centerY: Float = 0.5f
+    val centerY: Float = 0.5f,
+    val gradientType: GradientType = if (isRadial) GradientType.RADIAL else GradientType.LINEAR
 ) {
+    fun effectiveGradientType(): GradientType {
+        return if (gradientType != GradientType.LINEAR) {
+            gradientType
+        } else if (isRadial) {
+            GradientType.RADIAL
+        } else {
+            GradientType.LINEAR
+        }
+    }
+
     fun normalizedColors(): IntArray {
         return when {
             colors.size >= 2 -> colors.toIntArray()
@@ -88,7 +140,12 @@ data class TextShadowStyle(
     val angleDegrees: Float = 45f,
     val offsetX: Float = 0f,
     val offsetY: Float = 0f,
-    val spread: Float = 0f
+    val spread: Float = 0f,
+    val mode: TextShadowMode = TextShadowMode.SOFT_OUTER,
+    val innerEnabled: Boolean = false,
+    val innerColorInt: Int = 0xAA000000.toInt(),
+    val innerBlurRadius: Float = 6f,
+    val innerDistance: Float = 3f
 )
 
 data class Text3DStyle(
@@ -132,7 +189,8 @@ data class TextOutlineStyle(
     val gradient: TextGradientConfig = TextGradientConfig(
         enabled = false,
         colors = listOf(0xFFFFD54F.toInt(), 0xFFFF525A.toInt())
-    )
+    ),
+    val extraStrokes: List<TextStrokeLayer> = emptyList()
 )
 
 data class TextGlowStyle(
@@ -191,8 +249,30 @@ data class TextOverlayLayer(
     val isLocked: Boolean = false,
     val lockMode: LayerLockMode = LayerLockMode.NONE,
     val aspectLocked: Boolean = true,
-    val parentGroupId: String? = null
+    val parentGroupId: String? = null,
+    val transformMode: TextTransformMode = TextTransformMode.NORMAL,
+    val verticalAlignment: TextVerticalAlign = TextVerticalAlign.CENTER,
+    val paddingDp: Float = 0f,
+    val boxWidthRatio: Float = 0f,
+    val boxHeightRatio: Float = 0f,
+    val perspectiveX: Float = 0f,
+    val perspectiveY: Float = 0f,
+    val customPathPoints: List<TextPathPoint> = emptyList()
 ) {
     val effectiveLockMode: LayerLockMode
         get() = if (lockMode != LayerLockMode.NONE) lockMode else if (isLocked) LayerLockMode.ALL else LayerLockMode.NONE
+
+    val effectiveTransformMode: TextTransformMode
+        get() = when {
+            transformMode != TextTransformMode.NORMAL -> transformMode
+            curve.mode == TextCurveMode.ARC_UP -> TextTransformMode.ARC_UP
+            curve.mode == TextCurveMode.ARC_DOWN -> TextTransformMode.ARC_DOWN
+            curve.mode == TextCurveMode.CIRCLE -> TextTransformMode.CIRCULAR
+            curve.mode == TextCurveMode.WAVE -> TextTransformMode.WAVE
+            kotlin.math.abs(perspectiveX) > 0.01f ||
+                kotlin.math.abs(perspectiveY) > 0.01f ||
+                kotlin.math.abs(extrusion3d.perspectiveX) > 0.01f ||
+                kotlin.math.abs(extrusion3d.perspectiveY) > 0.01f -> TextTransformMode.PERSPECTIVE
+            else -> TextTransformMode.NORMAL
+        }
 }

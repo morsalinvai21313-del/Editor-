@@ -20,7 +20,9 @@
             android:id="@+id/tvAdjustmentName"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:ellipsize="end"
             android:fontFamily="@font/plus_jakarta_sans"
+            android:maxLines="1"
             android:textColor="@color/text_primary"
             android:textSize="14sp"
             android:textStyle="bold" />
@@ -29,21 +31,27 @@
             android:id="@+id/tvAdjustmentValue"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
             android:layout_weight="1"
+            android:ellipsize="end"
             android:fontFamily="@font/inter"
+            android:maxLines="1"
             android:textColor="@color/accent_coral"
             android:textSize="13sp" />
 
         <TextView
             android:id="@+id/btnResetAdjustmentSingle"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
+            android:layout_height="wrap_content"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:fontFamily="@font/inter"
             android:gravity="center"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
+            android:maxLines="1"
+            android:minHeight="40dp"
+            android:paddingStart="8dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="8dp"
+            android:paddingBottom="6dp"
             android:text="@string/action_reset"
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
@@ -51,12 +59,16 @@
         <TextView
             android:id="@+id/btnResetAdjustmentsAll"
             android:layout_width="wrap_content"
-            android:layout_height="36dp"
+            android:layout_height="wrap_content"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:fontFamily="@font/inter"
             android:gravity="center"
-            android:paddingStart="10dp"
+            android:maxLines="1"
+            android:minHeight="40dp"
+            android:paddingStart="8dp"
+            android:paddingTop="6dp"
             android:paddingEnd="4dp"
+            android:paddingBottom="6dp"
             android:text="@string/action_reset_all"
             android:textColor="@color/accent_coral"
             android:textSize="12sp" />
@@ -94,6 +106,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
+        android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -101,18 +114,21 @@
             android:id="@+id/btnAdjustCancel"
             style="@style/Pixora.Button.SecondaryPill"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"
             android:layout_weight="1"
+            android:maxLines="1"
+            android:minHeight="48dp"
             android:text="@string/action_cancel" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnAdjustApply"
             style="@style/Pixora.Button.PrimaryGradient"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
+            android:maxLines="1"
             android:minHeight="48dp"
             android:text="@string/action_apply" />
 

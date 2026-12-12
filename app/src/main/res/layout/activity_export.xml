@@ -104,7 +104,7 @@
 
                 <FrameLayout
                     android:layout_width="match_parent"
-                    android:layout_height="200dp"
+                    android:layout_height="@dimen/export_preview_height"
                     android:layout_marginTop="8dp"
                     android:background="@color/bg_canvas">
 
@@ -279,24 +279,29 @@
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:baselineAligned="false"
             android:orientation="horizontal">
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnExportSaveFolder"
                 style="@style/Pixora.Button.SecondaryPill"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="wrap_content"
                 android:layout_marginEnd="8dp"
                 android:layout_weight="1"
+                android:maxLines="2"
+                android:minHeight="48dp"
                 android:text="@string/export_save_folder" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnExportSaveGallery"
                 style="@style/Pixora.Button.PrimaryGradient"
                 android:layout_width="0dp"
-                android:layout_height="48dp"
+                android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"
                 android:layout_weight="1"
+                android:maxLines="2"
+                android:minHeight="48dp"
                 android:text="@string/export_save_gallery" />
         </LinearLayout>
     </LinearLayout>

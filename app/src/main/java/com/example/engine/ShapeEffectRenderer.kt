@@ -202,6 +202,7 @@ object ShapeEffectRenderer {
         val s = layer.surface
         val hasEmbossInterior = layer.emboss.mode != ShapeEmbossMode.NONE &&
             layer.emboss.mode != ShapeEmbossMode.OUTER_SHADOW
+        val hasInnerShadow = layer.innerShadow.enabled
         val hasInnerBevel = layer.bevel.enabled && layer.bevel.isInnerBevel
         val hasInnerGlow = layer.glow.innerEnabled && layer.glow.innerOpacity > 0.01f
         val hasSurfaceFinish = s.metallicIntensity > 0.02f ||
@@ -210,7 +211,7 @@ object ShapeEffectRenderer {
             s.gradientDepthIntensity > 0.02f ||
             s.highlightIntensity > 0.02f
 
-        if (!hasEmbossInterior && !hasInnerBevel && !hasInnerGlow && !hasSurfaceFinish) return
+        if (!hasEmbossInterior && !hasInnerShadow && !hasInnerBevel && !hasInnerGlow && !hasSurfaceFinish) return
 
         // Clip interior overlays cleanly to the shape silhouette using a saveLayer + mask
         canvas.save()
@@ -357,8 +358,8 @@ object ShapeEffectRenderer {
         }
 
         // G. Emboss / Engrave / Inner Shadow / Bevel relief pass via alpha silhouette
-        if (hasEmbossInterior || hasInnerBevel) {
-            drawSilhouetteRelief(canvas, path, bounds, unitScale, layer, hasInnerBevel)
+        if (hasEmbossInterior || hasInnerBevel || hasInnerShadow) {
+            drawSilhouetteRelief(canvas, path, bounds, unitScale, layer, hasInnerBevel, hasInnerShadow)
         }
 
         canvas.restore()
@@ -398,7 +399,8 @@ object ShapeEffectRenderer {
         bounds: RectF,
         unitScale: Float,
         layer: ShapeOverlayLayer,
-        includeInnerBevel: Boolean
+        includeInnerBevel: Boolean,
+        includeInnerShadow: Boolean = false
     ) {
         val w = (bounds.width() + 24f).roundToInt().coerceIn(32, 1400)
         val h = (bounds.height() + 24f).roundToInt().coerceIn(32, 1400)
@@ -433,6 +435,22 @@ object ShapeEffectRenderer {
                 paintDirectionalReliefEdge(rCanvas, scratch, w, h, -lx, -ly, em.highlightColor, reliefAlpha, blurPx)
             }
             paintDirectionalReliefEdge(rCanvas, scratch, w, h, lx, ly, em.shadowColor, shadowAlpha, blurPx)
+        }
+
+        // Dedicated Inner Shadow
+        if (includeInnerShadow) {
+            val ish = layer.innerShadow
+            val rad = ish.angleDegrees * (PI / 180.0)
+            val dx = (cos(rad).toFloat() * ish.distance + ish.offsetX) * unitScale
+            val dy = (sin(rad).toFloat() * ish.distance + ish.offsetY) * unitScale
+            val blurPx = (ish.blurRadius * unitScale).coerceAtLeast(0.8f)
+            paintDirectionalReliefEdge(
+                rCanvas, scratch, w, h,
+                dx, dy,
+                ish.colorInt,
+                (ish.opacity * layer.opacity).coerceIn(0.05f, 1f),
+                blurPx
+            )
         }
 
         // Dedicated Inner Bevel pass (can stack with Emboss or stand alone)

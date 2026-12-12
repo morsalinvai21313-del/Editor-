@@ -7,9 +7,12 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.Build
 import android.util.LruCache
+import com.example.model.LayerLockMode
 import com.example.model.ShapeEmbossMode
 import com.example.model.ShapeOverlayLayer
+import com.example.model.StrokeAlignment
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -43,6 +46,8 @@ object ShapeRenderer {
         val halfH = h / 2f
 
         val hasComplexEffects = layer.shadow.enabled ||
+            layer.innerShadow.enabled ||
+            layer.blurRadius > 0.2f ||
             layer.extrusion3d.enabled ||
             layer.emboss.mode != ShapeEmbossMode.NONE ||
             layer.bevel.enabled ||
@@ -55,7 +60,16 @@ object ShapeRenderer {
             layer.surface.highlightIntensity > 0.02f
 
         if (usePreviewCache && hasComplexEffects) {
-            val cacheKey = "${layer.copy(x = 0f, y = 0f, rotationDegrees = 0f, isLocked = false, lockMode = com.example.model.LayerLockMode.NONE, parentGroupId = null).hashCode()}_${shortSide.roundToInt()}"
+            val cacheKey = "${
+                layer.copy(
+                    x = 0f,
+                    y = 0f,
+                    rotationDegrees = 0f,
+                    isLocked = false,
+                    lockMode = LayerLockMode.NONE,
+                    parentGroupId = null
+                ).hashCode()
+            }_${shortSide.roundToInt()}"
             val cached = shapePreviewCache.get(cacheKey)?.takeIf { !it.isRecycled }
                 ?: renderShapeBitmap(w, h, shortSide, layer)?.also {
                     shapePreviewCache.put(cacheKey, it)
@@ -93,10 +107,11 @@ object ShapeRenderer {
         layer: ShapeOverlayLayer
     ): Bitmap? {
         val unitScale = (shortSide / 420f).coerceAtLeast(0.5f)
-        val extraBlur = max(layer.shadow.blurRadius + layer.shadow.distance, layer.glow.outerRadius)
+        val extraBlur = max(max(layer.shadow.blurRadius + layer.shadow.distance, layer.glow.outerRadius), layer.blurRadius * 2f)
         val extraBevel = if (layer.bevel.enabled && !layer.bevel.isInnerBevel) layer.bevel.bevelSize + layer.bevel.bevelDepth else 0f
-        val margin = ((extraBlur + extraBevel + layer.extrusion3d.depth + layer.extrusion3d.shadowDepth + layer.strokeWidth) * unitScale + 36f)
-            .coerceIn(28f, 260f)
+        val strokePad = if (layer.strokeAlignment == StrokeAlignment.OUTSIDE) layer.strokeWidth * 2f else layer.strokeWidth
+        val margin = ((extraBlur + extraBevel + layer.extrusion3d.depth + layer.extrusion3d.shadowDepth + strokePad) * unitScale + 36f)
+            .coerceIn(28f, 280f)
         val bmpW = (w + margin * 2f).roundToInt().coerceIn(32, 1500)
         val bmpH = (h + margin * 2f).roundToInt().coerceIn(32, 1500)
         val bmp = runCatching { Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888) }.getOrNull()
@@ -114,11 +129,14 @@ object ShapeRenderer {
         layer: ShapeOverlayLayer
     ) {
         val unitScale = (shortSide / 420f).coerceAtLeast(0.5f)
-        val path = ShapePathBuilder.buildShapePath(layer.type, bounds, layer.cornerRadiusRatio)
-        val isLine = layer.type.isLine
+        val path = ShapePathBuilder.buildShapePath(layer, bounds)
+        val isOpenVector = layer.type.isLine ||
+            (layer.useCustomVectorPath && layer.vectorPath != null && layer.vectorPath.subpaths.all { !it.closed })
+        val shapeBlurFilter = if (layer.blurRadius > 0.2f) {
+            BlurMaskFilter((layer.blurRadius * unitScale).coerceAtLeast(0.8f), BlurMaskFilter.Blur.NORMAL)
+        } else null
 
         canvas.save()
-        // Optional 3D Camera Perspective Tilt
         if (layer.extrusion3d.enabled && (abs(layer.extrusion3d.perspectiveX) > 0.2f || abs(layer.extrusion3d.perspectiveY) > 0.2f)) {
             val cam = Camera()
             val matrix = Matrix()
@@ -139,11 +157,11 @@ object ShapeRenderer {
 
             val sPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = ColorStudioManager.withAlpha(layer.shadow.colorInt, layer.shadow.opacity * layer.opacity)
-                style = if (isLine) Paint.Style.STROKE else Paint.Style.FILL
+                style = if (isOpenVector) Paint.Style.STROKE else Paint.Style.FILL
                 strokeWidth = max(layer.strokeWidth * unitScale, 4f)
                 maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
             }
-            if (isLine) {
+            if (isOpenVector) {
                 GradientShaderBuilder.applyStrokeStyle(sPaint, layer.strokeStyle, sPaint.strokeWidth)
             }
             canvas.save()
@@ -161,38 +179,75 @@ object ShapeRenderer {
         // 4. 3D Extrusion
         ShapeEffectRenderer.draw3DExtrusion(canvas, path, unitScale, layer)
 
-        // 5. Main Fill (closed shapes only)
-        if (!isLine) {
+        // Stroke helper paint builder
+        val strokePx = if (isOpenVector) max(layer.strokeWidth * unitScale, 4f) else layer.strokeWidth * unitScale
+        val effStrokeOpacity = (layer.opacity * layer.strokeOpacity).coerceIn(0f, 1f)
+        fun buildStrokePaint(widthPx: Float): Paint {
+            return Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = widthPx
+                maskFilter = shapeBlurFilter
+                when {
+                    layer.strokeUseGradient -> {
+                        shader = GradientShaderBuilder.buildShader(layer.strokeGradient, bounds, effStrokeOpacity)
+                    }
+                    isOpenVector && layer.useGradient -> {
+                        shader = GradientShaderBuilder.buildShader(layer.gradient, bounds, effStrokeOpacity)
+                    }
+                    isOpenVector -> {
+                        color = ColorStudioManager.withAlpha(layer.fillColor, effStrokeOpacity)
+                    }
+                    else -> {
+                        color = ColorStudioManager.withAlpha(layer.strokeColor, effStrokeOpacity)
+                    }
+                }
+                GradientShaderBuilder.applyStrokeStyle(this, layer.strokeStyle, strokePx)
+            }
+        }
+
+        // 4.5 Outside-aligned stroke behind fill when StrokeAlignment.OUTSIDE on closed shape
+        if (!isOpenVector && strokePx > 0.3f && layer.strokeAlignment == StrokeAlignment.OUTSIDE) {
+            val outsidePaint = buildStrokePaint(strokePx * 2f)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                canvas.save()
+                canvas.clipOutPath(path)
+                canvas.drawPath(path, outsidePaint)
+                canvas.restore()
+            } else {
+                canvas.drawPath(path, outsidePaint)
+            }
+        }
+
+        // 5. Main Fill (closed shapes only, when fillOpacity > 0)
+        val effFillOpacity = (layer.opacity * layer.fillOpacity).coerceIn(0f, 1f)
+        if (!isOpenVector && effFillOpacity > 0.005f) {
             val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.FILL
+                maskFilter = shapeBlurFilter
                 if (layer.useGradient) {
-                    shader = GradientShaderBuilder.buildShader(layer.gradient, bounds, layer.opacity)
+                    shader = GradientShaderBuilder.buildShader(layer.gradient, bounds, effFillOpacity)
                 } else {
-                    color = ColorStudioManager.withAlpha(layer.fillColor, layer.opacity)
+                    color = ColorStudioManager.withAlpha(layer.fillColor, effFillOpacity)
                 }
             }
             canvas.drawPath(path, fillPaint)
         }
 
-        // 6. Interior Surface Finishes (Metallic, Glass, Soft Lighting, Gradient Depth, Highlight, Inner Glow, Inner Bevel, Emboss, Engrave, Inner Shadow)
-        ShapeEffectRenderer.drawInteriorSurfaceAndReliefEffects(canvas, path, bounds, unitScale, layer)
+        // 6. Interior Surface Finishes (Metallic, Glass, Soft Lighting, Gradient Depth, Highlight, Inner Glow, Inner Bevel, Inner Shadow, Emboss)
+        if (!isOpenVector) {
+            ShapeEffectRenderer.drawInteriorSurfaceAndReliefEffects(canvas, path, bounds, unitScale, layer)
+        }
 
-        // 7. Stroke (always drawn for lines, or when strokeWidth > 0 for closed shapes)
-        val strokePx = if (isLine) max(layer.strokeWidth * unitScale, 4f) else layer.strokeWidth * unitScale
-        if (strokePx > 0.3f) {
-            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = strokePx
-                if (isLine && layer.useGradient) {
-                    shader = GradientShaderBuilder.buildShader(layer.gradient, bounds, layer.opacity)
-                } else if (isLine) {
-                    color = ColorStudioManager.withAlpha(layer.fillColor, layer.opacity)
-                } else {
-                    color = ColorStudioManager.withAlpha(layer.strokeColor, layer.opacity)
-                }
+        // 7. Center or Inside Stroke
+        if (strokePx > 0.3f && (isOpenVector || layer.strokeAlignment != StrokeAlignment.OUTSIDE)) {
+            if (!isOpenVector && layer.strokeAlignment == StrokeAlignment.INSIDE) {
+                canvas.save()
+                canvas.clipPath(path)
+                canvas.drawPath(path, buildStrokePaint(strokePx * 2f))
+                canvas.restore()
+            } else {
+                canvas.drawPath(path, buildStrokePaint(strokePx))
             }
-            GradientShaderBuilder.applyStrokeStyle(strokePaint, layer.strokeStyle, strokePx)
-            canvas.drawPath(path, strokePaint)
         }
 
         canvas.restore()

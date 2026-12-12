@@ -5,11 +5,13 @@ import android.graphics.drawable.GradientDrawable
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
+import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import com.example.R
 import com.example.databinding.DialogColorPickerBinding
 import com.example.engine.ColorStudioManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 object ColorPickerDialogHelper {
@@ -93,7 +95,7 @@ object ColorPickerDialogHelper {
             binding.btnSaveCustomColor.setText(R.string.action_apply)
         }
 
-        MaterialAlertDialogBuilder(context)
+        val dialog = MaterialAlertDialogBuilder(context)
             .setTitle(titleRes)
             .setView(binding.root)
             .setPositiveButton(R.string.action_apply) { _, _ ->
@@ -102,5 +104,17 @@ object ColorPickerDialogHelper {
             }
             .setNegativeButton(R.string.action_cancel, null)
             .show()
+
+        dialog.window?.let { win ->
+            val dm = context.resources.displayMetrics
+            val maxDialogWidth = (520f * dm.density).roundToInt()
+            val pad = (28f * dm.density).roundToInt()
+            val targetW = min(dm.widthPixels - pad, maxDialogWidth)
+            if (targetW > 0) {
+                win.setLayout(targetW, WindowManager.LayoutParams.WRAP_CONTENT)
+            }
+            @Suppress("DEPRECATION")
+            win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
     }
 }

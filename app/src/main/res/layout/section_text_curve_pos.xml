@@ -42,6 +42,41 @@
             <com.google.android.material.slider.Slider android:id="@+id/sliderTextStretchY" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="100.0" android:valueFrom="50.0" android:valueTo="180.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
             <TextView android:id="@+id/tvTextStretchYVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
         </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/groupPathTextActions"
+            android:layout_width="match_parent"
+            android:layout_height="34dp"
+            android:layout_marginTop="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/btnApplyWavePath"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/text_path_sample"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/btnResetTextPath"
+                android:layout_width="wrap_content"
+                android:layout_height="28dp"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/text_path_reset"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
     </LinearLayout>
 
     <!-- Transform Section -->
@@ -62,6 +97,30 @@
             <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/text_scale" android:textColor="@color/text_secondary" android:textSize="11sp" />
             <com.google.android.material.slider.Slider android:id="@+id/sliderTextScale" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="100.0" android:valueFrom="40.0" android:valueTo="250.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
             <TextView android:id="@+id/tvTextScaleVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/text_scale_x_label" android:textColor="@color/text_secondary" android:textSize="11sp" />
+            <com.google.android.material.slider.Slider android:id="@+id/sliderTransformScaleX" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="100.0" android:valueFrom="35.0" android:valueTo="220.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+            <TextView android:id="@+id/tvTransformScaleXVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/text_scale_y_label" android:textColor="@color/text_secondary" android:textSize="11sp" />
+            <com.google.android.material.slider.Slider android:id="@+id/sliderTransformScaleY" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="100.0" android:valueFrom="35.0" android:valueTo="220.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+            <TextView android:id="@+id/tvTransformScaleYVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/text_perspective_x_label" android:textColor="@color/text_secondary" android:textSize="11sp" />
+            <com.google.android.material.slider.Slider android:id="@+id/sliderTextTiltX" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="0.0" android:valueFrom="-45.0" android:valueTo="45.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+            <TextView android:id="@+id/tvTextTiltXVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/text_perspective_y_label" android:textColor="@color/text_secondary" android:textSize="11sp" />
+            <com.google.android.material.slider.Slider android:id="@+id/sliderTextTiltY" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="0.0" android:valueFrom="-45.0" android:valueTo="45.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+            <TextView android:id="@+id/tvTextTiltYVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
         </LinearLayout>
 
         <LinearLayout

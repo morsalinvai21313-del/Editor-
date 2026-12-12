@@ -16,10 +16,13 @@ import com.example.databinding.PanelTextBinding
 import com.example.engine.ColorStudioManager
 import com.example.engine.FontFilterTab
 import com.example.engine.FontManager
+import com.example.model.GradientType
 import com.example.model.TextAlignOption
-import com.example.model.TextCurveMode
 import com.example.model.TextGradientConfig
 import com.example.model.TextOverlayLayer
+import com.example.model.TextPathPoint
+import com.example.model.TextTransformMode
+import com.example.model.TextVerticalAlign
 import com.example.ui.editor.ColorPickerDialogHelper
 import com.example.ui.editor.EditorUiState
 import com.example.ui.editor.EditorViewModel
@@ -35,7 +38,7 @@ class TextStudioPanelController(
     private val activity: AppCompatActivity,
     private val binding: PanelTextBinding,
     private val viewModel: EditorViewModel,
-    private val onRequestTextDialog: (isEditing: Boolean, initial: String) -> Unit,
+    private val onRequestTextDialog: (isEditing: Boolean, forceNew: Boolean, initial: String) -> Unit,
     private val onRequestImportFont: () -> Unit
 ) {
 
@@ -57,7 +60,7 @@ class TextStudioPanelController(
     private var suppressCallbacks = false
 
     private val tabViews = mutableMapOf<TextTab, TextView>()
-    private val curveModePills = mutableMapOf<TextCurveMode, TextView>()
+    private val transformModePills = mutableMapOf<TextTransformMode, TextView>()
 
     private lateinit var fontAdapter: FontAdapter
     private lateinit var solidSavedAdapter: ColorSwatchAdapter
@@ -88,10 +91,14 @@ class TextStudioPanelController(
     }
 
     private fun setupHeaderActions() {
-        binding.btnAddText.setOnClickListener { onRequestTextDialog(false, "") }
+        binding.btnAddText.setOnClickListener { onRequestTextDialog(false, true, "") }
         binding.btnEditText.setOnClickListener {
             val cur = viewModel.uiState.value.selectedTextLayer()?.text.orEmpty()
-            onRequestTextDialog(cur.isNotEmpty(), cur)
+            if (cur.isNotEmpty()) {
+                onRequestTextDialog(true, false, cur)
+            } else {
+                onRequestTextDialog(false, true, "")
+            }
         }
         binding.btnDuplicateText.setOnClickListener { viewModel.duplicateSelectedText() }
         binding.btnDeleteText.setOnClickListener { viewModel.deleteSelectedText() }
@@ -107,6 +114,9 @@ class TextStudioPanelController(
         b.btnAlignLeft.setOnClickListener { viewModel.updateSelectedTextAlignment(TextAlignOption.LEFT) }
         b.btnAlignCenter.setOnClickListener { viewModel.updateSelectedTextAlignment(TextAlignOption.CENTER) }
         b.btnAlignRight.setOnClickListener { viewModel.updateSelectedTextAlignment(TextAlignOption.RIGHT) }
+        b.btnVAlignTop.setOnClickListener { viewModel.updateSelectedTextVerticalAlign(TextVerticalAlign.TOP) }
+        b.btnVAlignCenter.setOnClickListener { viewModel.updateSelectedTextVerticalAlign(TextVerticalAlign.CENTER) }
+        b.btnVAlignBottom.setOnClickListener { viewModel.updateSelectedTextVerticalAlign(TextVerticalAlign.BOTTOM) }
 
         b.sliderTextSize.addOnChangeListener { _, v, f ->
             if (f && !suppressCallbacks) viewModel.updateSelectedTextSize(v)
@@ -119,6 +129,15 @@ class TextStudioPanelController(
         }
         b.sliderTextOpacity.addOnChangeListener { _, v, f ->
             if (f && !suppressCallbacks) viewModel.updateSelectedTextOpacity(v / 100f)
+        }
+        b.sliderTextPadding.addOnChangeListener { _, v, f ->
+            if (f && !suppressCallbacks) viewModel.updateSelectedTextPadding(v)
+        }
+        b.sliderTextBoxWidth.addOnChangeListener { _, v, f ->
+            if (f && !suppressCallbacks) viewModel.updateSelectedTextBoxWidth(v / 100f)
+        }
+        b.sliderTextBoxHeight.addOnChangeListener { _, v, f ->
+            if (f && !suppressCallbacks) viewModel.updateSelectedTextBoxHeight(v / 100f)
         }
     }
 
@@ -199,11 +218,15 @@ class TextStudioPanelController(
 
         c.btnGradLinear.setOnClickListener {
             val g = viewModel.uiState.value.selectedTextLayer()?.gradient ?: TextGradientConfig()
-            viewModel.updateSelectedTextGradient(g.copy(enabled = true, isRadial = false))
+            viewModel.updateSelectedTextGradient(g.copy(enabled = true, isRadial = false, gradientType = GradientType.LINEAR))
         }
         c.btnGradRadial.setOnClickListener {
             val g = viewModel.uiState.value.selectedTextLayer()?.gradient ?: TextGradientConfig()
-            viewModel.updateSelectedTextGradient(g.copy(enabled = true, isRadial = true))
+            viewModel.updateSelectedTextGradient(g.copy(enabled = true, isRadial = true, gradientType = GradientType.RADIAL))
+        }
+        c.btnGradSweep.setOnClickListener {
+            val g = viewModel.uiState.value.selectedTextLayer()?.gradient ?: TextGradientConfig()
+            viewModel.updateSelectedTextGradient(g.copy(enabled = true, isRadial = false, gradientType = GradientType.SWEEP))
         }
         c.btnGradAddStop.setOnClickListener {
             val g = viewModel.uiState.value.selectedTextLayer()?.gradient ?: TextGradientConfig()
@@ -246,22 +269,41 @@ class TextStudioPanelController(
         val cp = binding.sectionCurvePos
         val dp = activity.resources.displayMetrics.density
         cp.layoutCurveModePills.removeAllViews()
-        TextCurveMode.entries.forEach { mode ->
+        transformModePills.clear()
+        TextTransformMode.entries.forEach { mode ->
             val tv = createPill(activity.getString(mode.labelRes), dp)
             tv.setOnClickListener {
-                viewModel.updateSelectedTextCurve { it.copy(mode = mode) }
+                viewModel.updateSelectedTextTransformMode(mode)
             }
-            curveModePills[mode] = tv
+            transformModePills[mode] = tv
             cp.layoutCurveModePills.addView(tv)
         }
         cp.sliderCurvature.addOnChangeListener { _, v, f ->
             if (f && !suppressCallbacks) viewModel.updateSelectedTextCurve { it.copy(curvature = v) }
         }
         cp.sliderTextStretchX.addOnChangeListener { _, v, f ->
-            if (f && !suppressCallbacks) viewModel.updateSelectedTextCurve { it.copy(scaleX = v / 100f) }
+            if (f && !suppressCallbacks) {
+                val curY = viewModel.uiState.value.selectedTextLayer()?.curve?.scaleY ?: 1f
+                viewModel.updateSelectedTextScaleXY(v / 100f, curY)
+            }
         }
         cp.sliderTextStretchY.addOnChangeListener { _, v, f ->
-            if (f && !suppressCallbacks) viewModel.updateSelectedTextCurve { it.copy(scaleY = v / 100f) }
+            if (f && !suppressCallbacks) {
+                val curX = viewModel.uiState.value.selectedTextLayer()?.curve?.scaleX ?: 1f
+                viewModel.updateSelectedTextScaleXY(curX, v / 100f)
+            }
+        }
+        cp.btnApplyWavePath.setOnClickListener {
+            val wavePts = listOf(
+                TextPathPoint(0.0f, 0.56f),
+                TextPathPoint(0.33f, 0.34f),
+                TextPathPoint(0.67f, 0.68f),
+                TextPathPoint(1.0f, 0.44f)
+            )
+            viewModel.updateSelectedTextCustomPath(wavePts)
+        }
+        cp.btnResetTextPath.setOnClickListener {
+            viewModel.updateSelectedTextTransformMode(TextTransformMode.NORMAL)
         }
 
         cp.sliderTextRotation.addOnChangeListener { _, v, f ->
@@ -269,6 +311,30 @@ class TextStudioPanelController(
         }
         cp.sliderTextScale.addOnChangeListener { _, v, f ->
             if (f && !suppressCallbacks) viewModel.updateSelectedTextScale(v / 100f)
+        }
+        cp.sliderTransformScaleX.addOnChangeListener { _, v, f ->
+            if (f && !suppressCallbacks) {
+                val curY = viewModel.uiState.value.selectedTextLayer()?.curve?.scaleY ?: 1f
+                viewModel.updateSelectedTextScaleXY(v / 100f, curY)
+            }
+        }
+        cp.sliderTransformScaleY.addOnChangeListener { _, v, f ->
+            if (f && !suppressCallbacks) {
+                val curX = viewModel.uiState.value.selectedTextLayer()?.curve?.scaleX ?: 1f
+                viewModel.updateSelectedTextScaleXY(curX, v / 100f)
+            }
+        }
+        cp.sliderTextTiltX.addOnChangeListener { _, v, f ->
+            if (f && !suppressCallbacks) {
+                val curY = viewModel.uiState.value.selectedTextLayer()?.perspectiveY ?: 0f
+                viewModel.updateSelectedTextPerspective(v, curY)
+            }
+        }
+        cp.sliderTextTiltY.addOnChangeListener { _, v, f ->
+            if (f && !suppressCallbacks) {
+                val curX = viewModel.uiState.value.selectedTextLayer()?.perspectiveX ?: 0f
+                viewModel.updateSelectedTextPerspective(curX, v)
+            }
         }
         cp.btnTextCenterPos.setOnClickListener { viewModel.centerSelectedText() }
         cp.btnTextNudgeLeft.setOnClickListener { viewModel.nudgeSelectedText(-0.02f, 0f) }
@@ -306,6 +372,13 @@ class TextStudioPanelController(
         val text = state.selectedTextLayer()
         val hasText = text != null
 
+        binding.tvTextPanelTitle.text = if (text != null) {
+            val preview = text.text.replace('\n', ' ').take(16)
+            activity.getString(R.string.text_editing_layer_fmt, preview)
+        } else {
+            activity.getString(R.string.ed_tool_text)
+        }
+
         binding.btnEditText.isEnabled = hasText
         binding.btnEditText.alpha = if (hasText) 1f else 0.45f
         binding.btnDuplicateText.isEnabled = hasText
@@ -331,6 +404,9 @@ class TextStudioPanelController(
         b.sliderLetterSpacing.isEnabled = text != null
         b.sliderLineSpacing.isEnabled = text != null
         b.sliderTextOpacity.isEnabled = text != null
+        b.sliderTextPadding.isEnabled = text != null
+        b.sliderTextBoxWidth.isEnabled = text != null
+        b.sliderTextBoxHeight.isEnabled = text != null
 
         if (text != null) {
             b.sliderTextSize.setSnappedValue(text.fontSizeSp)
@@ -345,23 +421,42 @@ class TextStudioPanelController(
             b.sliderTextOpacity.setSnappedValue(op.toFloat())
             b.tvTextOpacityValue.text = "${op}%"
 
+            val padDp = text.paddingDp.roundToInt().coerceIn(0, 48)
+            b.sliderTextPadding.setSnappedValue(padDp.toFloat())
+            b.tvTextPaddingValue.text = "${padDp}dp"
+            val bwPct = (text.boxWidthRatio * 100f).roundToInt().coerceIn(0, 200)
+            b.sliderTextBoxWidth.setSnappedValue(bwPct.toFloat())
+            b.tvTextBoxWidthValue.text = if (bwPct == 0) "Auto" else "${bwPct}%"
+            val bhPct = (text.boxHeightRatio * 100f).roundToInt().coerceIn(0, 200)
+            b.sliderTextBoxHeight.setSnappedValue(bhPct.toFloat())
+            b.tvTextBoxHeightValue.text = if (bhPct == 0) "Auto" else "${bhPct}%"
+
             stylePill(b.btnTextBold, text.isBold)
             stylePill(b.btnTextItalic, text.isItalic)
             stylePill(b.btnTextUnderline, text.isUnderline)
             stylePill(b.btnAlignLeft, text.alignment == TextAlignOption.LEFT)
             stylePill(b.btnAlignCenter, text.alignment == TextAlignOption.CENTER)
             stylePill(b.btnAlignRight, text.alignment == TextAlignOption.RIGHT)
+            stylePill(b.btnVAlignTop, text.verticalAlignment == TextVerticalAlign.TOP)
+            stylePill(b.btnVAlignCenter, text.verticalAlignment == TextVerticalAlign.CENTER)
+            stylePill(b.btnVAlignBottom, text.verticalAlignment == TextVerticalAlign.BOTTOM)
         } else {
             b.tvTextSizeValue.text = "32sp"
             b.tvLetterSpacingValue.text = "0%"
             b.tvLineSpacingValue.text = "110%"
             b.tvTextOpacityValue.text = "100%"
+            b.tvTextPaddingValue.text = "0dp"
+            b.tvTextBoxWidthValue.text = "Auto"
+            b.tvTextBoxHeightValue.text = "Auto"
             stylePill(b.btnTextBold, false)
             stylePill(b.btnTextItalic, false)
             stylePill(b.btnTextUnderline, false)
             stylePill(b.btnAlignLeft, false)
             stylePill(b.btnAlignCenter, true)
             stylePill(b.btnAlignRight, false)
+            stylePill(b.btnVAlignTop, false)
+            stylePill(b.btnVAlignCenter, true)
+            stylePill(b.btnVAlignBottom, false)
         }
     }
 
@@ -418,8 +513,10 @@ class TextStudioPanelController(
         savedGradientsAdapter.submitOptions(gradOpts, text?.let { SwatchOption.CustomGradient(it.gradient) })
 
         val g = text?.gradient ?: TextGradientConfig()
-        stylePill(c.btnGradLinear, !g.isRadial)
-        stylePill(c.btnGradRadial, g.isRadial)
+        val gType = g.effectiveGradientType()
+        stylePill(c.btnGradLinear, gType == GradientType.LINEAR)
+        stylePill(c.btnGradRadial, gType == GradientType.RADIAL)
+        stylePill(c.btnGradSweep, gType == GradientType.SWEEP)
         c.sliderGradAngle.setSnappedValue(g.angleDegrees)
         c.tvGradAngleValue.text = "${g.angleDegrees.roundToInt()}°"
         val posPct = (g.centerX * 100f).roundToInt().coerceIn(10, 90)
@@ -461,22 +558,43 @@ class TextStudioPanelController(
 
     private fun renderCurveAndTransform(text: TextOverlayLayer?) {
         val cp = binding.sectionCurvePos
-        curveModePills.forEach { (m, tv) -> stylePill(tv, text?.curve?.mode == m) }
+        val activeMode = text?.effectiveTransformMode ?: TextTransformMode.NORMAL
+        transformModePills.forEach { (m, tv) -> stylePill(tv, activeMode == m) }
+        cp.groupPathTextActions.visibility =
+            if (activeMode == TextTransformMode.PATH || activeMode == TextTransformMode.WAVE || activeMode == TextTransformMode.CURVED) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
         if (text != null) {
             cp.sliderCurvature.setSnappedValue(text.curve.curvature)
             cp.tvCurvatureVal.text = "${text.curve.curvature.roundToInt()}%"
-            val sx = (text.curve.scaleX * 100f).roundToInt().coerceIn(50, 180)
-            cp.sliderTextStretchX.setSnappedValue(sx.toFloat())
-            cp.tvTextStretchXVal.text = "${sx}%"
-            val sy = (text.curve.scaleY * 100f).roundToInt().coerceIn(50, 180)
-            cp.sliderTextStretchY.setSnappedValue(sy.toFloat())
-            cp.tvTextStretchYVal.text = "${sy}%"
+            val sxCurve = (text.curve.scaleX * 100f).roundToInt().coerceIn(50, 180)
+            cp.sliderTextStretchX.setSnappedValue(sxCurve.toFloat())
+            cp.tvTextStretchXVal.text = "${sxCurve}%"
+            val syCurve = (text.curve.scaleY * 100f).roundToInt().coerceIn(50, 180)
+            cp.sliderTextStretchY.setSnappedValue(syCurve.toFloat())
+            cp.tvTextStretchYVal.text = "${syCurve}%"
 
             cp.sliderTextRotation.setSnappedValue(text.rotationDegrees)
             cp.tvTextRotationVal.text = "${text.rotationDegrees.roundToInt()}°"
             val sc = (text.scale * 100f).roundToInt().coerceIn(40, 250)
             cp.sliderTextScale.setSnappedValue(sc.toFloat())
             cp.tvTextScaleVal.text = "${sc}%"
+
+            val sxT = (text.curve.scaleX * 100f).roundToInt().coerceIn(35, 220)
+            cp.sliderTransformScaleX.setSnappedValue(sxT.toFloat())
+            cp.tvTransformScaleXVal.text = "${sxT}%"
+            val syT = (text.curve.scaleY * 100f).roundToInt().coerceIn(35, 220)
+            cp.sliderTransformScaleY.setSnappedValue(syT.toFloat())
+            cp.tvTransformScaleYVal.text = "${syT}%"
+
+            val tx = text.perspectiveX.roundToInt().coerceIn(-45, 45)
+            cp.sliderTextTiltX.setSnappedValue(tx.toFloat())
+            cp.tvTextTiltXVal.text = "${tx}°"
+            val ty = text.perspectiveY.roundToInt().coerceIn(-45, 45)
+            cp.sliderTextTiltY.setSnappedValue(ty.toFloat())
+            cp.tvTextTiltYVal.text = "${ty}°"
         }
     }
 

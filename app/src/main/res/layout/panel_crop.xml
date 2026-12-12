@@ -88,16 +88,17 @@
             android:id="@+id/btnCropCancel"
             style="@style/Pixora.Button.SecondaryPill"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"
             android:layout_weight="1"
+            android:minHeight="48dp"
             android:text="@string/action_cancel" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnCropApply"
             style="@style/Pixora.Button.PrimaryGradient"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:minHeight="48dp"

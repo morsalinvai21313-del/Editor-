@@ -52,6 +52,7 @@ class ProjectEntryBottomSheet : BottomSheetDialogFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        com.example.utils.InsetsHelper.applyBottomSheetInsets(binding.root)
 
         buildPresetPills()
         buildBgOptionPills()

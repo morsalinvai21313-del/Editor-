@@ -13,6 +13,7 @@ import com.example.data.StickerLibraryRepository
 import com.example.engine.ColorStudioManager
 import com.example.engine.EditorHistoryManager
 import com.example.engine.EditorSessionManager
+import com.example.engine.FontDescriptor
 import com.example.engine.FontFilterTab
 import com.example.engine.FontManager
 import com.example.engine.ImageExportManager
@@ -28,6 +29,8 @@ import com.example.engine.ObjectAlignmentAction
 import com.example.engine.ObjectAlignmentManager
 import com.example.engine.ObjectTransformManager
 import com.example.engine.PixoraProjectRepository
+import com.example.engine.SvgVectorCodec
+import com.example.engine.VectorPathEngine
 import com.example.model.AdjustmentState
 import com.example.model.AdjustmentType
 import com.example.model.AppliedEffectNode
@@ -47,6 +50,7 @@ import com.example.model.ExportFormat
 import com.example.model.ExportResult
 import com.example.model.FilterPreset
 import com.example.model.FilterState
+import com.example.model.GradientType
 import com.example.model.ImageOverlayLayer
 import com.example.model.LayerBlendMode
 import com.example.model.LayerGroup
@@ -58,12 +62,14 @@ import com.example.model.MergedOverlayLayer
 import com.example.model.NormalizedRect
 import com.example.model.PixoraProjectConfig
 import com.example.model.PixoraProjectDocument
+import com.example.model.ShapeBooleanOp
 import com.example.model.ShapeEmbossStyle
 import com.example.model.ShapeGlowStyle
 import com.example.model.ShapeOverlayLayer
 import com.example.model.ShapeType
 import com.example.model.StickerLibraryAsset
 import com.example.model.StickerOverlayLayer
+import com.example.model.StrokeAlignment
 import com.example.model.Text3DStyle
 import com.example.model.TextAlignOption
 import com.example.model.TextBackgroundStyle
@@ -73,7 +79,12 @@ import com.example.model.TextGlowStyle
 import com.example.model.TextGradientConfig
 import com.example.model.TextOutlineStyle
 import com.example.model.TextOverlayLayer
+import com.example.model.TextPathPoint
 import com.example.model.TextShadowStyle
+import com.example.model.TextStrokeLayer
+import com.example.model.TextTransformMode
+import com.example.model.TextVerticalAlign
+import com.example.model.VectorToolMode
 import com.example.model.VisualEffectCategory
 import com.example.model.VisualEffectType
 import com.example.engine.EffectHistoryManager
@@ -130,6 +141,9 @@ data class EditorUiState(
     val activeFontTab: FontFilterTab = FontFilterTab.ALL,
     val fontSearchQuery: String = "",
     val studioRefreshTick: Int = 0,
+    val vectorToolMode: VectorToolMode = VectorToolMode.NONE,
+    val selectedVectorSubpathIndex: Int = 0,
+    val selectedVectorPointIndex: Int? = null,
     val workingSnapshot: EditorSnapshot = EditorSnapshot(),
     val committedSnapshot: EditorSnapshot = EditorSnapshot(),
     val filterThumbnails: List<FilterPreviewItem> = emptyList(),
@@ -210,6 +224,7 @@ class EditorViewModel : ViewModel() {
     private var appContextRef: Context? = null
     private var panelBaselineSnapshot: EditorSnapshot = EditorSnapshot()
     private var directDragBaselineSnapshot: EditorSnapshot? = null
+    private var autoCreatedTextLayerId: String? = null
 
     fun attachContext(context: Context) {
         appContextRef = context.applicationContext
@@ -658,22 +673,55 @@ class EditorViewModel : ViewModel() {
                 scheduleRender(immediate = true)
             }
             EditorToolType.TEXT -> {
-                val firstTextId = currentCommitted.textLayers.lastOrNull()?.id
-                _uiState.update {
-                    it.copy(
-                        activeTool = EditorToolType.TEXT,
-                        isEyedropperActive = false,
-                        selectedOverlayLayerId = firstTextId,
-                        workingSnapshot = currentCommitted
+                val preservedTextId = state.selectedOverlayLayerId
+                    ?.takeIf { currentCommitted.findTextLayer(it) != null }
+                if (preservedTextId != null) {
+                    autoCreatedTextLayerId = null
+                    _uiState.update {
+                        it.copy(
+                            activeTool = EditorToolType.TEXT,
+                            isEyedropperActive = false,
+                            vectorToolMode = VectorToolMode.NONE,
+                            selectedVectorPointIndex = null,
+                            selectedOverlayLayerId = preservedTextId,
+                            workingSnapshot = currentCommitted
+                        )
+                    }
+                } else {
+                    val defaultSample = appContextRef?.getString(R.string.text_default_sample) ?: "Your Text"
+                    val newLayer = buildIndependentTextLayer(currentCommitted, defaultSample)
+                    val nextSnap = ObjectTransformManager.enforceCanvasBoundary(
+                        currentCommitted.copy(
+                            textLayers = currentCommitted.textLayers + newLayer,
+                            overlayOrder = currentCommitted.effectiveOverlayOrder() + newLayer.id
+                        ),
+                        newLayer.id,
+                        effectiveDocWidth(state),
+                        effectiveDocHeight(state)
                     )
+                    autoCreatedTextLayerId = newLayer.id
+                    _uiState.update {
+                        it.copy(
+                            activeTool = EditorToolType.TEXT,
+                            isEyedropperActive = false,
+                            vectorToolMode = VectorToolMode.NONE,
+                            selectedVectorPointIndex = null,
+                            selectedOverlayLayerId = newLayer.id,
+                            workingSnapshot = nextSnap
+                        )
+                    }
                 }
             }
             EditorToolType.SHAPE -> {
-                val firstShapeId = currentCommitted.shapeLayers.lastOrNull()?.id
+                val firstShapeId = state.selectedOverlayLayerId
+                    ?.takeIf { currentCommitted.findShapeLayer(it) != null }
+                    ?: currentCommitted.shapeLayers.lastOrNull()?.id
                 _uiState.update {
                     it.copy(
                         activeTool = EditorToolType.SHAPE,
                         isEyedropperActive = false,
+                        vectorToolMode = VectorToolMode.NONE,
+                        selectedVectorPointIndex = null,
                         selectedOverlayLayerId = firstShapeId,
                         workingSnapshot = currentCommitted
                     )
@@ -685,6 +733,7 @@ class EditorViewModel : ViewModel() {
                     it.copy(
                         activeTool = EditorToolType.STICKERS,
                         isEyedropperActive = false,
+                        vectorToolMode = VectorToolMode.NONE,
                         selectedOverlayLayerId = firstStickerId,
                         workingSnapshot = currentCommitted
                     )
@@ -701,6 +750,7 @@ class EditorViewModel : ViewModel() {
                     it.copy(
                         activeTool = EditorToolType.TRANSFORM,
                         isEyedropperActive = false,
+                        vectorToolMode = VectorToolMode.NONE,
                         selectedOverlayLayerId = validTarget,
                         workingSnapshot = currentCommitted
                     )
@@ -711,6 +761,7 @@ class EditorViewModel : ViewModel() {
                     it.copy(
                         activeTool = tool,
                         isEyedropperActive = false,
+                        vectorToolMode = VectorToolMode.NONE,
                         workingSnapshot = currentCommitted
                     )
                 }
@@ -721,6 +772,7 @@ class EditorViewModel : ViewModel() {
     fun closeActiveToolPanel(commit: Boolean) {
         val state = _uiState.value
         val active = state.activeTool ?: return
+        autoCreatedTextLayerId = null
 
         if (commit) {
             val updated = state.workingSnapshot
@@ -736,6 +788,8 @@ class EditorViewModel : ViewModel() {
                     activeTool = null,
                     isEyedropperActive = false,
                     isMaskEditing = false,
+                    vectorToolMode = VectorToolMode.NONE,
+                    selectedVectorPointIndex = null,
                     committedSnapshot = updated,
                     workingSnapshot = updated,
                     activeEffectNodeId = preservedActiveId,
@@ -756,6 +810,8 @@ class EditorViewModel : ViewModel() {
                     activeTool = null,
                     isEyedropperActive = false,
                     isMaskEditing = false,
+                    vectorToolMode = VectorToolMode.NONE,
+                    selectedVectorPointIndex = null,
                     workingSnapshot = panelBaselineSnapshot,
                     committedSnapshot = panelBaselineSnapshot,
                     activeEffectNodeId = preservedActiveId
@@ -770,11 +826,14 @@ class EditorViewModel : ViewModel() {
 
     private fun revertPendingWorkingStateSilently() {
         val active = _uiState.value.activeTool
+        autoCreatedTextLayerId = null
         _uiState.update {
             it.copy(
                 activeTool = null,
                 isEyedropperActive = false,
                 isMaskEditing = false,
+                vectorToolMode = VectorToolMode.NONE,
+                selectedVectorPointIndex = null,
                 workingSnapshot = panelBaselineSnapshot,
                 committedSnapshot = panelBaselineSnapshot,
                 activeEffectNodeId = panelBaselineSnapshot.effectStack.lastOrNull()?.id
@@ -1308,17 +1367,50 @@ class EditorViewModel : ViewModel() {
 
     // --- Text Overlays & Typography Studio ---
 
+    private fun buildIndependentTextLayer(snapshot: EditorSnapshot, text: String): TextOverlayLayer {
+        val offsetIndex = snapshot.textLayers.size % 5
+        return TextOverlayLayer(
+            id = "text_${UUID.randomUUID()}",
+            text = text,
+            x = (0.5f + (offsetIndex - 2) * 0.035f).coerceIn(0.2f, 0.8f),
+            y = (0.42f + offsetIndex * 0.065f).coerceIn(0.2f, 0.8f)
+        )
+    }
+
     fun addTextLayer(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
-        val offsetIndex = _uiState.value.workingSnapshot.textLayers.size % 4
-        val newLayer = TextOverlayLayer(
-            id = "text_${UUID.randomUUID()}",
-            text = trimmed,
-            x = (0.5f + (offsetIndex - 1) * 0.04f).coerceIn(0.2f, 0.8f),
-            y = (0.45f + offsetIndex * 0.07f).coerceIn(0.2f, 0.8f)
-        )
+        val pendingAutoId = autoCreatedTextLayerId
+        if (pendingAutoId != null && _uiState.value.workingSnapshot.findTextLayer(pendingAutoId) != null) {
+            autoCreatedTextLayerId = null
+            _uiState.update { state ->
+                val nextTexts = state.workingSnapshot.textLayers.map {
+                    if (it.id == pendingAutoId) it.copy(text = trimmed) else it
+                }
+                val bounded = ObjectTransformManager.enforceCanvasBoundary(
+                    state.workingSnapshot.copy(textLayers = nextTexts),
+                    pendingAutoId,
+                    effectiveDocWidth(state),
+                    effectiveDocHeight(state)
+                )
+                state.copy(
+                    selectedOverlayLayerId = pendingAutoId,
+                    workingSnapshot = bounded
+                )
+            }
+            return
+        }
+        createNewTextLayer(trimmed)
+    }
+
+    fun createNewTextLayer(text: String = appContextRef?.getString(R.string.text_default_sample) ?: "New Text"): TextOverlayLayer? {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return null
+        autoCreatedTextLayerId = null
+        var createdLayer: TextOverlayLayer? = null
         _uiState.update { state ->
+            val newLayer = buildIndependentTextLayer(state.workingSnapshot, trimmed)
+            createdLayer = newLayer
             val nextTexts = state.workingSnapshot.textLayers + newLayer
             val nextOrder = state.workingSnapshot.effectiveOverlayOrder() + newLayer.id
             val nextSnap = ObjectTransformManager.enforceCanvasBoundary(
@@ -1332,18 +1424,23 @@ class EditorViewModel : ViewModel() {
             )
             state.copy(
                 selectedOverlayLayerId = newLayer.id,
-                workingSnapshot = nextSnap
+                workingSnapshot = nextSnap,
+                studioRefreshTick = state.studioRefreshTick + 1
             )
         }
+        return createdLayer
     }
 
     fun duplicateSelectedText() {
         val src = _uiState.value.selectedTextLayer() ?: return
+        autoCreatedTextLayerId = null
         val copyLayer = src.copy(
             id = "text_${UUID.randomUUID()}",
             x = src.x + 0.05f,
             y = src.y + 0.05f,
-            isLocked = false
+            isLocked = false,
+            lockMode = LayerLockMode.NONE,
+            parentGroupId = null
         )
         _uiState.update { state ->
             val nextTexts = state.workingSnapshot.textLayers + copyLayer
@@ -1374,6 +1471,18 @@ class EditorViewModel : ViewModel() {
         FontManager.recordRecent(context, fontId)
         updateSelectedText { it.copy(fontId = fontId) }
         bumpStudioRefresh()
+    }
+
+    fun importCustomFontUri(context: Context, uri: Uri, onComplete: ((FontDescriptor?) -> Unit)? = null) {
+        FontManager.ensureLoaded(context)
+        val result = FontManager.importCustomFont(context, uri)
+        val descriptor = result.getOrNull()
+        if (descriptor != null && _uiState.value.selectedTextLayer() != null) {
+            updateSelectedTextFont(context, descriptor.id)
+        } else {
+            bumpStudioRefresh()
+        }
+        onComplete?.invoke(descriptor)
     }
 
     fun setFontFilterTab(tab: FontFilterTab) {
@@ -1412,6 +1521,76 @@ class EditorViewModel : ViewModel() {
     fun toggleSelectedTextUnderline() = updateSelectedText { it.copy(isUnderline = !it.isUnderline) }
     fun updateSelectedTextAlignment(align: TextAlignOption) = updateSelectedText { it.copy(alignment = align) }
 
+    fun updateSelectedTextVerticalAlign(align: TextVerticalAlign) =
+        updateSelectedText { it.copy(verticalAlignment = align) }
+
+    fun updateSelectedTextPadding(paddingDp: Float) =
+        updateSelectedText { it.copy(paddingDp = paddingDp.coerceIn(0f, 48f)) }
+
+    fun updateSelectedTextBoxWidth(widthRatio: Float) =
+        updateSelectedText { it.copy(boxWidthRatio = widthRatio.coerceIn(0f, 2.5f)) }
+
+    fun updateSelectedTextBoxHeight(heightRatio: Float) =
+        updateSelectedText { it.copy(boxHeightRatio = heightRatio.coerceIn(0f, 2.5f)) }
+
+    fun updateSelectedTextTransformMode(mode: TextTransformMode) {
+        updateSelectedText { layer ->
+            val mappedCurve = when (mode) {
+                TextTransformMode.ARC_UP, TextTransformMode.CURVED -> com.example.model.TextCurveMode.ARC_UP
+                TextTransformMode.ARC_DOWN -> com.example.model.TextCurveMode.ARC_DOWN
+                TextTransformMode.CIRCULAR -> com.example.model.TextCurveMode.CIRCLE
+                TextTransformMode.WAVE -> com.example.model.TextCurveMode.WAVE
+                else -> com.example.model.TextCurveMode.NONE
+            }
+            layer.copy(
+                transformMode = mode,
+                curve = layer.curve.copy(mode = mappedCurve)
+            )
+        }
+    }
+
+    fun updateSelectedTextPerspective(perspX: Float, perspY: Float) =
+        updateSelectedText {
+            it.copy(
+                perspectiveX = perspX.coerceIn(-45f, 45f),
+                perspectiveY = perspY.coerceIn(-45f, 45f)
+            )
+        }
+
+    fun updateSelectedTextCustomPath(points: List<TextPathPoint>) =
+        updateSelectedText {
+            it.copy(
+                transformMode = TextTransformMode.PATH,
+                customPathPoints = points
+            )
+        }
+
+    fun updateSelectedTextScaleXY(scaleX: Float, scaleY: Float) =
+        updateSelectedText {
+            it.copy(
+                aspectLocked = false,
+                curve = it.curve.copy(
+                    scaleX = scaleX.coerceIn(0.35f, 3.0f),
+                    scaleY = scaleY.coerceIn(0.35f, 3.0f)
+                )
+            )
+        }
+
+    fun addSelectedTextExtraStroke(stroke: TextStrokeLayer) =
+        updateSelectedText {
+            it.copy(outline = it.outline.copy(extraStrokes = it.outline.extraStrokes + stroke))
+        }
+
+    fun removeSelectedTextExtraStroke(index: Int) =
+        updateSelectedText {
+            val list = it.outline.extraStrokes.toMutableList()
+            if (index in list.indices) list.removeAt(index)
+            it.copy(outline = it.outline.copy(extraStrokes = list))
+        }
+
+    fun clearSelectedTextExtraStrokes() =
+        updateSelectedText { it.copy(outline = it.outline.copy(extraStrokes = emptyList())) }
+
     fun updateSelectedTextLetterSpacing(spacing: Float) =
         updateSelectedText { it.copy(letterSpacing = spacing.coerceIn(-0.15f, 0.8f)) }
 
@@ -1425,10 +1604,11 @@ class EditorViewModel : ViewModel() {
         updateSelectedText { it.copy(scale = scale.coerceIn(0.4f, 2.5f)) }
 
     fun updateSelectedTextRotation(degrees: Float) =
-        updateSelectedText { it.copy(rotationDegrees = degrees.coerceIn(-180f, 180f)) }
+        updateSelectedText { it.copy(rotationDegrees = ObjectTransformManager.wrapDegrees(degrees)) }
 
     fun nudgeSelectedText(dx: Float, dy: Float) {
         val targetId = _uiState.value.selectedOverlayLayerId ?: return
+        autoCreatedTextLayerId = null
         _uiState.update { state ->
             val cw = effectiveDocWidth(state)
             val ch = effectiveDocHeight(state)
@@ -1458,10 +1638,28 @@ class EditorViewModel : ViewModel() {
         updateSelectedText { it.copy(glow = transform(it.glow)) }
 
     fun updateSelectedTextCurve(transform: (TextCurveStyle) -> TextCurveStyle) =
-        updateSelectedText { it.copy(curve = transform(it.curve)) }
+        updateSelectedText { layer ->
+            val nextCurve = transform(layer.curve)
+            val syncedTransform = when (nextCurve.mode) {
+                com.example.model.TextCurveMode.ARC_UP -> TextTransformMode.ARC_UP
+                com.example.model.TextCurveMode.ARC_DOWN -> TextTransformMode.ARC_DOWN
+                com.example.model.TextCurveMode.CIRCLE -> TextTransformMode.CIRCULAR
+                com.example.model.TextCurveMode.WAVE -> TextTransformMode.WAVE
+                com.example.model.TextCurveMode.NONE -> if (layer.transformMode in listOf(
+                        TextTransformMode.ARC_UP,
+                        TextTransformMode.ARC_DOWN,
+                        TextTransformMode.CIRCULAR,
+                        TextTransformMode.WAVE,
+                        TextTransformMode.CURVED
+                    )
+                ) TextTransformMode.NORMAL else layer.transformMode
+            }
+            layer.copy(curve = nextCurve, transformMode = syncedTransform)
+        }
 
     fun deleteSelectedText() {
         val targetId = _uiState.value.selectedOverlayLayerId ?: return
+        autoCreatedTextLayerId = null
         _uiState.update { state ->
             val nextTexts = state.workingSnapshot.textLayers.filterNot { it.id == targetId }
             val nextOrder = state.workingSnapshot.overlayOrder.filterNot { it == targetId }
@@ -1477,6 +1675,7 @@ class EditorViewModel : ViewModel() {
 
     private inline fun updateSelectedText(transform: (TextOverlayLayer) -> TextOverlayLayer) {
         val targetId = _uiState.value.selectedOverlayLayerId ?: return
+        autoCreatedTextLayerId = null
         _uiState.update { state ->
             if (state.workingSnapshot.getOverlayLockMode(targetId).blocksEdit()) return@update state
             val nextTexts = state.workingSnapshot.textLayers.map {
@@ -1492,13 +1691,18 @@ class EditorViewModel : ViewModel() {
         }
     }
 
-    // --- Shape Studio ---
+    // --- Shape & Vector Studio ---
 
     fun addShapeLayer(type: ShapeType) {
         val offsetIndex = _uiState.value.workingSnapshot.shapeLayers.size % 4
         val newLayer = ShapeOverlayLayer(
             id = "shape_${UUID.randomUUID()}",
             type = type,
+            polygonSides = when (type) {
+                ShapeType.HEXAGON -> 6
+                ShapeType.OCTAGON -> 8
+                else -> 5
+            },
             x = (0.5f + (offsetIndex - 1) * 0.04f).coerceIn(0.15f, 0.85f),
             y = (0.5f + (offsetIndex - 1) * 0.04f).coerceIn(0.15f, 0.85f)
         )
@@ -1516,6 +1720,8 @@ class EditorViewModel : ViewModel() {
             )
             state.copy(
                 selectedOverlayLayerId = newLayer.id,
+                vectorToolMode = VectorToolMode.NONE,
+                selectedVectorPointIndex = null,
                 workingSnapshot = nextSnap
             )
         }
@@ -1528,7 +1734,8 @@ class EditorViewModel : ViewModel() {
             x = src.x + 0.05f,
             y = src.y + 0.05f,
             isLocked = false,
-            lockMode = LayerLockMode.NONE
+            lockMode = LayerLockMode.NONE,
+            parentGroupId = null
         )
         _uiState.update { state ->
             val nextShapes = state.workingSnapshot.shapeLayers + copyLayer
@@ -1566,6 +1773,324 @@ class EditorViewModel : ViewModel() {
         }
     }
 
+    fun setVectorToolMode(mode: VectorToolMode) {
+        _uiState.update { state ->
+            if (mode == VectorToolMode.NODE_EDIT) {
+                val sel = state.selectedShapeLayer()
+                if (sel != null && (!sel.useCustomVectorPath || sel.vectorPath == null)) {
+                    val vec = VectorPathEngine.toNormalizedVectorPath(sel)
+                    val nextShapes = state.workingSnapshot.shapeLayers.map {
+                        if (it.id == sel.id) it.copy(vectorPath = vec, useCustomVectorPath = true) else it
+                    }
+                    return@update state.copy(
+                        vectorToolMode = mode,
+                        selectedVectorSubpathIndex = 0,
+                        selectedVectorPointIndex = null,
+                        workingSnapshot = state.workingSnapshot.copy(shapeLayers = nextShapes)
+                    )
+                }
+            }
+            state.copy(
+                vectorToolMode = mode,
+                selectedVectorPointIndex = null
+            )
+        }
+    }
+
+    fun startOrAppendVectorPenPoint(docNormX: Float, docNormY: Float, isBezier: Boolean) {
+        val cw = effectiveDocWidth(_uiState.value).toFloat()
+        val ch = effectiveDocHeight(_uiState.value).toFloat()
+        val shortSide = min(cw, ch).coerceAtLeast(1f)
+        val sel = _uiState.value.selectedShapeLayer()
+
+        if (sel == null || !sel.useCustomVectorPath || sel.svgSourceTag != "pen_live") {
+            val boxW = 0.56f
+            val boxH = 0.56f
+            val localX = ((docNormX - 0.5f) * cw / (boxW * shortSide) + 0.5f).coerceIn(-0.4f, 1.4f)
+            val localY = ((docNormY - 0.5f) * ch / (boxH * shortSide) + 0.5f).coerceIn(-0.4f, 1.4f)
+            val vec = VectorPathEngine.appendPenPoint(null, localX, localY, smooth = isBezier)
+            val newLayer = ShapeOverlayLayer(
+                id = "shape_${UUID.randomUUID()}",
+                customName = if (isBezier) "Bezier Path" else "Pen Path",
+                type = ShapeType.RECTANGLE,
+                x = 0.5f,
+                y = 0.5f,
+                widthRatio = boxW,
+                heightRatio = boxH,
+                fillOpacity = 0f,
+                strokeWidth = 5f,
+                strokeColor = 0xFF38BDF8.toInt(),
+                vectorPath = vec,
+                useCustomVectorPath = true,
+                svgSourceTag = "pen_live"
+            )
+            _uiState.update { state ->
+                state.copy(
+                    selectedOverlayLayerId = newLayer.id,
+                    workingSnapshot = state.workingSnapshot.copy(
+                        shapeLayers = state.workingSnapshot.shapeLayers + newLayer,
+                        overlayOrder = state.workingSnapshot.effectiveOverlayOrder() + newLayer.id
+                    )
+                )
+            }
+            return
+        }
+
+        val localX = ((docNormX - sel.x) * cw / (sel.widthRatio * shortSide).coerceAtLeast(1f) + 0.5f).coerceIn(-0.4f, 1.4f)
+        val localY = ((docNormY - sel.y) * ch / (sel.heightRatio * shortSide).coerceAtLeast(1f) + 0.5f).coerceIn(-0.4f, 1.4f)
+        val nextVec = VectorPathEngine.appendPenPoint(sel.vectorPath, localX, localY, smooth = isBezier)
+        updateSelectedShape {
+            it.copy(
+                vectorPath = nextVec,
+                useCustomVectorPath = true,
+                fillOpacity = if (nextVec.subpaths.firstOrNull()?.closed == true) it.fillOpacity else 0f
+            )
+        }
+    }
+
+    fun addVectorFreehandStroke(docNormPoints: List<Pair<Float, Float>>) {
+        if (docNormPoints.size < 2) return
+        val cw = effectiveDocWidth(_uiState.value).toFloat()
+        val ch = effectiveDocHeight(_uiState.value).toFloat()
+        val shortSide = min(cw, ch).coerceAtLeast(1f)
+
+        var minX = Float.POSITIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        docNormPoints.forEach { (px, py) ->
+            minX = minOf(minX, px)
+            minY = minOf(minY, py)
+            maxX = maxOf(maxX, px)
+            maxY = maxOf(maxY, py)
+        }
+        val spanW = (maxX - minX).coerceAtLeast(0.06f)
+        val spanH = (maxY - minY).coerceAtLeast(0.06f)
+        val cx = (minX + maxX) * 0.5f
+        val cy = (minY + maxY) * 0.5f
+        val localPts = docNormPoints.map { (px, py) ->
+            ((px - minX) / spanW).coerceIn(0f, 1f) to ((py - minY) / spanH).coerceIn(0f, 1f)
+        }
+        val vec = VectorPathEngine.appendFreehandPoints(localPts, simplifyTolerance = 0.014f, closed = false)
+        val newLayer = ShapeOverlayLayer(
+            id = "shape_${UUID.randomUUID()}",
+            customName = "Freehand Vector",
+            type = ShapeType.LINE_CURVED,
+            x = cx.coerceIn(0.05f, 0.95f),
+            y = cy.coerceIn(0.05f, 0.95f),
+            widthRatio = ((spanW * cw) / shortSide).coerceIn(0.08f, 1.8f),
+            heightRatio = ((spanH * ch) / shortSide).coerceIn(0.08f, 1.8f),
+            fillOpacity = 0f,
+            strokeColor = 0xFF38BDF8.toInt(),
+            strokeWidth = 6f,
+            vectorPath = vec,
+            useCustomVectorPath = true,
+            svgSourceTag = "freehand"
+        )
+        _uiState.update { state ->
+            state.copy(
+                selectedOverlayLayerId = newLayer.id,
+                workingSnapshot = state.workingSnapshot.copy(
+                    shapeLayers = state.workingSnapshot.shapeLayers + newLayer,
+                    overlayOrder = state.workingSnapshot.effectiveOverlayOrder() + newLayer.id
+                )
+            )
+        }
+    }
+
+    fun selectVectorNode(subpathIdx: Int, pointIdx: Int) {
+        _uiState.update {
+            it.copy(selectedVectorSubpathIndex = subpathIdx, selectedVectorPointIndex = pointIdx)
+        }
+    }
+
+    fun moveVectorNode(subpathIdx: Int, pointIdx: Int, shapeNormX: Float, shapeNormY: Float) {
+        updateSelectedShape { shape ->
+            val vec = VectorPathEngine.toNormalizedVectorPath(shape)
+            shape.copy(
+                vectorPath = VectorPathEngine.moveVectorPoint(vec, subpathIdx, pointIdx, shapeNormX, shapeNormY),
+                useCustomVectorPath = true
+            )
+        }
+    }
+
+    fun moveVectorHandle(
+        subpathIdx: Int,
+        pointIdx: Int,
+        isOutHandle: Boolean,
+        shapeNormX: Float,
+        shapeNormY: Float
+    ) {
+        updateSelectedShape { shape ->
+            val vec = VectorPathEngine.toNormalizedVectorPath(shape)
+            shape.copy(
+                vectorPath = VectorPathEngine.moveVectorHandle(vec, subpathIdx, pointIdx, isOutHandle, shapeNormX, shapeNormY),
+                useCustomVectorPath = true
+            )
+        }
+    }
+
+    fun toggleVectorNodeMode(subpathIdx: Int = _uiState.value.selectedVectorSubpathIndex, pointIdx: Int? = _uiState.value.selectedVectorPointIndex) {
+        val idx = pointIdx ?: return
+        updateSelectedShape { shape ->
+            val vec = VectorPathEngine.toNormalizedVectorPath(shape)
+            shape.copy(
+                vectorPath = VectorPathEngine.togglePointMode(vec, subpathIdx, idx),
+                useCustomVectorPath = true
+            )
+        }
+    }
+
+    fun deleteSelectedVectorNode() {
+        val idx = _uiState.value.selectedVectorPointIndex ?: return
+        val subIdx = _uiState.value.selectedVectorSubpathIndex
+        updateSelectedShape { shape ->
+            val vec = VectorPathEngine.toNormalizedVectorPath(shape)
+            shape.copy(
+                vectorPath = VectorPathEngine.deleteVectorPoint(vec, subIdx, idx),
+                useCustomVectorPath = true
+            )
+        }
+        _uiState.update { it.copy(selectedVectorPointIndex = null) }
+    }
+
+    fun toggleSelectedVectorClosed() {
+        val subIdx = _uiState.value.selectedVectorSubpathIndex
+        updateSelectedShape { shape ->
+            val vec = VectorPathEngine.toNormalizedVectorPath(shape)
+            val toggled = VectorPathEngine.toggleSubpathClosed(vec, subIdx)
+            val nowClosed = toggled.subpaths.getOrNull(subIdx)?.closed == true
+            shape.copy(
+                vectorPath = toggled,
+                useCustomVectorPath = true,
+                fillOpacity = if (nowClosed && shape.fillOpacity <= 0.01f) 1f else shape.fillOpacity
+            )
+        }
+    }
+
+    fun resetSelectedShapeCustomPath() {
+        updateSelectedShape {
+            it.copy(useCustomVectorPath = false, vectorPath = null, svgSourceTag = null)
+        }
+        _uiState.update { it.copy(selectedVectorPointIndex = null) }
+    }
+
+    fun applyBooleanOperation(op: ShapeBooleanOp): Boolean {
+        val state = _uiState.value
+        val shapes = state.workingSnapshot.shapeLayers
+        val selectedId = state.selectedOverlayLayerId ?: shapes.lastOrNull()?.id ?: return false
+        val primary = shapes.firstOrNull { it.id == selectedId } ?: return false
+        val multiOther = state.selectedLayerIds
+            .mapNotNull { id -> shapes.firstOrNull { it.id == id && it.id != primary.id } }
+            .firstOrNull()
+        val secondary = multiOther ?: shapes.lastOrNull { it.id != primary.id }
+
+        if (op != ShapeBooleanOp.SPLIT && secondary == null) return false
+
+        val cw = effectiveDocWidth(state)
+        val ch = effectiveDocHeight(state)
+        val produced = VectorPathEngine.applyBooleanOp(primary, secondary, op, cw, ch)
+        if (produced.isEmpty()) return false
+
+        val consumedIds = if (op == ShapeBooleanOp.SPLIT) {
+            if (secondary != null && VectorPathEngine.toNormalizedVectorPath(primary).subpaths.size <= 1) {
+                setOf(primary.id, secondary.id)
+            } else {
+                setOf(primary.id)
+            }
+        } else {
+            setOfNotNull(primary.id, secondary?.id)
+        }
+
+        _uiState.update { st ->
+            val remainingShapes = st.workingSnapshot.shapeLayers.filterNot { it.id in consumedIds }
+            val nextShapes = remainingShapes + produced
+            val nextOrder = st.workingSnapshot.effectiveOverlayOrder()
+                .filterNot { it in consumedIds } + produced.map { it.id }
+            st.copy(
+                selectedOverlayLayerId = produced.last().id,
+                selectedLayerIds = emptySet(),
+                workingSnapshot = st.workingSnapshot.copy(
+                    shapeLayers = nextShapes,
+                    overlayOrder = nextOrder
+                ),
+                studioRefreshTick = st.studioRefreshTick + 1
+            )
+        }
+        return true
+    }
+
+    fun importSvgVectorShapes(svgContent: String): Result<Int> {
+        val res = SvgVectorCodec.importSvg(svgContent)
+        res.onSuccess { imported ->
+            _uiState.update { state ->
+                val cw = effectiveDocWidth(state)
+                val ch = effectiveDocHeight(state)
+                var snap = state.workingSnapshot.copy(
+                    shapeLayers = state.workingSnapshot.shapeLayers + imported,
+                    overlayOrder = state.workingSnapshot.effectiveOverlayOrder() + imported.map { it.id }
+                )
+                imported.forEach { layer ->
+                    snap = ObjectTransformManager.enforceCanvasBoundary(snap, layer.id, cw, ch)
+                }
+                state.copy(
+                    selectedOverlayLayerId = imported.lastOrNull()?.id ?: state.selectedOverlayLayerId,
+                    workingSnapshot = snap,
+                    studioRefreshTick = state.studioRefreshTick + 1
+                )
+            }
+        }
+        return res.map { it.size }
+    }
+
+    fun exportSvgVectorDocument(): String {
+        val state = _uiState.value
+        val cw = effectiveDocWidth(state)
+        val ch = effectiveDocHeight(state)
+        return SvgVectorCodec.exportSvg(state.workingSnapshot.shapeLayers, cw, ch)
+    }
+
+    fun groupActiveOrAdjacentShapes(): Boolean {
+        val state = _uiState.value
+        if (state.selectedLayerIds.size >= 2) {
+            groupSelectedLayers()
+            return true
+        }
+        val shapes = state.workingSnapshot.shapeLayers
+        if (shapes.size < 2) return false
+        val primary = state.selectedShapeLayer() ?: shapes.last()
+        val secondary = shapes.lastOrNull { it.id != primary.id } ?: return false
+        val ids = setOf(primary.id, secondary.id)
+        val label = "Shape Group ${state.workingSnapshot.groups.size + 1}"
+        val (nextSnap, groupId) = LayerOperationsManager.groupSelectedLayers(state.workingSnapshot, ids, label)
+        if (groupId == null) return false
+        commitLayerSnapshot(
+            nextSnap = nextSnap,
+            selectedOverlayId = groupId,
+            selectedLayerIds = emptySet()
+        )
+        return true
+    }
+
+    fun ungroupActiveShapeGroup(): Boolean {
+        val state = _uiState.value
+        val selId = state.selectedOverlayLayerId ?: return false
+        val directGroup = state.workingSnapshot.findGroup(selId)?.id
+        val parentGroup = state.workingSnapshot.findShapeLayer(selId)?.parentGroupId
+        val targetGroupId = directGroup ?: parentGroup ?: return false
+        val topMemberShapeId = state.workingSnapshot.shapeLayers
+            .lastOrNull { it.parentGroupId == targetGroupId }?.id
+        ungroupLayer(targetGroupId)
+        val postSnap = _uiState.value.workingSnapshot
+        val nextSelected = if (directGroup != null) {
+            topMemberShapeId ?: postSnap.shapeLayers.lastOrNull()?.id
+        } else {
+            selId
+        }
+        _uiState.update { it.copy(selectedOverlayLayerId = nextSelected) }
+        return true
+    }
+
     fun deleteSelectedShape() {
         val targetId = _uiState.value.selectedOverlayLayerId ?: return
         _uiState.update { state ->
@@ -1573,6 +2098,7 @@ class EditorViewModel : ViewModel() {
             val nextOrder = state.workingSnapshot.overlayOrder.filterNot { it == targetId }
             state.copy(
                 selectedOverlayLayerId = nextShapes.lastOrNull()?.id,
+                selectedVectorPointIndex = null,
                 workingSnapshot = state.workingSnapshot.copy(
                     shapeLayers = nextShapes,
                     overlayOrder = nextOrder

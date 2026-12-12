@@ -29,6 +29,7 @@ class ExportOptionBottomSheet : BottomSheetDialogFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        com.example.utils.InsetsHelper.applyBottomSheetInsets(binding.root)
         val projectName = arguments?.getString(ARG_PROJECT_NAME).orEmpty()
         val width = arguments?.getInt(ARG_WIDTH, 1080) ?: 1080
         val height = arguments?.getInt(ARG_HEIGHT, 1080) ?: 1080

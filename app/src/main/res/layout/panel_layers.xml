@@ -239,7 +239,7 @@
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rvLayers"
         android:layout_width="match_parent"
-        android:layout_height="182dp"
+        android:layout_height="@dimen/editor_layers_list_height"
         android:layout_marginTop="6dp"
         android:overScrollMode="never" />
 
@@ -247,6 +247,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
+        android:baselineAligned="false"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -254,7 +255,7 @@
             android:id="@+id/btnLayersCancel"
             style="@style/Pixora.Button.SecondaryPill"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"
             android:layout_weight="1"
             android:minHeight="44dp"
@@ -264,7 +265,7 @@
             android:id="@+id/btnLayersApply"
             style="@style/Pixora.Button.PrimaryGradient"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
             android:minHeight="44dp"

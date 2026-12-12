@@ -2,6 +2,7 @@ package com.example.engine
 
 import android.graphics.Path
 import android.graphics.RectF
+import com.example.model.ShapeOverlayLayer
 import com.example.model.ShapeType
 import com.example.model.TextBackgroundShape
 import kotlin.math.PI
@@ -110,9 +111,35 @@ object ShapePathBuilder {
     }
 
     fun buildShapePath(
+        layer: ShapeOverlayLayer,
+        bounds: RectF
+    ): Path {
+        if (layer.useCustomVectorPath && layer.vectorPath != null && layer.vectorPath.subpaths.isNotEmpty()) {
+            return VectorPathEngine.buildAndroidPath(layer.vectorPath, bounds)
+        }
+        return buildPrimitivePath(
+            type = layer.type,
+            bounds = bounds,
+            cornerRadiusRatio = layer.cornerRadiusRatio,
+            polygonSides = layer.polygonSides,
+            starPoints = layer.starPoints,
+            starInnerRadiusRatio = layer.starInnerRadiusRatio
+        )
+    }
+
+    fun buildShapePath(
         type: ShapeType,
         bounds: RectF,
         cornerRadiusRatio: Float = 0.18f
+    ): Path = buildPrimitivePath(type, bounds, cornerRadiusRatio)
+
+    fun buildPrimitivePath(
+        type: ShapeType,
+        bounds: RectF,
+        cornerRadiusRatio: Float = 0.18f,
+        polygonSides: Int = 5,
+        starPoints: Int = 5,
+        starInnerRadiusRatio: Float = 0.44f
     ): Path {
         val path = Path()
         val w = bounds.width()
@@ -144,9 +171,19 @@ object ShapePathBuilder {
                 path.close()
             }
 
-            ShapeType.PENTAGON -> addRegularPolygon(path, cx, cy, w * 0.5f, h * 0.5f, 5, -90f)
-            ShapeType.HEXAGON -> addRegularPolygon(path, cx, cy, w * 0.5f, h * 0.5f, 6, -90f)
-            ShapeType.OCTAGON -> addRegularPolygon(path, cx, cy, w * 0.5f, h * 0.5f, 8, -67.5f)
+            ShapeType.PENTAGON -> {
+                val sides = polygonSides.coerceIn(3, 16)
+                addRegularPolygon(path, cx, cy, w * 0.5f, h * 0.5f, sides, -90f)
+            }
+            ShapeType.HEXAGON -> {
+                val sides = if (polygonSides != 5) polygonSides.coerceIn(3, 16) else 6
+                addRegularPolygon(path, cx, cy, w * 0.5f, h * 0.5f, sides, -90f)
+            }
+            ShapeType.OCTAGON -> {
+                val sides = if (polygonSides != 5) polygonSides.coerceIn(3, 16) else 8
+                val startDeg = if (sides == 8) -67.5f else -90f
+                addRegularPolygon(path, cx, cy, w * 0.5f, h * 0.5f, sides, startDeg)
+            }
 
             ShapeType.DIAMOND -> {
                 path.moveTo(cx, bounds.top)
@@ -175,7 +212,10 @@ object ShapePathBuilder {
             }
 
             ShapeType.STAR -> {
-                addStarPolygon(path, cx, cy, minDim * 0.5f, minDim * 0.22f, points = 5)
+                val pts = starPoints.coerceIn(3, 16)
+                val outer = minDim * 0.5f
+                val inner = outer * starInnerRadiusRatio.coerceIn(0.15f, 0.85f)
+                addStarPolygon(path, cx, cy, outer, inner, points = pts)
             }
 
             ShapeType.HEART -> {

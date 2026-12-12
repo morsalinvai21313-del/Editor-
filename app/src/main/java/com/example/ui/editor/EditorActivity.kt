@@ -43,6 +43,7 @@ import com.example.model.FilterPreset
 import com.example.model.PixoraCanvasPreset
 import com.example.model.PixoraProjectConfig
 import com.example.model.PixoraProjectConstants
+import com.example.model.VectorToolMode
 import com.example.model.VisualEffectType
 import com.example.ui.editor.adapters.AdjustmentChipAdapter
 import com.example.ui.editor.adapters.ColorSwatchAdapter
@@ -143,16 +144,61 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
     private val importFontLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri == null) return@registerForActivityResult
-            val result = FontManager.importCustomFont(this, uri)
-            result.onSuccess { font ->
-                viewModel.updateSelectedTextFont(this, font.id)
-                Snackbar.make(
-                    binding.root,
-                    getString(R.string.font_import_success, font.displayName),
-                    Snackbar.LENGTH_SHORT
-                ).show()
-            }.onFailure {
-                Snackbar.make(binding.root, R.string.font_import_failed, Snackbar.LENGTH_SHORT).show()
+            takeBestEffortPersistablePermission(uri)
+            viewModel.importCustomFontUri(this, uri) { font ->
+                if (font != null) {
+                    Snackbar.make(
+                        binding.root,
+                        getString(R.string.font_import_success, font.displayName),
+                        Snackbar.LENGTH_SHORT
+                    ).show()
+                } else {
+                    Snackbar.make(binding.root, R.string.font_import_failed, Snackbar.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+    private val importSvgLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri == null) return@registerForActivityResult
+            takeBestEffortPersistablePermission(uri)
+            lifecycleScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching {
+                        contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                            ?: error("Cannot read SVG file")
+                    }
+                }
+                res.onSuccess { svgText ->
+                    viewModel.importSvgVectorShapes(svgText)
+                        .onSuccess {
+                            Snackbar.make(binding.root, R.string.shape_svg_import_success, Snackbar.LENGTH_SHORT).show()
+                        }
+                        .onFailure {
+                            Snackbar.make(binding.root, R.string.shape_svg_import_failed, Snackbar.LENGTH_LONG).show()
+                        }
+                }.onFailure {
+                    Snackbar.make(binding.root, R.string.shape_svg_import_failed, Snackbar.LENGTH_LONG).show()
+                }
+            }
+        }
+
+    private val exportSvgLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("image/svg+xml")) { uri: Uri? ->
+            if (uri == null) return@registerForActivityResult
+            val svgXml = viewModel.exportSvgVectorDocument()
+            lifecycleScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    runCatching {
+                        contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(svgXml) }
+                            ?: error("Cannot write SVG file")
+                    }
+                }
+                res.onSuccess {
+                    Snackbar.make(binding.root, R.string.shape_svg_export_success, Snackbar.LENGTH_SHORT).show()
+                }.onFailure {
+                    Snackbar.make(binding.root, R.string.shape_svg_export_failed, Snackbar.LENGTH_LONG).show()
+                }
             }
         }
 
@@ -223,7 +269,8 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
 
         InsetsHelper.applyEdgeToEdgePadding(
             topTarget = binding.editorTopToolbar,
-            bottomTarget = binding.bottomDockContainer
+            bottomTarget = binding.bottomDockContainer,
+            horizontalTargets = listOf(binding.panelContainer)
         )
 
         setupTopToolbar()
@@ -453,6 +500,24 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         binding.overlayCanvas.onColorSampled = { colorInt, commit ->
             viewModel.applySampledColor(this, colorInt, commit)
         }
+        binding.overlayCanvas.onVectorPenPointAdded = { normX, normY, isBezier ->
+            viewModel.startOrAppendVectorPenPoint(normX, normY, isBezier)
+        }
+        binding.overlayCanvas.onVectorFreehandStroke = { pts ->
+            viewModel.addVectorFreehandStroke(pts)
+        }
+        binding.overlayCanvas.onVectorNodeSelected = { subIdx, ptIdx ->
+            viewModel.selectVectorNode(subIdx, ptIdx)
+        }
+        binding.overlayCanvas.onVectorNodeMoved = { subIdx, ptIdx, nx, ny ->
+            viewModel.moveVectorNode(subIdx, ptIdx, nx, ny)
+        }
+        binding.overlayCanvas.onVectorHandleMoved = { subIdx, ptIdx, isOut, nx, ny ->
+            viewModel.moveVectorHandle(subIdx, ptIdx, isOut, nx, ny)
+        }
+        binding.overlayCanvas.onVectorNodeDoubleTapped = { subIdx, ptIdx ->
+            viewModel.toggleVectorNodeMode(subIdx, ptIdx)
+        }
 
         binding.cropOverlay.onCropChanged = { rect ->
             viewModel.updateCropRect(rect)
@@ -594,7 +659,9 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
             activity = this,
             binding = binding.panelText,
             viewModel = viewModel,
-            onRequestTextDialog = { isEditing, initial -> showTextInputDialog(isEditing, initial) },
+            onRequestTextDialog = { isEditing, forceNew, initial ->
+                showTextInputDialog(isEditing, forceNew, initial)
+            },
             onRequestImportFont = {
                 importFontLauncher.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-otf", "*/*"))
             }
@@ -606,7 +673,15 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         shapeStudioController = ShapeStudioPanelController(
             activity = this,
             binding = binding.panelShapeStudio,
-            viewModel = viewModel
+            viewModel = viewModel,
+            onRequestImportSvg = {
+                importSvgLauncher.launch(arrayOf("image/svg+xml", "text/xml", "application/xml", "*/*"))
+            },
+            onRequestExportSvg = {
+                val baseName = ImageExportManager.sanitizeFileName(viewModel.uiState.value.projectName)
+                    .ifBlank { "pixora_vector" }
+                exportSvgLauncher.launch("$baseName.svg")
+            }
         )
         shapeStudioController.setup()
     }
@@ -790,7 +865,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         )
     }
 
-    private fun showTextInputDialog(isEditing: Boolean, initial: String) {
+    private fun showTextInputDialog(isEditing: Boolean, forceNew: Boolean, initial: String) {
         val editText = TextInputEditText(this).apply {
             setHint(R.string.text_dialog_hint)
             setText(if (initial.isNotEmpty()) initial else getString(R.string.text_default_sample))
@@ -803,14 +878,14 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
             addView(editText)
         }
         MaterialAlertDialogBuilder(this)
-            .setTitle(if (isEditing) R.string.text_edit else R.string.text_add)
+            .setTitle(if (isEditing) R.string.text_edit else R.string.text_new_layer_btn)
             .setView(container)
             .setPositiveButton(R.string.action_apply) { _, _ ->
                 val value = editText.text?.toString().orEmpty()
-                if (isEditing) {
-                    viewModel.updateSelectedTextContent(value)
-                } else {
-                    viewModel.addTextLayer(value)
+                when {
+                    forceNew -> viewModel.createNewTextLayer(value)
+                    isEditing -> viewModel.updateSelectedTextContent(value)
+                    else -> viewModel.addTextLayer(value)
                 }
             }
             .setNegativeButton(R.string.action_cancel, null)
@@ -901,7 +976,8 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
             if (state.isEyedropperActive && state.hasImage) View.VISIBLE else View.GONE
 
         val hasOverlays = state.workingSnapshot.hasOverlays()
-        if (state.hasImage && (hasOverlays || state.isEyedropperActive) && !isCropMode && !state.isComparingBefore) {
+        val isVectorDrawing = state.vectorToolMode != VectorToolMode.NONE
+        if (state.hasImage && (hasOverlays || state.isEyedropperActive || isVectorDrawing) && !isCropMode && !state.isComparingBefore) {
             binding.overlayCanvas.visibility = View.VISIBLE
             val showSelection = state.activeTool == EditorToolType.TEXT ||
                 state.activeTool == EditorToolType.SHAPE ||
@@ -917,7 +993,10 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                 isEyedropper = state.isEyedropperActive,
                 bitmapForSampling = displayBitmap,
                 documentWidth = state.originalWidth.coerceAtLeast(1),
-                documentHeight = state.originalHeight.coerceAtLeast(1)
+                documentHeight = state.originalHeight.coerceAtLeast(1),
+                activeVectorToolMode = state.vectorToolMode,
+                activeVectorSubpathIndex = state.selectedVectorSubpathIndex,
+                activeVectorPointIndex = state.selectedVectorPointIndex
             )
         } else {
             binding.overlayCanvas.visibility = View.GONE

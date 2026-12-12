@@ -14,6 +14,8 @@ import com.example.model.StrokeStyleMode
 import com.example.model.TextBackgroundShape
 import com.example.model.TextEmbossMode
 import com.example.model.TextOverlayLayer
+import com.example.model.TextShadowMode
+import com.example.model.TextStrokeLayer
 import com.example.ui.editor.ColorPickerDialogHelper
 import com.example.ui.editor.EditorViewModel
 import com.example.ui.editor.adapters.ColorSwatchAdapter
@@ -146,6 +148,15 @@ class TextEffectsBinder(
         sh.btnShadowEnable.setOnClickListener {
             viewModel.updateSelectedTextShadow { it.copy(enabled = !it.enabled) }
         }
+        sh.btnShadowModeSoft.setOnClickListener {
+            viewModel.updateSelectedTextShadow { it.copy(enabled = true, mode = TextShadowMode.SOFT_OUTER) }
+        }
+        sh.btnShadowModeHard.setOnClickListener {
+            viewModel.updateSelectedTextShadow { it.copy(enabled = true, mode = TextShadowMode.HARD_OUTER) }
+        }
+        sh.btnShadowModeInner.setOnClickListener {
+            viewModel.updateSelectedTextShadow { it.copy(enabled = true, mode = TextShadowMode.INNER, innerEnabled = true) }
+        }
         sh.btnShadowColorPicker.setOnClickListener {
             val cur = viewModel.uiState.value.selectedTextLayer()?.shadow?.colorInt ?: Color.BLACK
             ColorPickerDialogHelper.show(activity, cur, R.string.shadow_color) { chosen ->
@@ -166,6 +177,21 @@ class TextEffectsBinder(
         }
         sh.sliderShadowSpread.addOnChangeListener { _, v, f ->
             if (f && !suppressCheck()) viewModel.updateSelectedTextShadow { it.copy(enabled = true, spread = v) }
+        }
+        sh.btnInnerShadowEnable.setOnClickListener {
+            viewModel.updateSelectedTextShadow { it.copy(innerEnabled = !it.innerEnabled) }
+        }
+        sh.btnInnerShadowColor.setOnClickListener {
+            val cur = viewModel.uiState.value.selectedTextLayer()?.shadow?.innerColorInt ?: Color.BLACK
+            ColorPickerDialogHelper.show(activity, cur, R.string.shadow_color) { chosen ->
+                viewModel.updateSelectedTextShadow { it.copy(innerEnabled = true, innerColorInt = chosen) }
+            }
+        }
+        sh.sliderInnerShadowBlur.addOnChangeListener { _, v, f ->
+            if (f && !suppressCheck()) viewModel.updateSelectedTextShadow { it.copy(innerEnabled = true, innerBlurRadius = v) }
+        }
+        sh.sliderInnerShadowDist.addOnChangeListener { _, v, f ->
+            if (f && !suppressCheck()) viewModel.updateSelectedTextShadow { it.copy(innerEnabled = true, innerDistance = v) }
         }
     }
 
@@ -288,6 +314,18 @@ class TextEffectsBinder(
         og.sliderOutlineWidth.addOnChangeListener { _, v, f ->
             if (f && !suppressCheck()) viewModel.updateSelectedTextOutline { it.copy(enabled = true, width = v) }
         }
+        og.btnAddExtraStroke.setOnClickListener {
+            val layer = viewModel.uiState.value.selectedTextLayer() ?: return@setOnClickListener
+            val baseWidth = layer.outline.width + (layer.outline.extraStrokes.size + 1) * 3f
+            ColorPickerDialogHelper.show(activity, 0xFF38BDF8.toInt()) { chosen ->
+                viewModel.addSelectedTextExtraStroke(
+                    TextStrokeLayer(colorInt = chosen, width = baseWidth.coerceIn(2f, 26f))
+                )
+            }
+        }
+        og.btnClearExtraStrokes.setOnClickListener {
+            viewModel.clearSelectedTextExtraStrokes()
+        }
 
         glowColorAdapter = ColorSwatchAdapter(swatches) { opt ->
             if (opt is SwatchOption.SolidColor) {
@@ -355,6 +393,10 @@ class TextEffectsBinder(
         val sh = binding.sectionShadow
         val tSh = text?.shadow
         stylePill(sh.btnShadowEnable, tSh?.enabled == true)
+        stylePill(sh.btnShadowModeSoft, tSh?.mode == TextShadowMode.SOFT_OUTER)
+        stylePill(sh.btnShadowModeHard, tSh?.mode == TextShadowMode.HARD_OUTER)
+        stylePill(sh.btnShadowModeInner, tSh?.mode == TextShadowMode.INNER)
+        stylePill(sh.btnInnerShadowEnable, tSh?.innerEnabled == true)
         shadowColorAdapter.submitOptions(solidSwatches, tSh?.let { SwatchOption.SolidColor(it.colorInt) })
         if (tSh != null) {
             val opPct = (tSh.opacity * 100f).roundToInt().coerceIn(5, 100)
@@ -368,6 +410,10 @@ class TextEffectsBinder(
             sh.tvShadowAngleVal.text = "${tSh.angleDegrees.roundToInt()}°"
             sh.sliderShadowSpread.setSnappedValue(tSh.spread)
             sh.tvShadowSpreadVal.text = "${tSh.spread.roundToInt()}"
+            sh.sliderInnerShadowBlur.setSnappedValue(tSh.innerBlurRadius.coerceIn(0f, 24f))
+            sh.tvInnerShadowBlurVal.text = "${tSh.innerBlurRadius.roundToInt()}"
+            sh.sliderInnerShadowDist.setSnappedValue(tSh.innerDistance.coerceIn(0f, 20f))
+            sh.tvInnerShadowDistVal.text = "${tSh.innerDistance.roundToInt()}"
         }
 
         val t3d = binding.section3D
@@ -419,6 +465,11 @@ class TextEffectsBinder(
             }
             og.sliderOutlineWidth.setSnappedValue(tOut.width)
             og.tvOutlineWidthVal.text = "${tOut.width.roundToInt()}px"
+            og.tvExtraStrokeCount.text = activity.getString(R.string.text_extra_stroke_count, tOut.extraStrokes.size)
+            og.btnClearExtraStrokes.isEnabled = tOut.extraStrokes.isNotEmpty()
+            og.btnClearExtraStrokes.alpha = if (tOut.extraStrokes.isNotEmpty()) 1f else 0.45f
+        } else {
+            og.tvExtraStrokeCount.text = activity.getString(R.string.text_extra_stroke_count, 0)
         }
 
         val tGlow = text?.glow

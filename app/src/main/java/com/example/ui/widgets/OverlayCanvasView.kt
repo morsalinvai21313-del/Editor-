@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.MotionEvent
@@ -18,10 +19,14 @@ import com.example.engine.ImageOverlayRenderer
 import com.example.engine.ObjectAlignmentManager
 import com.example.engine.ObjectTransformManager
 import com.example.engine.OverlayHitBox
+import com.example.engine.VectorPathEngine
 import com.example.model.EditorSnapshot
 import com.example.model.LayerBlendMode
+import com.example.model.VectorPointMode
+import com.example.model.VectorToolMode
 import kotlin.math.atan2
 import kotlin.math.hypot
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 class OverlayCanvasView @JvmOverloads constructor(
@@ -37,7 +42,10 @@ class OverlayCanvasView @JvmOverloads constructor(
         CORNER_TR,
         CORNER_BL,
         CORNER_BR,
-        ROTATE
+        ROTATE,
+        VECTOR_NODE,
+        VECTOR_HANDLE_IN,
+        VECTOR_HANDLE_OUT
     }
 
     private val density = resources.displayMetrics.density
@@ -63,6 +71,36 @@ class OverlayCanvasView @JvmOverloads constructor(
         color = ContextCompat.getColor(context, R.color.accent_coral)
         style = Paint.Style.STROKE
         strokeWidth = 1.8f * density
+    }
+
+    private val vectorHandleLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF38BDF8.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = 1.6f * density
+    }
+
+    private val vectorNodeFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        style = Paint.Style.FILL
+    }
+
+    private val vectorNodeSelectedFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = ContextCompat.getColor(context, R.color.accent_coral)
+        style = Paint.Style.FILL
+    }
+
+    private val vectorNodeStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF38BDF8.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * density
+    }
+
+    private val freehandPreviewPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF38BDF8.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = 3f * density
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
     }
 
     private val handleFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -129,6 +167,16 @@ class OverlayCanvasView @JvmOverloads constructor(
     private var showSelectionOutline: Boolean = false
     private var hitBoxes: List<OverlayHitBox> = emptyList()
 
+    private var vectorToolMode: VectorToolMode = VectorToolMode.NONE
+    private var selectedVectorSubpathIdx: Int = 0
+    private var selectedVectorPointIdx: Int? = null
+    private var activeVectorSubpathIdx: Int = 0
+    private var activeVectorPointIdx: Int = -1
+    private val freehandStrokeDocNorm = mutableListOf<Pair<Float, Float>>()
+    private val freehandPreviewPath = Path()
+    private var lastVectorTapTimeMs = 0L
+    private var lastVectorTapPointIdx = -1
+
     private var eyedropperActive: Boolean = false
     private var sampleSourceBitmap: Bitmap? = null
     private var eyedropperTouchX: Float = -1f
@@ -157,6 +205,14 @@ class OverlayCanvasView @JvmOverloads constructor(
     var onLockedLayerTouched: ((String) -> Unit)? = null
     var onColorSampled: ((colorInt: Int, commit: Boolean) -> Unit)? = null
 
+    // Vector Shape Studio interactive callbacks
+    var onVectorPenPointAdded: ((docNormX: Float, docNormY: Float, isBezier: Boolean) -> Unit)? = null
+    var onVectorFreehandStroke: ((docNormPoints: List<Pair<Float, Float>>) -> Unit)? = null
+    var onVectorNodeSelected: ((subpathIdx: Int, pointIdx: Int) -> Unit)? = null
+    var onVectorNodeMoved: ((subpathIdx: Int, pointIdx: Int, shapeNormX: Float, shapeNormY: Float) -> Unit)? = null
+    var onVectorHandleMoved: ((subpathIdx: Int, pointIdx: Int, isOutHandle: Boolean, shapeNormX: Float, shapeNormY: Float) -> Unit)? = null
+    var onVectorNodeDoubleTapped: ((subpathIdx: Int, pointIdx: Int) -> Unit)? = null
+
     fun setState(
         bounds: RectF,
         newSnapshot: EditorSnapshot,
@@ -165,7 +221,10 @@ class OverlayCanvasView @JvmOverloads constructor(
         isEyedropper: Boolean = false,
         bitmapForSampling: Bitmap? = null,
         documentWidth: Int = 1080,
-        documentHeight: Int = 1080
+        documentHeight: Int = 1080,
+        activeVectorToolMode: VectorToolMode = VectorToolMode.NONE,
+        activeVectorSubpathIndex: Int = 0,
+        activeVectorPointIndex: Int? = null
     ) {
         imageRect.set(bounds)
         docWidth = documentWidth.coerceAtLeast(1)
@@ -175,6 +234,9 @@ class OverlayCanvasView @JvmOverloads constructor(
         showSelectionOutline = showSelection
         eyedropperActive = isEyedropper
         sampleSourceBitmap = bitmapForSampling
+        vectorToolMode = activeVectorToolMode
+        selectedVectorSubpathIdx = activeVectorSubpathIndex
+        selectedVectorPointIdx = activeVectorPointIndex
         if (!isEyedropper) {
             eyedropperTouchX = -1f
             eyedropperTouchY = -1f
@@ -210,7 +272,6 @@ class OverlayCanvasView @JvmOverloads constructor(
             }
         }
 
-        // Clip overlay artwork strictly to the active document rectangle so no bleed escapes canvas bounds
         canvas.save()
         canvas.clipRect(imageRect)
         hitBoxes = ImageOverlayRenderer.drawOverlays(
@@ -226,7 +287,6 @@ class OverlayCanvasView @JvmOverloads constructor(
             canvas.drawRect(imageRect, canvasBoundaryPaint)
         }
 
-        // Smart Snapping Guides
         activeGuideNormX?.let { gx ->
             val xPx = imageRect.left + gx * imageRect.width()
             canvas.drawLine(xPx, imageRect.top, xPx, imageRect.bottom, guidePaint)
@@ -236,9 +296,17 @@ class OverlayCanvasView @JvmOverloads constructor(
             canvas.drawLine(imageRect.left, yPx, imageRect.right, yPx, guidePaint)
         }
 
+        // Render live freehand preview stroke when drawing
+        if (vectorToolMode == VectorToolMode.FREEHAND && !freehandPreviewPath.isEmpty) {
+            canvas.drawPath(freehandPreviewPath, freehandPreviewPaint)
+        }
+
         if (showSelectionOutline && selectedLayerId != null && !eyedropperActive) {
             val activeHit = resolveSelectionHitBox(selectedLayerId)
-            if (activeHit != null && !activeHit.bounds.isEmpty) {
+            val selShape = snapshot.findShapeLayer(selectedLayerId)
+            if (vectorToolMode == VectorToolMode.NODE_EDIT && selShape != null) {
+                drawVectorNodeOverlay(canvas, selShape)
+            } else if (activeHit != null && !activeHit.bounds.isEmpty) {
                 val lockMode = snapshot.getOverlayLockMode(selectedLayerId)
                 val isTransformLocked = lockMode.blocksTransform()
                 val cx = activeHit.centerX
@@ -316,6 +384,90 @@ class OverlayCanvasView @JvmOverloads constructor(
         }
     }
 
+    private fun computeShapeScreenRect(shape: com.example.model.ShapeOverlayLayer): RectF {
+        val shortSide = min(imageRect.width(), imageRect.height())
+        val cx = imageRect.left + shape.x * imageRect.width()
+        val cy = imageRect.top + shape.y * imageRect.height()
+        val w = (shape.widthRatio * shortSide).coerceAtLeast(16f)
+        val h = (shape.heightRatio * shortSide).coerceAtLeast(12f)
+        return RectF(cx - w * 0.5f, cy - h * 0.5f, cx + w * 0.5f, cy + h * 0.5f)
+    }
+
+    private fun shapeNormToScreen(
+        rect: RectF,
+        rotationDeg: Float,
+        nx: Float,
+        ny: Float
+    ): android.graphics.PointF {
+        val px = rect.left + nx * rect.width()
+        val py = rect.top + ny * rect.height()
+        return CanvasCoordinateMapper.rotatePoint(px, py, rect.centerX(), rect.centerY(), rotationDeg)
+    }
+
+    private fun screenToShapeNorm(
+        rect: RectF,
+        rotationDeg: Float,
+        sx: Float,
+        sy: Float
+    ): Pair<Float, Float> {
+        val unrot = CanvasCoordinateMapper.inverseRotatePoint(sx, sy, rect.centerX(), rect.centerY(), rotationDeg)
+        val nx = (unrot.x - rect.left) / rect.width().coerceAtLeast(1f)
+        val ny = (unrot.y - rect.top) / rect.height().coerceAtLeast(1f)
+        return nx to ny
+    }
+
+    private fun drawVectorNodeOverlay(canvas: Canvas, shape: com.example.model.ShapeOverlayLayer) {
+        val rect = computeShapeScreenRect(shape)
+        val vec = VectorPathEngine.toNormalizedVectorPath(shape)
+        canvas.save()
+        canvas.rotate(shape.rotationDegrees, rect.centerX(), rect.centerY())
+        canvas.drawRect(rect, selectionPaint)
+        canvas.restore()
+
+        val nodeRadius = 6f * density
+        val handleRadius = 4.5f * density
+
+        vec.subpaths.forEachIndexed { sIdx, sub ->
+            sub.points.forEachIndexed { pIdx, pt ->
+                val anchor = shapeNormToScreen(rect, shape.rotationDegrees, pt.x, pt.y)
+                if (kotlin.math.abs(pt.inDx) > 1e-4f || kotlin.math.abs(pt.inDy) > 1e-4f) {
+                    val hIn = shapeNormToScreen(rect, shape.rotationDegrees, pt.x + pt.inDx, pt.y + pt.inDy)
+                    canvas.drawLine(anchor.x, anchor.y, hIn.x, hIn.y, vectorHandleLinePaint)
+                    canvas.drawCircle(hIn.x, hIn.y, handleRadius, vectorNodeFillPaint)
+                    canvas.drawCircle(hIn.x, hIn.y, handleRadius, vectorHandleLinePaint)
+                }
+                if (kotlin.math.abs(pt.outDx) > 1e-4f || kotlin.math.abs(pt.outDy) > 1e-4f) {
+                    val hOut = shapeNormToScreen(rect, shape.rotationDegrees, pt.x + pt.outDx, pt.y + pt.outDy)
+                    canvas.drawLine(anchor.x, anchor.y, hOut.x, hOut.y, vectorHandleLinePaint)
+                    canvas.drawCircle(hOut.x, hOut.y, handleRadius, vectorNodeFillPaint)
+                    canvas.drawCircle(hOut.x, hOut.y, handleRadius, vectorHandleLinePaint)
+                }
+
+                val isSelected = sIdx == selectedVectorSubpathIdx && pIdx == selectedVectorPointIdx
+                val fillP = if (isSelected) vectorNodeSelectedFillPaint else vectorNodeFillPaint
+                if (pt.mode == VectorPointMode.CORNER) {
+                    canvas.drawRect(
+                        anchor.x - nodeRadius,
+                        anchor.y - nodeRadius,
+                        anchor.x + nodeRadius,
+                        anchor.y + nodeRadius,
+                        fillP
+                    )
+                    canvas.drawRect(
+                        anchor.x - nodeRadius,
+                        anchor.y - nodeRadius,
+                        anchor.x + nodeRadius,
+                        anchor.y + nodeRadius,
+                        vectorNodeStrokePaint
+                    )
+                } else {
+                    canvas.drawCircle(anchor.x, anchor.y, nodeRadius, fillP)
+                    canvas.drawCircle(anchor.x, anchor.y, nodeRadius, vectorNodeStrokePaint)
+                }
+            }
+        }
+    }
+
     private fun drawCornerHandle(canvas: Canvas, cx: Float, cy: Float, r: Float) {
         canvas.drawCircle(cx, cy, r, handleFillPaint)
         canvas.drawCircle(cx, cy, r, handleStrokePaint)
@@ -329,13 +481,65 @@ class OverlayCanvasView @JvmOverloads constructor(
             return handleEyedropperTouch(event)
         }
 
+        if (vectorToolMode == VectorToolMode.PEN || vectorToolMode == VectorToolMode.BEZIER) {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                val norm = CanvasCoordinateMapper.screenToNormalized(event.x, event.y, imageRect)
+                onVectorPenPointAdded?.invoke(
+                    norm.x.coerceIn(0.02f, 0.98f),
+                    norm.y.coerceIn(0.02f, 0.98f),
+                    vectorToolMode == VectorToolMode.BEZIER
+                )
+                return true
+            }
+            return true
+        }
+
+        if (vectorToolMode == VectorToolMode.FREEHAND) {
+            val norm = CanvasCoordinateMapper.screenToNormalized(event.x, event.y, imageRect)
+            val nx = norm.x.coerceIn(0.02f, 0.98f)
+            val ny = norm.y.coerceIn(0.02f, 0.98f)
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    freehandStrokeDocNorm.clear()
+                    freehandPreviewPath.reset()
+                    freehandStrokeDocNorm.add(nx to ny)
+                    freehandPreviewPath.moveTo(event.x, event.y)
+                    invalidate()
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    freehandStrokeDocNorm.add(nx to ny)
+                    freehandPreviewPath.lineTo(event.x, event.y)
+                    invalidate()
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (freehandStrokeDocNorm.size >= 2) {
+                        onVectorFreehandStroke?.invoke(freehandStrokeDocNorm.toList())
+                    }
+                    freehandStrokeDocNorm.clear()
+                    freehandPreviewPath.reset()
+                    invalidate()
+                    return true
+                }
+            }
+            return true
+        }
+
+        if (vectorToolMode == VectorToolMode.NODE_EDIT && selectedLayerId != null) {
+            val shape = snapshot.findShapeLayer(selectedLayerId)
+            if (shape != null) {
+                val handled = handleVectorNodeEditTouch(event, shape)
+                if (handled) return true
+            }
+        }
+
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 lockNotifiedThisGesture = false
                 activeGuideNormX = null
                 activeGuideNormY = null
 
-                // 1. Check active selection transform handles first (inverse-rotated into object space)
                 if (showSelectionOutline && selectedLayerId != null) {
                     val selId = selectedLayerId!!
                     val activeHit = resolveSelectionHitBox(selId)
@@ -362,7 +566,6 @@ class OverlayCanvasView @JvmOverloads constructor(
                     }
                 }
 
-                // 2. Check object hitboxes top-to-bottom using oriented hit-testing
                 val hit = hitBoxes.asReversed().firstOrNull { box ->
                     CanvasCoordinateMapper.isPointInsideOrientedBox(
                         px = event.x,
@@ -501,7 +704,7 @@ class OverlayCanvasView @JvmOverloads constructor(
                         return true
                     }
 
-                    DragHandle.NONE -> return true
+                    else -> return true
                 }
             }
 
@@ -531,6 +734,101 @@ class OverlayCanvasView @JvmOverloads constructor(
                     if (!wasLocked) {
                         onLayerDragFinished?.invoke()
                     }
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun handleVectorNodeEditTouch(
+        event: MotionEvent,
+        shape: com.example.model.ShapeOverlayLayer
+    ): Boolean {
+        val rect = computeShapeScreenRect(shape)
+        val vec = VectorPathEngine.toNormalizedVectorPath(shape)
+
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                vec.subpaths.forEachIndexed { sIdx, sub ->
+                    sub.points.forEachIndexed { pIdx, pt ->
+                        if (kotlin.math.abs(pt.inDx) > 1e-4f || kotlin.math.abs(pt.inDy) > 1e-4f) {
+                            val hIn = shapeNormToScreen(rect, shape.rotationDegrees, pt.x + pt.inDx, pt.y + pt.inDy)
+                            if (hypot((event.x - hIn.x).toDouble(), (event.y - hIn.y).toDouble()) <= handleHitRadiusPx) {
+                                activeDragHandle = DragHandle.VECTOR_HANDLE_IN
+                                activeVectorSubpathIdx = sIdx
+                                activeVectorPointIdx = pIdx
+                                selectedVectorSubpathIdx = sIdx
+                                selectedVectorPointIdx = pIdx
+                                onVectorNodeSelected?.invoke(sIdx, pIdx)
+                                invalidate()
+                                return true
+                            }
+                        }
+                        if (kotlin.math.abs(pt.outDx) > 1e-4f || kotlin.math.abs(pt.outDy) > 1e-4f) {
+                            val hOut = shapeNormToScreen(rect, shape.rotationDegrees, pt.x + pt.outDx, pt.y + pt.outDy)
+                            if (hypot((event.x - hOut.x).toDouble(), (event.y - hOut.y).toDouble()) <= handleHitRadiusPx) {
+                                activeDragHandle = DragHandle.VECTOR_HANDLE_OUT
+                                activeVectorSubpathIdx = sIdx
+                                activeVectorPointIdx = pIdx
+                                selectedVectorSubpathIdx = sIdx
+                                selectedVectorPointIdx = pIdx
+                                onVectorNodeSelected?.invoke(sIdx, pIdx)
+                                invalidate()
+                                return true
+                            }
+                        }
+                        val anchor = shapeNormToScreen(rect, shape.rotationDegrees, pt.x, pt.y)
+                        if (hypot((event.x - anchor.x).toDouble(), (event.y - anchor.y).toDouble()) <= handleHitRadiusPx) {
+                            val now = System.currentTimeMillis()
+                            if (lastVectorTapPointIdx == pIdx && now - lastVectorTapTimeMs < 350L) {
+                                onVectorNodeDoubleTapped?.invoke(sIdx, pIdx)
+                                lastVectorTapPointIdx = -1
+                                return true
+                            }
+                            lastVectorTapTimeMs = now
+                            lastVectorTapPointIdx = pIdx
+                            activeDragHandle = DragHandle.VECTOR_NODE
+                            activeVectorSubpathIdx = sIdx
+                            activeVectorPointIdx = pIdx
+                            selectedVectorSubpathIdx = sIdx
+                            selectedVectorPointIdx = pIdx
+                            onVectorNodeSelected?.invoke(sIdx, pIdx)
+                            invalidate()
+                            return true
+                        }
+                    }
+                }
+                return false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (activeVectorPointIdx >= 0 &&
+                    (activeDragHandle == DragHandle.VECTOR_NODE ||
+                        activeDragHandle == DragHandle.VECTOR_HANDLE_IN ||
+                        activeDragHandle == DragHandle.VECTOR_HANDLE_OUT)
+                ) {
+                    val (nx, ny) = screenToShapeNorm(rect, shape.rotationDegrees, event.x, event.y)
+                    when (activeDragHandle) {
+                        DragHandle.VECTOR_NODE ->
+                            onVectorNodeMoved?.invoke(activeVectorSubpathIdx, activeVectorPointIdx, nx, ny)
+                        DragHandle.VECTOR_HANDLE_IN ->
+                            onVectorHandleMoved?.invoke(activeVectorSubpathIdx, activeVectorPointIdx, false, nx, ny)
+                        DragHandle.VECTOR_HANDLE_OUT ->
+                            onVectorHandleMoved?.invoke(activeVectorSubpathIdx, activeVectorPointIdx, true, nx, ny)
+                        else -> Unit
+                    }
+                    return true
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (activeDragHandle == DragHandle.VECTOR_NODE ||
+                    activeDragHandle == DragHandle.VECTOR_HANDLE_IN ||
+                    activeDragHandle == DragHandle.VECTOR_HANDLE_OUT
+                ) {
+                    activeDragHandle = DragHandle.NONE
+                    activeVectorPointIdx = -1
+                    onLayerDragFinished?.invoke()
+                    invalidate()
                     return true
                 }
             }
