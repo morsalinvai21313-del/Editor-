@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView android:id="@+id/btnAlignCenterH" android:layout_width="0dp" android:layout_height="34dp" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/bg_pill_dark" android:gravity="center" android:text="@string/align_center_h" android:textColor="@color/text_primary" android:textSize="11sp" />
+        <TextView android:id="@+id/btnAlignCenterV" android:layout_width="0dp" android:layout_height="34dp" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/bg_pill_dark" android:gravity="center" android:text="@string/align_center_v" android:textColor="@color/text_primary" android:textSize="11sp" />
+        <TextView android:id="@+id/btnAlignCenterCanvas" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:background="@drawable/bg_pill_coral" android:gravity="center" android:text="@string/align_center_canvas" android:textColor="@color/text_primary" android:textSize="11sp" android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView android:id="@+id/btnAlignLeft" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/bg_pill_dark" android:gravity="center" android:text="@string/align_left" android:textColor="@color/text_secondary" android:textSize="11sp" />
+        <TextView android:id="@+id/btnAlignRight" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/bg_pill_dark" android:gravity="center" android:text="@string/align_right" android:textColor="@color/text_secondary" android:textSize="11sp" />
+        <TextView android:id="@+id/btnAlignTop" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/bg_pill_dark" android:gravity="center" android:text="@string/align_top" android:textColor="@color/text_secondary" android:textSize="11sp" />
+        <TextView android:id="@+id/btnAlignBottom" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:background="@drawable/bg_pill_dark" android:gravity="center" android:text="@string/align_bottom" android:textColor="@color/text_secondary" android:textSize="11sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:layout_marginTop="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="@font/inter"
+            android:text="@string/align_smart_snap"
+            android:textColor="@color/text_primary"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/btnToggleSmartSnap"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:background="@drawable/bg_pill_coral"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/effect_enable"
+            android:textColor="@color/text_primary"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:layout_marginTop="4dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="@font/inter"
+            android:text="@string/align_canvas_boundary"
+            android:textColor="@color/text_primary"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/btnToggleCanvasBoundary"
+            android:layout_width="wrap_content"
+            android:layout_height="28dp"
+            android:background="@drawable/bg_pill_dark"
+            android:gravity="center"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:text="@string/emboss_none"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+</LinearLayout>

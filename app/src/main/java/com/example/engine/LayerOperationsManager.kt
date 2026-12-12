@@ -1,0 +1,624 @@
+package com.example.engine
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.RectF
+import com.example.model.BackgroundMode
+import com.example.model.BackgroundState
+import com.example.model.EditorLayerItem
+import com.example.model.EditorSnapshot
+import com.example.model.LayerGroup
+import com.example.model.LayerLockMode
+import com.example.model.MergedOverlayLayer
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+enum class LayerZOrderAction {
+    BRING_TO_FRONT,
+    MOVE_FORWARD,
+    MOVE_BACKWARD,
+    SEND_TO_BACK
+}
+
+object LayerOperationsManager {
+
+    fun setLockMode(snapshot: EditorSnapshot, id: String, mode: LayerLockMode): EditorSnapshot {
+        val lockedBool = mode.isLocked()
+        return when (id) {
+            EditorLayerItem.LAYER_MAIN_IMAGE_ID -> snapshot.copy(imageLayerLockMode = mode)
+            EditorLayerItem.LAYER_BACKGROUND_ID -> snapshot.copy(backgroundLockMode = mode)
+            else -> snapshot.copy(
+                groups = snapshot.groups.map { if (it.id == id) it.copy(lockMode = mode) else it },
+                textLayers = snapshot.textLayers.map {
+                    if (it.id == id) it.copy(lockMode = mode, isLocked = lockedBool) else it
+                },
+                shapeLayers = snapshot.shapeLayers.map {
+                    if (it.id == id) it.copy(lockMode = mode, isLocked = lockedBool) else it
+                },
+                stickerLayers = snapshot.stickerLayers.map {
+                    if (it.id == id) it.copy(lockMode = mode, isLocked = lockedBool) else it
+                },
+                imageOverlays = snapshot.imageOverlays.map {
+                    if (it.id == id) it.copy(lockMode = mode) else it
+                },
+                mergedLayers = snapshot.mergedLayers.map {
+                    if (it.id == id) it.copy(lockMode = mode, isLocked = lockedBool) else it
+                }
+            )
+        }
+    }
+
+    fun toggleVisibility(snapshot: EditorSnapshot, id: String): EditorSnapshot {
+        return when (id) {
+            EditorLayerItem.LAYER_MAIN_IMAGE_ID -> snapshot.copy(imageLayerVisible = !snapshot.imageLayerVisible)
+            EditorLayerItem.LAYER_BACKGROUND_ID -> snapshot.copy(
+                background = snapshot.background.copy(isVisible = !snapshot.background.isVisible)
+            )
+            else -> snapshot.copy(
+                groups = snapshot.groups.map { if (it.id == id) it.copy(isVisible = !it.isVisible) else it },
+                textLayers = snapshot.textLayers.map { if (it.id == id) it.copy(isVisible = !it.isVisible) else it },
+                shapeLayers = snapshot.shapeLayers.map { if (it.id == id) it.copy(isVisible = !it.isVisible) else it },
+                stickerLayers = snapshot.stickerLayers.map { if (it.id == id) it.copy(isVisible = !it.isVisible) else it },
+                imageOverlays = snapshot.imageOverlays.map { if (it.id == id) it.copy(isVisible = !it.isVisible) else it },
+                mergedLayers = snapshot.mergedLayers.map { if (it.id == id) it.copy(isVisible = !it.isVisible) else it }
+            )
+        }
+    }
+
+    fun renameLayer(snapshot: EditorSnapshot, id: String, newName: String): EditorSnapshot {
+        val cleaned = newName.trim()
+        if (cleaned.isEmpty()) return snapshot
+        return snapshot.copy(
+            groups = snapshot.groups.map { if (it.id == id) it.copy(name = cleaned) else it },
+            textLayers = snapshot.textLayers.map { if (it.id == id) it.copy(customName = cleaned) else it },
+            shapeLayers = snapshot.shapeLayers.map { if (it.id == id) it.copy(customName = cleaned) else it },
+            stickerLayers = snapshot.stickerLayers.map { if (it.id == id) it.copy(customName = cleaned) else it },
+            imageOverlays = snapshot.imageOverlays.map { if (it.id == id) it.copy(customName = cleaned) else it },
+            mergedLayers = snapshot.mergedLayers.map { if (it.id == id) it.copy(customName = cleaned) else it }
+        )
+    }
+
+    fun deleteByIds(snapshot: EditorSnapshot, ids: Set<String>): EditorSnapshot {
+        if (ids.isEmpty()) return snapshot
+        val expandedIds = ids.toMutableSet()
+        ids.forEach { id ->
+            if (snapshot.findGroup(id) != null) {
+                expandedIds.addAll(snapshot.getGroupChildIds(id))
+            }
+        }
+        val deleteBg = EditorLayerItem.LAYER_BACKGROUND_ID in expandedIds
+        val nextSnap = snapshot.copy(
+            background = if (deleteBg) BackgroundState(mode = BackgroundMode.NONE) else snapshot.background,
+            groups = snapshot.groups.filterNot { it.id in expandedIds },
+            textLayers = snapshot.textLayers.filterNot { it.id in expandedIds },
+            shapeLayers = snapshot.shapeLayers.filterNot { it.id in expandedIds },
+            stickerLayers = snapshot.stickerLayers.filterNot { it.id in expandedIds },
+            imageOverlays = snapshot.imageOverlays.filterNot { it.id in expandedIds },
+            mergedLayers = snapshot.mergedLayers.filterNot { it.id in expandedIds },
+            overlayOrder = snapshot.overlayOrder.filterNot { it in expandedIds },
+            effectStack = snapshot.effectStack.filterNot { it.targetLayerId in expandedIds }
+        )
+        return pruneEmptyGroups(nextSnap)
+    }
+
+    fun setLayerBlendMode(
+        snapshot: EditorSnapshot,
+        id: String,
+        blendMode: com.example.model.LayerBlendMode
+    ): EditorSnapshot {
+        return when (id) {
+            EditorLayerItem.LAYER_MAIN_IMAGE_ID -> snapshot.copy(imageLayerBlendMode = blendMode)
+            else -> snapshot.copy(
+                textLayers = snapshot.textLayers.map { if (it.id == id) it.copy(blendMode = blendMode) else it },
+                shapeLayers = snapshot.shapeLayers.map { if (it.id == id) it.copy(blendMode = blendMode) else it },
+                stickerLayers = snapshot.stickerLayers.map { if (it.id == id) it.copy(blendMode = blendMode) else it },
+                imageOverlays = snapshot.imageOverlays.map { if (it.id == id) it.copy(blendMode = blendMode) else it },
+                mergedLayers = snapshot.mergedLayers.map { if (it.id == id) it.copy(blendMode = blendMode) else it }
+            )
+        }
+    }
+
+    fun duplicateById(
+        snapshot: EditorSnapshot,
+        id: String,
+        canvasWidth: Int = 1080,
+        canvasHeight: Int = 1080
+    ): Pair<EditorSnapshot, String?> {
+        snapshot.findGroup(id)?.let { grp ->
+            val newGroupId = "group_${UUID.randomUUID()}"
+            val newGroup = grp.copy(id = newGroupId, name = "${grp.name} Copy", lockMode = LayerLockMode.NONE)
+            val childIds = snapshot.getGroupChildIds(grp.id)
+            var updated = snapshot.copy(groups = snapshot.groups + newGroup)
+            childIds.forEach { cid ->
+                val (nextSnap, _) = duplicateOverlayChild(updated, cid, targetGroupId = newGroupId, canvasWidth = canvasWidth, canvasHeight = canvasHeight)
+                updated = nextSnap
+            }
+            return updated to newGroupId
+        }
+        return duplicateOverlayChild(snapshot, id, targetGroupId = snapshot.getOverlayParentGroupId(id), canvasWidth = canvasWidth, canvasHeight = canvasHeight)
+    }
+
+    private fun duplicateOverlayChild(
+        snapshot: EditorSnapshot,
+        id: String,
+        targetGroupId: String?,
+        canvasWidth: Int = 1080,
+        canvasHeight: Int = 1080
+    ): Pair<EditorSnapshot, String?> {
+        val order = snapshot.effectiveOverlayOrder().toMutableList()
+        snapshot.findTextLayer(id)?.let { src ->
+            val newId = "text_${UUID.randomUUID()}"
+            val copy = src.copy(
+                id = newId,
+                x = src.x + 0.04f,
+                y = src.y + 0.04f,
+                isLocked = false,
+                lockMode = LayerLockMode.NONE,
+                parentGroupId = targetGroupId
+            )
+            order.add(newId)
+            val next = snapshot.copy(
+                textLayers = snapshot.textLayers + copy,
+                overlayOrder = order,
+                effectStack = duplicateTargetEffects(snapshot, id, newId)
+            )
+            return ObjectTransformManager.enforceCanvasBoundary(next, newId, canvasWidth, canvasHeight) to newId
+        }
+        snapshot.findShapeLayer(id)?.let { src ->
+            val newId = "shape_${UUID.randomUUID()}"
+            val copy = src.copy(
+                id = newId,
+                x = src.x + 0.04f,
+                y = src.y + 0.04f,
+                isLocked = false,
+                lockMode = LayerLockMode.NONE,
+                parentGroupId = targetGroupId
+            )
+            order.add(newId)
+            val next = snapshot.copy(
+                shapeLayers = snapshot.shapeLayers + copy,
+                overlayOrder = order,
+                effectStack = duplicateTargetEffects(snapshot, id, newId)
+            )
+            return ObjectTransformManager.enforceCanvasBoundary(next, newId, canvasWidth, canvasHeight) to newId
+        }
+        snapshot.findStickerLayer(id)?.let { src ->
+            val newId = "sticker_${UUID.randomUUID()}"
+            val copy = src.copy(
+                id = newId,
+                x = src.x + 0.04f,
+                y = src.y + 0.04f,
+                isLocked = false,
+                lockMode = LayerLockMode.NONE,
+                parentGroupId = targetGroupId
+            )
+            order.add(newId)
+            val next = snapshot.copy(
+                stickerLayers = snapshot.stickerLayers + copy,
+                overlayOrder = order,
+                effectStack = duplicateTargetEffects(snapshot, id, newId)
+            )
+            return ObjectTransformManager.enforceCanvasBoundary(next, newId, canvasWidth, canvasHeight) to newId
+        }
+        snapshot.findImageOverlay(id)?.let { src ->
+            val newId = "img_${UUID.randomUUID()}"
+            val copy = src.copy(
+                id = newId,
+                x = src.x + 0.04f,
+                y = src.y + 0.04f,
+                lockMode = LayerLockMode.NONE,
+                parentGroupId = targetGroupId
+            )
+            order.add(newId)
+            val next = snapshot.copy(
+                imageOverlays = snapshot.imageOverlays + copy,
+                overlayOrder = order,
+                effectStack = duplicateTargetEffects(snapshot, id, newId)
+            )
+            return ObjectTransformManager.enforceCanvasBoundary(next, newId, canvasWidth, canvasHeight) to newId
+        }
+        snapshot.findMergedLayer(id)?.let { src ->
+            val newId = "merged_${UUID.randomUUID()}"
+            val copy = src.copy(
+                id = newId,
+                x = src.x + 0.04f,
+                y = src.y + 0.04f,
+                isLocked = false,
+                lockMode = LayerLockMode.NONE,
+                parentGroupId = targetGroupId
+            )
+            order.add(newId)
+            val next = snapshot.copy(
+                mergedLayers = snapshot.mergedLayers + copy,
+                overlayOrder = order,
+                effectStack = duplicateTargetEffects(snapshot, id, newId)
+            )
+            return ObjectTransformManager.enforceCanvasBoundary(next, newId, canvasWidth, canvasHeight) to newId
+        }
+        return snapshot to null
+    }
+
+    private fun duplicateTargetEffects(
+        snapshot: EditorSnapshot,
+        sourceId: String,
+        newId: String
+    ): List<com.example.model.AppliedEffectNode> {
+        val copies = snapshot.effectStack
+            .filter { it.targetLayerId == sourceId }
+            .map { it.copy(id = "fx_${UUID.randomUUID()}", targetLayerId = newId) }
+        return if (copies.isEmpty()) snapshot.effectStack else snapshot.effectStack + copies
+    }
+
+    fun groupSelectedLayers(
+        snapshot: EditorSnapshot,
+        selectedIds: Set<String>,
+        groupName: String = "Group ${snapshot.groups.size + 1}"
+    ): Pair<EditorSnapshot, String?> {
+        val validOverlayIds = expandToOverlayIds(snapshot, selectedIds)
+        if (validOverlayIds.size < 2) return snapshot to null
+
+        val groupId = "group_${UUID.randomUUID()}"
+        val group = LayerGroup(id = groupId, name = groupName)
+        val nextSnap = snapshot.copy(
+            groups = snapshot.groups + group,
+            textLayers = snapshot.textLayers.map { if (it.id in validOverlayIds) it.copy(parentGroupId = groupId) else it },
+            shapeLayers = snapshot.shapeLayers.map { if (it.id in validOverlayIds) it.copy(parentGroupId = groupId) else it },
+            stickerLayers = snapshot.stickerLayers.map { if (it.id in validOverlayIds) it.copy(parentGroupId = groupId) else it },
+            imageOverlays = snapshot.imageOverlays.map { if (it.id in validOverlayIds) it.copy(parentGroupId = groupId) else it },
+            mergedLayers = snapshot.mergedLayers.map { if (it.id in validOverlayIds) it.copy(parentGroupId = groupId) else it }
+        )
+        return pruneEmptyGroups(nextSnap) to groupId
+    }
+
+    fun ungroup(snapshot: EditorSnapshot, groupId: String): EditorSnapshot {
+        if (snapshot.findGroup(groupId) == null) return snapshot
+        return snapshot.copy(
+            groups = snapshot.groups.filterNot { it.id == groupId },
+            textLayers = snapshot.textLayers.map { if (it.parentGroupId == groupId) it.copy(parentGroupId = null) else it },
+            shapeLayers = snapshot.shapeLayers.map { if (it.parentGroupId == groupId) it.copy(parentGroupId = null) else it },
+            stickerLayers = snapshot.stickerLayers.map { if (it.parentGroupId == groupId) it.copy(parentGroupId = null) else it },
+            imageOverlays = snapshot.imageOverlays.map { if (it.parentGroupId == groupId) it.copy(parentGroupId = null) else it },
+            mergedLayers = snapshot.mergedLayers.map { if (it.parentGroupId == groupId) it.copy(parentGroupId = null) else it }
+        )
+    }
+
+    fun toggleGroupCollapsed(snapshot: EditorSnapshot, groupId: String): EditorSnapshot {
+        return snapshot.copy(
+            groups = snapshot.groups.map {
+                if (it.id == groupId) it.copy(isCollapsed = !it.isCollapsed) else it
+            }
+        )
+    }
+
+    fun moveZOrder(snapshot: EditorSnapshot, layerId: String, action: LayerZOrderAction): EditorSnapshot {
+        val order = snapshot.effectiveOverlayOrder().toMutableList()
+        if (order.size < 2) return snapshot
+
+        // Note: overlayOrder stores bottom-to-top (index 0 = bottom, last index = frontmost).
+        val targetBlock = if (snapshot.findGroup(layerId) != null) {
+            order.filter { snapshot.getOverlayParentGroupId(it) == layerId }
+        } else {
+            listOf(layerId)
+        }
+        if (targetBlock.isEmpty() || targetBlock.any { it !in order }) return snapshot
+
+        val firstIdx = order.indexOf(targetBlock.first())
+        val lastIdx = order.indexOf(targetBlock.last())
+
+        order.removeAll(targetBlock)
+        val insertIndex = when (action) {
+            LayerZOrderAction.BRING_TO_FRONT -> order.size
+            LayerZOrderAction.SEND_TO_BACK -> 0
+            LayerZOrderAction.MOVE_FORWARD -> (firstIdx + 1).coerceAtMost(order.size)
+            LayerZOrderAction.MOVE_BACKWARD -> (firstIdx - 1).coerceAtLeast(0)
+        }
+        // Only apply if changed
+        order.addAll(insertIndex, targetBlock)
+        return if (order == snapshot.effectiveOverlayOrder() && lastIdx >= firstIdx) {
+            snapshot
+        } else {
+            snapshot.copy(overlayOrder = order)
+        }
+    }
+
+    fun reorderFromTopDownUiList(snapshot: EditorSnapshot, topDownOverlayIds: List<String>): EditorSnapshot {
+        val currentOrder = snapshot.effectiveOverlayOrder()
+        val validSet = currentOrder.toSet()
+        // UI list shows top-most first, while overlayOrder stores bottom-to-top
+        val reversedBottomToTop = topDownOverlayIds.asReversed().filter { it in validSet }.toMutableList()
+        currentOrder.forEach { id ->
+            if (id !in reversedBottomToTop) reversedBottomToTop.add(0, id)
+        }
+        return snapshot.copy(overlayOrder = reversedBottomToTop)
+    }
+
+    fun batchSetLockMode(snapshot: EditorSnapshot, selectedIds: Set<String>, mode: LayerLockMode): EditorSnapshot {
+        if (selectedIds.isEmpty()) return snapshot
+        var updated = snapshot
+        selectedIds.forEach { id ->
+            updated = setLockMode(updated, id, mode)
+        }
+        return updated
+    }
+
+    fun batchSetVisibility(snapshot: EditorSnapshot, selectedIds: Set<String>, visible: Boolean): EditorSnapshot {
+        if (selectedIds.isEmpty()) return snapshot
+        val ids = selectedIds.toSet()
+        return snapshot.copy(
+            imageLayerVisible = if (EditorLayerItem.LAYER_MAIN_IMAGE_ID in ids) visible else snapshot.imageLayerVisible,
+            background = if (EditorLayerItem.LAYER_BACKGROUND_ID in ids) {
+                snapshot.background.copy(isVisible = visible)
+            } else {
+                snapshot.background
+            },
+            groups = snapshot.groups.map { if (it.id in ids) it.copy(isVisible = visible) else it },
+            textLayers = snapshot.textLayers.map { if (it.id in ids) it.copy(isVisible = visible) else it },
+            shapeLayers = snapshot.shapeLayers.map { if (it.id in ids) it.copy(isVisible = visible) else it },
+            stickerLayers = snapshot.stickerLayers.map { if (it.id in ids) it.copy(isVisible = visible) else it },
+            imageOverlays = snapshot.imageOverlays.map { if (it.id in ids) it.copy(isVisible = visible) else it },
+            mergedLayers = snapshot.mergedLayers.map { if (it.id in ids) it.copy(isVisible = visible) else it }
+        )
+    }
+
+    fun expandToOverlayIds(snapshot: EditorSnapshot, selectedIds: Set<String>): Set<String> {
+        val validAll = snapshot.effectiveOverlayOrder().toSet()
+        val result = linkedSetOf<String>()
+        selectedIds.forEach { id ->
+            if (id in validAll) {
+                result.add(id)
+            } else if (snapshot.findGroup(id) != null) {
+                result.addAll(snapshot.getGroupChildIds(id))
+            }
+        }
+        return result
+    }
+
+    data class MergeSelectionAnalysis(
+        val allExpandedIds: Set<String>,
+        val lockedIds: Set<String>,
+        val unlockedIds: Set<String>,
+        val unlockedHiddenIds: Set<String>,
+        val unlockedVisibleIds: Set<String>,
+        val containsNonOverlaySystemLayer: Boolean
+    )
+
+    fun analyzeMergeSelection(snapshot: EditorSnapshot, selectedIds: Set<String>): MergeSelectionAnalysis {
+        val hasSystem = EditorLayerItem.LAYER_MAIN_IMAGE_ID in selectedIds ||
+            EditorLayerItem.LAYER_BACKGROUND_ID in selectedIds
+        val expanded = expandToOverlayIds(snapshot, selectedIds)
+        val locked = linkedSetOf<String>()
+        val unlocked = linkedSetOf<String>()
+        val unlockedHidden = linkedSetOf<String>()
+        val unlockedVisible = linkedSetOf<String>()
+
+        expanded.forEach { id ->
+            if (snapshot.getOverlayLockMode(id).isLocked()) {
+                locked.add(id)
+            } else {
+                unlocked.add(id)
+                if (snapshot.isOverlayVisibleInHierarchy(id)) {
+                    unlockedVisible.add(id)
+                } else {
+                    unlockedHidden.add(id)
+                }
+            }
+        }
+
+        return MergeSelectionAnalysis(
+            allExpandedIds = expanded,
+            lockedIds = locked,
+            unlockedIds = unlocked,
+            unlockedHiddenIds = unlockedHidden,
+            unlockedVisibleIds = unlockedVisible,
+            containsNonOverlaySystemLayer = hasSystem
+        )
+    }
+
+    fun computeMergeDownPair(snapshot: EditorSnapshot, activeLayerId: String?): Set<String>? {
+        if (activeLayerId == null) return null
+        val order = snapshot.effectiveOverlayOrder() // bottom-to-top
+        val idx = order.indexOf(activeLayerId)
+        if (idx <= 0) return null
+        val lowerId = order[idx - 1]
+        return linkedSetOf(lowerId, activeLayerId)
+    }
+
+    fun findVisibleOverlayIds(snapshot: EditorSnapshot): Set<String> {
+        return snapshot.effectiveOverlayOrder()
+            .filter { snapshot.isOverlayVisibleInHierarchy(it) }
+            .toCollection(linkedSetOf())
+    }
+
+    fun mergeSelectedLayers(
+        context: Context,
+        snapshot: EditorSnapshot,
+        selectedIds: Set<String>,
+        canvasWidth: Int,
+        canvasHeight: Int,
+        includeHiddenSelected: Boolean = true,
+        customMergedName: String? = null
+    ): EditorSnapshot? {
+        val expanded = expandToOverlayIds(snapshot, selectedIds)
+        val targetIds = if (includeHiddenSelected) {
+            expanded
+        } else {
+            expanded.filter { snapshot.isOverlayVisibleInHierarchy(it) }.toCollection(linkedSetOf())
+        }
+        if (targetIds.size < 2) return null
+
+        val rawW = canvasWidth.coerceAtLeast(256)
+        val rawH = canvasHeight.coerceAtLeast(256)
+        // Scale canvas cleanly for crisp vector/text bake while capping max side at 2048px for mid-range memory safety
+        val maxRaw = max(rawW, rawH).toFloat()
+        val scaleToOptimal = if (maxRaw < 1280f) (1280f / maxRaw) else if (maxRaw > 2048f) (2048f / maxRaw) else 1f
+        val w = (rawW * scaleToOptimal).roundToInt().coerceIn(256, 2048)
+        val h = (rawH * scaleToOptimal).roundToInt().coerceIn(256, 2048)
+
+        val fullBmp = runCatching { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
+        var croppedBmp: Bitmap? = null
+        try {
+            val fullCanvas = Canvas(fullBmp)
+
+            // If user explicitly chose to include selected hidden layers, force visibility on for selected ones only
+            val selectedOnlySnapshot = snapshot.copy(
+                textLayers = snapshot.textLayers.filter { it.id in targetIds }.map {
+                    if (includeHiddenSelected) it.copy(isVisible = true) else it
+                },
+                shapeLayers = snapshot.shapeLayers.filter { it.id in targetIds }.map {
+                    if (includeHiddenSelected) it.copy(isVisible = true) else it
+                },
+                stickerLayers = snapshot.stickerLayers.filter { it.id in targetIds }.map {
+                    if (includeHiddenSelected) it.copy(isVisible = true) else it
+                },
+                imageOverlays = snapshot.imageOverlays.filter { it.id in targetIds }.map {
+                    if (includeHiddenSelected) it.copy(isVisible = true) else it
+                },
+                mergedLayers = snapshot.mergedLayers.filter { it.id in targetIds }.map {
+                    if (includeHiddenSelected) it.copy(isVisible = true) else it
+                },
+                groups = snapshot.groups.map {
+                    if (includeHiddenSelected) it.copy(isVisible = true) else it
+                },
+                overlayOrder = snapshot.effectiveOverlayOrder().filter { it in targetIds }
+            )
+
+            val boxes = ImageOverlayRenderer.drawOverlays(
+                context = context,
+                canvas = fullCanvas,
+                imageRect = RectF(0f, 0f, w.toFloat(), h.toFloat()),
+                snapshot = selectedOnlySnapshot,
+                usePreviewCache = false
+            )
+
+            // Generous padding prevents shadow, glow, bevel, and 3D extrusion clipping while clamping safely
+            val padPx = max(w, h) * 0.045f
+            val union = RectF()
+            boxes.forEach { box ->
+                if (!box.bounds.isEmpty) union.union(box.bounds)
+            }
+            if (union.isEmpty) {
+                union.set(0f, 0f, w.toFloat(), h.toFloat())
+            } else {
+                union.inset(-padPx, -padPx)
+                union.intersect(0f, 0f, w.toFloat(), h.toFloat())
+            }
+
+            val cropX = union.left.roundToInt().coerceIn(0, w - 2)
+            val cropY = union.top.roundToInt().coerceIn(0, h - 2)
+            val cropW = union.width().roundToInt().coerceIn(2, w - cropX)
+            val cropH = union.height().roundToInt().coerceIn(2, h - cropY)
+
+            val localCropped = Bitmap.createBitmap(fullBmp, cropX, cropY, cropW, cropH)
+            croppedBmp = localCropped
+
+            val dir = File(context.cacheDir, "merged_layers").apply { if (!exists()) mkdirs() }
+            val outFile = File(dir, "merged_${UUID.randomUUID()}.png")
+            FileOutputStream(outFile).use { out ->
+                localCropped.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+
+            val centerNormX = ((cropX + cropW * 0.5f) / w.toFloat()).coerceIn(0.001f, 0.999f)
+            val centerNormY = ((cropY + cropH * 0.5f) / h.toFloat()).coerceIn(0.001f, 0.999f)
+            val shortSide = min(w, h).toFloat().coerceAtLeast(1f)
+            val widthRatio = (cropW / shortSide).coerceIn(0.005f, 4.0f)
+            val heightRatio = (cropH / shortSide).coerceIn(0.005f, 4.0f)
+
+            // Preserve shared group parent only if unselected siblings remain in that same group
+            val parentGroups = targetIds.map { snapshot.getOverlayParentGroupId(it) }.distinct()
+            val commonParent = if (parentGroups.size == 1 && parentGroups[0] != null) {
+                val gid = parentGroups[0]!!
+                val remainingSiblings = snapshot.getGroupChildIds(gid).any { it !in targetIds }
+                if (remainingSiblings) gid else null
+            } else {
+                null
+            }
+
+            val mergedId = "merged_${UUID.randomUUID()}"
+            val label = customMergedName?.takeIf { it.isNotBlank() } ?: "Merged (${targetIds.size} layers)"
+            val mergedLayer = MergedOverlayLayer(
+                id = mergedId,
+                customName = label,
+                bakedPngPath = outFile.absolutePath,
+                x = centerNormX,
+                y = centerNormY,
+                widthRatio = widthRatio,
+                heightRatio = heightRatio,
+                parentGroupId = commonParent
+            )
+
+            // Place the new merged layer at the LOWEST stacking position among selected layers,
+            // removing all old selected layers and preserving relative order of unselected layers.
+            val currentOrder = snapshot.effectiveOverlayOrder()
+            val lowestIdx = currentOrder.indexOfFirst { it in targetIds }.coerceAtLeast(0)
+            val nextOrder = mutableListOf<String>()
+            var inserted = false
+            currentOrder.forEachIndexed { idx, id ->
+                if (idx == lowestIdx && !inserted) {
+                    nextOrder.add(mergedId)
+                    inserted = true
+                }
+                if (id !in targetIds) {
+                    nextOrder.add(id)
+                }
+            }
+            if (!inserted) nextOrder.add(mergedId)
+
+            val result = snapshot.copy(
+                textLayers = snapshot.textLayers.filterNot { it.id in targetIds },
+                shapeLayers = snapshot.shapeLayers.filterNot { it.id in targetIds },
+                stickerLayers = snapshot.stickerLayers.filterNot { it.id in targetIds },
+                imageOverlays = snapshot.imageOverlays.filterNot { it.id in targetIds },
+                mergedLayers = snapshot.mergedLayers.filterNot { it.id in targetIds } + mergedLayer,
+                overlayOrder = nextOrder,
+                effectStack = snapshot.effectStack.filterNot { it.targetLayerId in targetIds }
+            )
+            return pruneEmptyGroups(result)
+        } finally {
+            if (!fullBmp.isRecycled) fullBmp.recycle()
+            if (croppedBmp != null && !croppedBmp.isRecycled) croppedBmp.recycle()
+        }
+    }
+
+    fun flattenProjectSnapshot(
+        context: Context,
+        snapshot: EditorSnapshot,
+        sourceBitmap: Bitmap
+    ): EditorSnapshot? {
+        val flattenedBmp = ImageRenderPipeline.render(
+            source = sourceBitmap,
+            snapshot = snapshot,
+            includeCrop = true,
+            context = context,
+            includeOverlays = true
+        )
+        return try {
+            val dir = File(context.cacheDir, "flattened_layers").apply { if (!exists()) mkdirs() }
+            val outFile = File(dir, "flattened_${UUID.randomUUID()}.png")
+            FileOutputStream(outFile).use { out ->
+                flattenedBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            EditorSnapshot(
+                imageLayerVisible = true,
+                imageLayerLockMode = snapshot.imageLayerLockMode,
+                snappingEnabled = snapshot.snappingEnabled,
+                flattenedImagePath = outFile.absolutePath
+            )
+        } finally {
+            if (flattenedBmp !== sourceBitmap && !flattenedBmp.isRecycled) {
+                flattenedBmp.recycle()
+            }
+        }
+    }
+
+    private fun pruneEmptyGroups(snapshot: EditorSnapshot): EditorSnapshot {
+        val aliveGroups = snapshot.groups.filter { grp ->
+            snapshot.getGroupChildIds(grp.id).isNotEmpty()
+        }
+        return if (aliveGroups.size == snapshot.groups.size) snapshot else snapshot.copy(groups = aliveGroups)
+    }
+}

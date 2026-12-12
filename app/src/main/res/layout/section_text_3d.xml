@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btn3DEnable"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@string/effect_enable"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btn3DExtrudeColor"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/text3d_color"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/btn3DHighlightColor"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/text3d_highlight_color"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/btn3DShadowToggle"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:background="@drawable/bg_pill_coral"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/text3d_shadow_depth"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp" />
+
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <!-- Depth -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/text3d_depth" android:textColor="@color/text_secondary" android:textSize="11sp" />
+        <com.google.android.material.slider.Slider android:id="@+id/slider3DDepth" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="12.0" android:valueFrom="1.0" android:valueTo="45.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+        <TextView android:id="@+id/tv3DDepthVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- Angle -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/text3d_angle" android:textColor="@color/text_secondary" android:textSize="11sp" />
+        <com.google.android.material.slider.Slider android:id="@+id/slider3DAngle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="45.0" android:valueFrom="0.0" android:valueTo="360.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+        <TextView android:id="@+id/tv3DAngleVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- Highlight Intensity -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/text3d_highlight" android:textColor="@color/text_secondary" android:textSize="11sp" />
+        <com.google.android.material.slider.Slider android:id="@+id/slider3DHighlight" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="35.0" android:valueFrom="0.0" android:valueTo="100.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+        <TextView android:id="@+id/tv3DHighlightVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- Tilt X -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/text3d_persp_x" android:textColor="@color/text_secondary" android:textSize="11sp" />
+        <com.google.android.material.slider.Slider android:id="@+id/slider3DPerspX" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="0.0" android:valueFrom="-35.0" android:valueTo="35.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+        <TextView android:id="@+id/tv3DPerspXVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- Tilt Y -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/text3d_persp_y" android:textColor="@color/text_secondary" android:textSize="11sp" />
+        <com.google.android.material.slider.Slider android:id="@+id/slider3DPerspY" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="0.0" android:valueFrom="-35.0" android:valueTo="35.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+        <TextView android:id="@+id/tv3DPerspYVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+    </LinearLayout>
+
+</LinearLayout>

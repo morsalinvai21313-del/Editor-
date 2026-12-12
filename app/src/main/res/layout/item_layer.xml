@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/layerItemRoot"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:minHeight="58dp"
+    android:layout_marginBottom="6dp"
+    android:background="@drawable/bg_card_surface"
+    android:clickable="true"
+    android:focusable="true"
+    android:longClickable="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="4dp"
+    android:paddingEnd="4dp">
+
+    <View
+        android:id="@+id/viewGroupIndent"
+        android:layout_width="14dp"
+        android:layout_height="1dp"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/ivLayerDragHandle"
+        android:layout_width="28dp"
+        android:layout_height="44dp"
+        android:contentDescription="@string/cd_layer_drag"
+        android:padding="5dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_drag_handle"
+        app:tint="@color/text_muted" />
+
+    <CheckBox
+        android:id="@+id/cbLayerMultiSelect"
+        android:layout_width="36dp"
+        android:layout_height="44dp"
+        android:buttonTint="@color/accent_coral"
+        android:contentDescription="@string/cd_layer_select"
+        android:minWidth="0dp"
+        android:minHeight="0dp" />
+
+    <ImageButton
+        android:id="@+id/btnGroupCollapse"
+        android:layout_width="28dp"
+        android:layout_height="36dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/cd_group_toggle"
+        android:padding="5dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_arrow_down"
+        android:visibility="gone"
+        app:tint="@color/text_primary" />
+
+    <ImageButton
+        android:id="@+id/btnLayerVisibility"
+        android:layout_width="32dp"
+        android:layout_height="36dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/cd_layer_visibility"
+        android:padding="6dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_visibility"
+        app:tint="@color/text_primary" />
+
+    <ImageButton
+        android:id="@+id/btnLayerLock"
+        android:layout_width="30dp"
+        android:layout_height="36dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/cd_layer_lock"
+        android:padding="6dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_unlock"
+        app:tint="@color/text_secondary" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="4dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tvLayerTitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:maxLines="1"
+            android:textColor="@color/text_primary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tvLayerSubtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:fontFamily="@font/inter"
+            android:maxLines="1"
+            android:textColor="@color/text_secondary"
+            android:textSize="10sp" />
+
+    </LinearLayout>
+
+    <ImageButton
+        android:id="@+id/btnLayerUp"
+        android:layout_width="28dp"
+        android:layout_height="36dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/cd_layer_up"
+        android:padding="5dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_arrow_up"
+        app:tint="@color/text_secondary" />
+
+    <ImageButton
+        android:id="@+id/btnLayerDown"
+        android:layout_width="28dp"
+        android:layout_height="36dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/cd_layer_down"
+        android:padding="5dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_arrow_down"
+        app:tint="@color/text_secondary" />
+
+    <ImageButton
+        android:id="@+id/btnLayerActions"
+        android:layout_width="32dp"
+        android:layout_height="36dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/cd_layer_actions"
+        android:padding="6dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_more_horiz"
+        app:tint="@color/text_primary" />
+
+    <ImageButton
+        android:id="@+id/btnLayerDelete"
+        android:layout_width="30dp"
+        android:layout_height="36dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/cd_layer_delete"
+        android:padding="6dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_delete"
+        app:tint="@color/accent_coral" />
+
+</LinearLayout>

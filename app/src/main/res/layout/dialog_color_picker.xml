@@ -1,0 +1,194 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/surface_card"
+    android:orientation="vertical"
+    android:paddingStart="16dp"
+    android:paddingTop="14dp"
+    android:paddingEnd="16dp"
+    android:paddingBottom="14dp">
+
+    <com.example.ui.widgets.ColorSquarePickerView
+        android:id="@+id/colorSquarePicker"
+        android:layout_width="match_parent"
+        android:layout_height="190dp" />
+
+    <!-- Live Color Preview + HEX Input -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <View
+            android:id="@+id/viewColorPreview"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="@drawable/bg_card_surface" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:fontFamily="@font/inter"
+            android:text="@string/color_hex_label"
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <EditText
+            android:id="@+id/etHexInput"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="8dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_pill_dark"
+            android:fontFamily="@font/inter"
+            android:hint="#FFFFFF"
+            android:importantForAutofill="no"
+            android:inputType="textCapCharacters"
+            android:maxLength="9"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_muted"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/btnSaveCustomColor"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_pill_dark"
+            android:fontFamily="@font/inter"
+            android:gravity="center"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="@string/color_save_swatch"
+            android:textColor="@color/accent_coral"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+    </LinearLayout>
+
+    <!-- RGB Sliders -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="18dp"
+            android:layout_height="wrap_content"
+            android:text="@string/color_r_label"
+            android:textColor="#FF6B6B"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/sliderColorR"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:stepSize="1.0"
+            android:valueFrom="0.0"
+            android:valueTo="255.0"
+            app:labelBehavior="gone"
+            app:thumbColor="#FF6B6B"
+            app:thumbRadius="6dp"
+            app:trackColorActive="#FF6B6B"
+            app:trackColorInactive="@color/border_hairline"
+            app:trackHeight="3dp" />
+
+        <TextView
+            android:id="@+id/tvColorRVal"
+            android:layout_width="32dp"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="18dp"
+            android:layout_height="wrap_content"
+            android:text="@string/color_g_label"
+            android:textColor="#66BB6A"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/sliderColorG"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:stepSize="1.0"
+            android:valueFrom="0.0"
+            android:valueTo="255.0"
+            app:labelBehavior="gone"
+            app:thumbColor="#66BB6A"
+            app:thumbRadius="6dp"
+            app:trackColorActive="#66BB6A"
+            app:trackColorInactive="@color/border_hairline"
+            app:trackHeight="3dp" />
+
+        <TextView
+            android:id="@+id/tvColorGVal"
+            android:layout_width="32dp"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="18dp"
+            android:layout_height="wrap_content"
+            android:text="@string/color_b_label"
+            android:textColor="#4FC3F7"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/sliderColorB"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:stepSize="1.0"
+            android:valueFrom="0.0"
+            android:valueTo="255.0"
+            app:labelBehavior="gone"
+            app:thumbColor="#4FC3F7"
+            app:thumbRadius="6dp"
+            app:trackColorActive="#4FC3F7"
+            app:trackColorInactive="@color/border_hairline"
+            app:trackHeight="3dp" />
+
+        <TextView
+            android:id="@+id/tvColorBVal"
+            android:layout_width="32dp"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+</LinearLayout>

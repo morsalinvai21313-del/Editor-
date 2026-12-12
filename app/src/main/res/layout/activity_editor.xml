@@ -1,0 +1,479 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/editorRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_primary">
+
+    <!-- Top Editor Toolbar -->
+    <LinearLayout
+        android:id="@+id/editorTopToolbar"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@color/surface_nav"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/header_height"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="12dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <ImageButton
+            android:id="@+id/btnEditorBack"
+            style="@style/Pixora.Icon.HeaderButton"
+            android:contentDescription="@string/cd_back"
+            android:src="@drawable/ic_arrow_back"
+            app:tint="@color/text_primary" />
+
+        <ImageButton
+            android:id="@+id/btnUndo"
+            style="@style/Pixora.Icon.HeaderButton"
+            android:contentDescription="@string/cd_undo"
+            android:src="@drawable/ic_undo"
+            app:tint="@color/text_primary" />
+
+        <ImageButton
+            android:id="@+id/btnRedo"
+            style="@style/Pixora.Icon.HeaderButton"
+            android:contentDescription="@string/cd_redo"
+            android:src="@drawable/ic_redo"
+            app:tint="@color/text_primary" />
+
+        <ImageButton
+            android:id="@+id/btnBeforeAfter"
+            style="@style/Pixora.Icon.HeaderButton"
+            android:contentDescription="@string/cd_before_after"
+            android:src="@drawable/ic_compare"
+            app:tint="@color/text_primary" />
+
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <FrameLayout
+            android:id="@+id/btnZoomContainer"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginEnd="8dp"
+            android:clickable="true"
+            android:focusable="true">
+
+            <TextView
+                android:id="@+id/tvZoomBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_pill_dark"
+                android:fontFamily="@font/inter"
+                android:gravity="center"
+                android:minWidth="50dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="@string/editor_zoom_fit"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp" />
+
+        </FrameLayout>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnExport"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:background="@drawable/bg_gradient_cta_ripple"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
+            android:minWidth="80dp"
+            android:minHeight="38dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:text="@string/editor_export"
+            android:textAllCaps="false"
+            android:textColor="@color/text_on_accent"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            app:backgroundTint="@null" />
+
+    </LinearLayout>
+
+    <View
+        android:id="@+id/topToolbarDivider"
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:background="@color/border_hairline"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/editorTopToolbar" />
+
+    <!-- Central Interactive Canvas Workspace -->
+    <FrameLayout
+        android:id="@+id/canvasContainer"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@color/bg_canvas"
+        app:layout_constraintBottom_toTopOf="@id/panelContainer"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/topToolbarDivider">
+
+        <com.example.ui.widgets.EditorCanvasView
+            android:id="@+id/editorCanvas"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@string/cd_editor_canvas" />
+
+        <com.example.ui.widgets.OverlayCanvasView
+            android:id="@+id/overlayCanvas"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <com.example.ui.widgets.MaskCanvasView
+            android:id="@+id/maskCanvas"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <com.example.ui.widgets.CropOverlayView
+            android:id="@+id/cropOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvBeforeAfterBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_pill_glass"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:paddingStart="14dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="6dp"
+            android:text="@string/editor_before_badge"
+            android:textColor="@color/text_primary"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvEyedropperBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_pill_coral"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:paddingStart="14dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="6dp"
+            android:text="@string/color_eyedropper_hint"
+            android:textColor="@color/text_primary"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvMaskModeBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="14dp"
+            android:background="@drawable/bg_pill_coral"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:paddingStart="14dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="6dp"
+            android:text="@string/mask_editing_badge"
+            android:textColor="@color/text_primary"
+            android:textSize="11sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <ProgressBar
+            android:id="@+id/editorLoadingIndicator"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="center"
+            android:indeterminateTint="@color/accent_coral"
+            android:visibility="gone" />
+
+        <!-- Empty / Retry Photo State -->
+        <LinearLayout
+            android:id="@+id/emptyPhotoState"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingStart="32dp"
+            android:paddingEnd="32dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:background="@drawable/bg_icon_circle_dark"
+                android:importantForAccessibility="no"
+                android:padding="14dp"
+                android:src="@drawable/ic_photo_library"
+                app:tint="@color/accent_coral" />
+
+            <TextView
+                android:id="@+id/tvEmptyPhotoMessage"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:gravity="center"
+                android:text="@string/editor_no_photo_title"
+                android:textColor="@color/text_primary"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnEditorPickPhoto"
+                style="@style/Pixora.Button.PrimaryGradient"
+                android:layout_width="wrap_content"
+                android:layout_height="@dimen/cta_height"
+                android:layout_marginTop="16dp"
+                android:text="@string/editor_select_photo" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnEditorBlankCanvas"
+                style="@style/Pixora.Button.SecondaryPill"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginTop="10dp"
+                android:minHeight="44dp"
+                android:paddingHorizontal="18dp"
+                android:text="@string/empty_photo_blank_canvas_cta" />
+
+        </LinearLayout>
+
+        <!-- Helpful Empty Blank Canvas Overlay (disappears once layers/edits exist) -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/emptyBlankCanvasOverlay"
+            style="@style/Pixora.Card.AiStudio"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginHorizontal="28dp"
+            android:tag="empty_blank_canvas_overlay"
+            android:visibility="gone"
+            app:cardBackgroundColor="#E6121216"
+            app:strokeColor="@color/border_hairline">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:maxWidth="310dp"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <FrameLayout
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/bg_icon_circle_dark"
+                    android:padding="12dp">
+
+                    <ImageView
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_add_photo"
+                        app:tint="@color/accent_coral" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/tvEmptyCanvasTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:fontFamily="@font/plus_jakarta_sans"
+                    android:gravity="center"
+                    android:text="@string/empty_canvas_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvEmptyCanvasSubtitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:fontFamily="@font/inter"
+                    android:gravity="center"
+                    android:textColor="@color/accent_violet_soft"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:fontFamily="@font/inter"
+                    android:gravity="center"
+                    android:text="@string/empty_canvas_hint"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:gravity="center"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnEmptyImportImages"
+                        style="@style/Pixora.Button.PrimaryGradient"
+                        android:layout_width="wrap_content"
+                        android:layout_height="44dp"
+                        android:minHeight="44dp"
+                        android:paddingHorizontal="16dp"
+                        android:tag="empty_canvas_import_images_button"
+                        android:text="@string/empty_canvas_import_cta"
+                        android:textSize="13sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnEmptyCanvasSize"
+                        style="@style/Pixora.Button.SecondaryPill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="44dp"
+                        android:layout_marginStart="10dp"
+                        android:minHeight="44dp"
+                        android:paddingHorizontal="14dp"
+                        android:tag="empty_canvas_size_button"
+                        android:text="@string/empty_canvas_size_cta"
+                        android:textSize="12sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/btnEmptyDismiss"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginTop="8dp"
+                    android:fontFamily="@font/inter"
+                    android:gravity="center"
+                    android:minWidth="88dp"
+                    android:paddingHorizontal="12dp"
+                    android:text="@string/empty_canvas_start_designing"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+    </FrameLayout>
+
+    <!-- Active Editing Tool Control Panel -->
+    <FrameLayout
+        android:id="@+id/panelContainer"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_editor_panel"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/bottomDockContainer"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <include
+            android:id="@+id/panelAdjust"
+            layout="@layout/panel_adjust"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/panelCrop"
+            layout="@layout/panel_crop"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/panelRotateFlip"
+            layout="@layout/panel_rotate_flip"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/panelFilters"
+            layout="@layout/panel_filters"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/panelEffects"
+            layout="@layout/panel_effects"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/panelText"
+            layout="@layout/panel_text"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/panelShapeStudio"
+            layout="@layout/panel_shape_studio"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/panelStickers"
+            layout="@layout/panel_stickers"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/panelTransform"
+            layout="@layout/panel_transform"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/panelBackground"
+            layout="@layout/panel_background"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/panelLayers"
+            layout="@layout/panel_layers"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/panelMoreTools"
+            layout="@layout/panel_more_tools"
+            android:visibility="gone" />
+
+    </FrameLayout>
+
+    <!-- Bottom 12-Tool Dock -->
+    <LinearLayout
+        android:id="@+id/bottomDockContainer"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@color/surface_nav"
+        android:orientation="vertical"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/border_hairline" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvEditorTools"
+            android:layout_width="match_parent"
+            android:layout_height="80dp"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:paddingStart="12dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="8dp" />
+
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

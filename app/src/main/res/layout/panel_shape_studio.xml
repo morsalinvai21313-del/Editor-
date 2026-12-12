@@ -1,0 +1,542 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingStart="14dp"
+    android:paddingTop="10dp"
+    android:paddingEnd="14dp"
+    android:paddingBottom="8dp">
+
+    <!-- Header Row -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:text="@string/ed_tool_shape"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnShapeDuplicate"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_pill_dark"
+            android:gravity="center"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="@string/shape_duplicate"
+            android:textColor="@color/text_primary"
+            android:textSize="11sp" />
+
+        <TextView
+            android:id="@+id/btnShapeDelete"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:background="@drawable/bg_pill_dark"
+            android:gravity="center"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="@string/shape_delete"
+            android:textColor="@color/accent_coral"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- Shape Studio Tabs -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:layout_marginTop="6dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/layoutShapeTabs"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <!-- Scrollable Section Container -->
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="182dp"
+        android:layout_marginTop="6dp"
+        android:fillViewport="true"
+        android:overScrollMode="never"
+        android:scrollbars="none">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <!-- 1. Shapes Catalog & Categories -->
+            <LinearLayout
+                android:id="@+id/sectionShapePicker"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="visible">
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="32dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/layoutShapeCategories"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvShapeItems"
+                    android:layout_width="match_parent"
+                    android:layout_height="84dp"
+                    android:layout_marginTop="6dp"
+                    android:clipToPadding="false"
+                    android:overScrollMode="never" />
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="34dp" android:layout_marginTop="4dp" android:gravity="center_vertical" android:orientation="horizontal">
+                    <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/text_opacity" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                    <com.google.android.material.slider.Slider android:id="@+id/sliderShapeOpacityQuick" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="100.0" android:valueFrom="10.0" android:valueTo="100.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                    <TextView android:id="@+id/tvShapeOpacityQuickVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 2. Fill & Gradient -->
+            <LinearLayout
+                android:id="@+id/sectionShapeFill"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="34dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView android:id="@+id/btnShapeFillSolid" android:layout_width="wrap_content" android:layout_height="28dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_coral" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/color_mode_solid" android:textColor="@color/text_primary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnShapeFillGradient" android:layout_width="wrap_content" android:layout_height="28dp" android:layout_marginEnd="8dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/color_mode_gradient" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnShapeFillPicker" android:layout_width="wrap_content" android:layout_height="28dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/color_picker_open" android:textColor="@color/text_primary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnShapeEyedropper" android:layout_width="wrap_content" android:layout_height="28dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/color_eyedropper" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+                </HorizontalScrollView>
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvShapeFillSwatches"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:layout_marginTop="4dp"
+                    android:clipToPadding="false"
+                    android:overScrollMode="never" />
+
+                <LinearLayout
+                    android:id="@+id/groupShapeGradExtra"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:id="@+id/btnShapeGradLinear" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_coral" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/gradient_linear" android:textColor="@color/text_primary" android:textSize="10sp" />
+                        <TextView android:id="@+id/btnShapeGradRadial" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="8dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/gradient_radial" android:textColor="@color/text_secondary" android:textSize="10sp" />
+                        <TextView android:id="@+id/btnShapeGradStop1" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="Stop 1" android:textColor="@color/text_primary" android:textSize="10sp" />
+                        <TextView android:id="@+id/btnShapeGradStop2" android:layout_width="wrap_content" android:layout_height="26dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="Stop 2" android:textColor="@color/text_primary" android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/gradient_angle" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeGradAngle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="0.0" android:valueFrom="0.0" android:valueTo="360.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeGradAngleVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 3. Stroke & Corner Radius -->
+            <LinearLayout
+                android:id="@+id/sectionShapeStroke"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="34dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView android:id="@+id/btnShapeStrokePicker" android:layout_width="wrap_content" android:layout_height="28dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/color_picker_open" android:textColor="@color/text_primary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnShapeStrokeSolid" android:layout_width="wrap_content" android:layout_height="28dp" android:layout_marginEnd="5dp" android:background="@drawable/bg_pill_coral" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/stroke_solid" android:textColor="@color/text_primary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnShapeStrokeDashed" android:layout_width="wrap_content" android:layout_height="28dp" android:layout_marginEnd="5dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/stroke_dashed" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnShapeStrokeDotted" android:layout_width="wrap_content" android:layout_height="28dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/stroke_dotted" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                    </LinearLayout>
+                </HorizontalScrollView>
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvShapeStrokeColors"
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:clipToPadding="false"
+                    android:overScrollMode="never" />
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:orientation="horizontal">
+                    <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/outline_width" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                    <com.google.android.material.slider.Slider android:id="@+id/sliderShapeStrokeWidth" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="0.0" android:valueFrom="0.0" android:valueTo="24.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                    <TextView android:id="@+id/tvShapeStrokeWidthVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="32dp" android:gravity="center_vertical" android:orientation="horizontal">
+                    <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/shape_corner_radius" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                    <com.google.android.material.slider.Slider android:id="@+id/sliderShapeCorner" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="18.0" android:valueFrom="0.0" android:valueTo="100.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                    <TextView android:id="@+id/tvShapeCornerVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 4. Advanced 15 Shape Effects (Shadow, 3D, Emboss, Bevel, Glow, Surface) -->
+            <LinearLayout
+                android:id="@+id/sectionShapeEffects"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <!-- Effect Category Pills -->
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="32dp"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView android:id="@+id/tabShapeEffShadow" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_coral" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/shape_eff_tab_shadow" android:textColor="@color/text_primary" android:textSize="11sp" />
+                        <TextView android:id="@+id/tabShapeEff3D" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/shape_eff_tab_3d" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <TextView android:id="@+id/tabShapeEffEmboss" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/shape_eff_tab_emboss" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <TextView android:id="@+id/tabShapeEffBevel" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/shape_eff_tab_bevel" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <TextView android:id="@+id/tabShapeEffGlow" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/shape_eff_tab_glow" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <TextView android:id="@+id/tabShapeEffSurface" android:layout_width="wrap_content" android:layout_height="26dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/shape_eff_tab_surface" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                    </LinearLayout>
+                </HorizontalScrollView>
+
+                <!-- 4a. Shadow Sub-panel -->
+                <LinearLayout
+                    android:id="@+id/subShapeShadow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="vertical"
+                    android:visibility="visible">
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:id="@+id/btnShapeShadowToggle" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/text_tab_shadow" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnShapeShadowColor" android:layout_width="wrap_content" android:layout_height="26dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/shadow_color" android:textColor="@color/text_primary" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="@string/shadow_blur" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeShadowBlur" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="8.0" android:valueFrom="0.0" android:valueTo="32.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeShadowBlurVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="@string/shadow_distance" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeShadowDist" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="6.0" android:valueFrom="0.0" android:valueTo="36.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeShadowDistVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="@string/shadow_angle" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeShadowAngle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="45.0" android:valueFrom="0.0" android:valueTo="360.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeShadowAngleVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 4b. 3D Extrusion & Perspective Sub-panel -->
+                <LinearLayout
+                    android:id="@+id/subShape3D"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:id="@+id/btnShape3DToggle" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/text_tab_3d" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnShape3DColor" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/text3d_color" android:textColor="@color/text_primary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnShape3DHighlightColor" android:layout_width="wrap_content" android:layout_height="26dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/text3d_highlight_color" android:textColor="@color/text_primary" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="@string/text3d_depth" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShape3DDepth" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="12.0" android:valueFrom="1.0" android:valueTo="40.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShape3DDepthVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="@string/text3d_angle" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShape3DAngle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="45.0" android:valueFrom="0.0" android:valueTo="360.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShape3DAngleVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="@string/text3d_persp_x" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShape3DTiltX" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="0.0" android:valueFrom="-35.0" android:valueTo="35.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShape3DTiltXVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="@string/text3d_highlight" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShape3DHighlight" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="45.0" android:valueFrom="0.0" android:valueTo="100.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShape3DHighlightVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 4c. Emboss / Engrave / Inner & Outer Shadow Relief Sub-panel -->
+                <LinearLayout
+                    android:id="@+id/subShapeEmboss"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <HorizontalScrollView android:layout_width="match_parent" android:layout_height="30dp" android:scrollbars="none">
+                        <LinearLayout android:id="@+id/layoutShapeEmbossModes" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal" />
+                    </HorizontalScrollView>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:id="@+id/btnShapeEmbossLightColor" android:layout_width="wrap_content" android:layout_height="24dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="8dp" android:paddingEnd="8dp" android:text="@string/emboss_highlight_color" android:textColor="@color/text_primary" android:textSize="10sp" />
+                        <TextView android:id="@+id/btnShapeEmbossShadowColor" android:layout_width="wrap_content" android:layout_height="24dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="8dp" android:paddingEnd="8dp" android:text="@string/emboss_shadow_color" android:textColor="@color/text_primary" android:textSize="10sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="@string/emboss_depth" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeEmbossDepth" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="6.0" android:valueFrom="1.0" android:valueTo="24.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeEmbossDepthVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="@string/emboss_light_dir" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeEmbossDir" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="315.0" android:valueFrom="0.0" android:valueTo="360.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeEmbossDirVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="@string/emboss_intensity" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeEmbossIntensity" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="75.0" android:valueFrom="5.0" android:valueTo="100.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeEmbossIntensityVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="@string/emboss_relief" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeEmbossRelief" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="80.0" android:valueFrom="10.0" android:valueTo="100.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeEmbossReliefVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 4d. Bevel Sub-panel -->
+                <LinearLayout
+                    android:id="@+id/subShapeBevel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:id="@+id/btnShapeBevelToggle" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/effect_enable" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnShapeBevelInner" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_coral" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/shape_bevel_inner" android:textColor="@color/text_primary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnShapeBevelOuter" android:layout_width="wrap_content" android:layout_height="26dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/shape_bevel_outer" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="@string/shape_bevel_size" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeBevelSize" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="8.0" android:valueFrom="1.0" android:valueTo="28.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeBevelSizeVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="@string/shape_bevel_depth" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeBevelDepth" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="6.0" android:valueFrom="1.0" android:valueTo="24.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeBevelDepthVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="64dp" android:layout_height="wrap_content" android:text="@string/shape_highlight" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeBevelHighlight" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="80.0" android:valueFrom="0.0" android:valueTo="100.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeBevelHighlightVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 4e. Inner & Outer Glow Sub-panel -->
+                <LinearLayout
+                    android:id="@+id/subShapeGlow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <HorizontalScrollView android:layout_width="match_parent" android:layout_height="30dp" android:scrollbars="none">
+                        <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal">
+                            <TextView android:id="@+id/btnShapeOuterGlowToggle" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/shape_glow_outer" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                            <TextView android:id="@+id/btnShapeOuterGlowColor" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="8dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/shape_outer_color" android:textColor="@color/text_primary" android:textSize="11sp" />
+                            <TextView android:id="@+id/btnShapeInnerGlowToggle" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/shape_glow_inner" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                            <TextView android:id="@+id/btnShapeInnerGlowColor" android:layout_width="wrap_content" android:layout_height="26dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/shape_inner_color" android:textColor="@color/text_primary" android:textSize="11sp" />
+                        </LinearLayout>
+                    </HorizontalScrollView>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="76dp" android:layout_height="wrap_content" android:text="@string/shape_glow_outer" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeOuterGlowRadius" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="14.0" android:valueFrom="2.0" android:valueTo="48.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeOuterGlowVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="76dp" android:layout_height="wrap_content" android:text="@string/shape_glow_inner" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeInnerGlowRadius" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="10.0" android:valueFrom="2.0" android:valueTo="36.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeInnerGlowVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- 4f. Surface Materials & Lighting (Metallic, Glass, Soft Lighting, Gradient Depth, Highlight, Light Dir) -->
+                <LinearLayout
+                    android:id="@+id/subShapeSurface"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="72dp" android:layout_height="wrap_content" android:text="@string/shape_metallic" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeMetallic" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="0.0" android:valueFrom="0.0" android:valueTo="100.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeMetallicVal" android:layout_width="36dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="72dp" android:layout_height="wrap_content" android:text="@string/shape_glass" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeGlass" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="0.0" android:valueFrom="0.0" android:valueTo="100.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeGlassVal" android:layout_width="36dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="72dp" android:layout_height="wrap_content" android:text="@string/shape_soft_lighting" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeSoftLighting" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="0.0" android:valueFrom="0.0" android:valueTo="100.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeSoftLightingVal" android:layout_width="36dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="72dp" android:layout_height="wrap_content" android:text="@string/shape_gradient_depth" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeGradDepth" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="0.0" android:valueFrom="0.0" android:valueTo="100.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeGradDepthVal" android:layout_width="36dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="72dp" android:layout_height="wrap_content" android:text="@string/shape_highlight" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeHighlight" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="0.0" android:valueFrom="0.0" android:valueTo="100.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeHighlightVal" android:layout_width="36dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="28dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="72dp" android:layout_height="wrap_content" android:text="@string/shape_light_angle" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                        <com.google.android.material.slider.Slider android:id="@+id/sliderShapeSurfaceDir" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="315.0" android:valueFrom="0.0" android:valueTo="360.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                        <TextView android:id="@+id/tvShapeSurfaceDirVal" android:layout_width="36dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <TextView android:id="@+id/btnShapeSurfaceHighlightColor" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginTop="4dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/shape_highlight_color" android:textColor="@color/text_primary" android:textSize="11sp" />
+                </LinearLayout>
+
+            </LinearLayout>
+
+            <!-- 5. Size & Position -->
+            <LinearLayout
+                android:id="@+id/sectionShapeTransform"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="34dp" android:gravity="center_vertical" android:orientation="horizontal">
+                    <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/shape_width" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                    <com.google.android.material.slider.Slider android:id="@+id/sliderShapeWidth" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="28.0" android:valueFrom="6.0" android:valueTo="95.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                    <TextView android:id="@+id/tvShapeWidthVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="34dp" android:gravity="center_vertical" android:orientation="horizontal">
+                    <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/shape_height" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                    <com.google.android.material.slider.Slider android:id="@+id/sliderShapeHeight" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="28.0" android:valueFrom="4.0" android:valueTo="95.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                    <TextView android:id="@+id/tvShapeHeightVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="34dp" android:gravity="center_vertical" android:orientation="horizontal">
+                    <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/text_rotation" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                    <com.google.android.material.slider.Slider android:id="@+id/sliderShapeRotation" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="0.0" android:valueFrom="-180.0" android:valueTo="180.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
+                    <TextView android:id="@+id/tvShapeRotationVal" android:layout_width="38dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                </LinearLayout>
+
+                <TextView android:id="@+id/btnShapeCenterPos" android:layout_width="wrap_content" android:layout_height="30dp" android:layout_marginTop="4dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="14dp" android:paddingEnd="14dp" android:text="@string/text_center_pos" android:textColor="@color/text_primary" android:textSize="11sp" />
+            </LinearLayout>
+
+        </FrameLayout>
+    </ScrollView>
+
+    <!-- Cancel / Apply -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnShapeCancel"
+            style="@style/Pixora.Button.SecondaryPill"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1"
+            android:minHeight="44dp"
+            android:text="@string/action_cancel" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnShapeApply"
+            style="@style/Pixora.Button.PrimaryGradient"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:minHeight="44dp"
+            android:text="@string/action_apply" />
+    </LinearLayout>
+
+</LinearLayout>

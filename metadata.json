@@ -1,0 +1,6 @@
+{
+  "name": "Pixora",
+  "description": "Minimalist professional photo editor and AI studio for Android",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

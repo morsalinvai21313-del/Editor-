@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Core Dark Obsidian Backgrounds -->
+    <color name="bg_primary">#050505</color>
+    <color name="bg_canvas">#0A0A0C</color>
+    <color name="surface_nav">#0C0C0E</color>
+    <color name="surface_card">#121214</color>
+    <color name="surface_elevated">#18181C</color>
+    <color name="surface_pro_tint">#1A1317</color>
+    <color name="surface_ai_tint">#1B1528</color>
+
+    <!-- Hairline Borders & Dividers -->
+    <color name="border_hairline">#222228</color>
+    <color name="border_subtle">#1C1C22</color>
+
+    <!-- Brand & Accent Palette -->
+    <color name="accent_coral_start">#FF5E4D</color>
+    <color name="accent_rose_end">#EC3874</color>
+    <color name="accent_coral">#FF525A</color>
+    <color name="accent_violet">#8B5CF6</color>
+    <color name="accent_violet_soft">#A78BFA</color>
+
+    <!-- Typography Colors -->
+    <color name="text_primary">#FFFFFF</color>
+    <color name="text_secondary">#9A9AA6</color>
+    <color name="text_muted">#63636E</color>
+    <color name="text_on_accent">#FFFFFF</color>
+
+    <!-- Overlays & Ripples -->
+    <color name="overlay_glass">#A60A0A0E</color>
+    <color name="overlay_scrim_end">#D9050505</color>
+    <color name="ripple_light">#26FFFFFF</color>
+    <color name="ripple_coral">#33FF525A</color>
+    <color name="nav_inactive">#8E8E99</color>
+</resources>

@@ -1,0 +1,687 @@
+package com.example.ui.editor.panels
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.example.R
+import com.example.databinding.DialogMergeLayersBinding
+import com.example.databinding.PanelLayerActionsBinding
+import com.example.databinding.PanelLayersBinding
+import com.example.engine.LayerOperationsManager
+import com.example.engine.LayerZOrderAction
+import com.example.engine.ObjectTransformManager
+import com.example.model.EditorLayerItem
+import com.example.model.LayerBlendMode
+import com.example.model.LayerLockMode
+import com.example.ui.editor.EditorUiState
+import com.example.ui.editor.EditorViewModel
+import com.example.ui.editor.adapters.LayerAdapter
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.snackbar.Snackbar
+import com.google.android.material.textfield.TextInputEditText
+import kotlin.math.roundToInt
+
+class LayersPanelController(
+    private val activity: AppCompatActivity,
+    private val binding: PanelLayersBinding,
+    private val viewModel: EditorViewModel,
+    private val onOpenImagePicker: () -> Unit
+) {
+
+    private var itemTouchHelper: ItemTouchHelper? = null
+
+    private val dragIndicatorDecoration = LayerDragIndicatorDecoration(activity)
+
+    private val layerAdapter = LayerAdapter(
+        onSelect = { viewModel.selectLayerFromPanel(it) },
+        onToggleMultiSelect = { viewModel.toggleLayerMultiSelect(it.id) },
+        onToggleGroupCollapse = { viewModel.toggleGroupCollapsed(it.id) },
+        onToggleVisibility = { viewModel.toggleLayerVisibility(it) },
+        onToggleLock = { viewModel.toggleLayerLock(it) },
+        onMoveUp = { viewModel.moveLayerOrder(it.id, moveUpInList = true) },
+        onMoveDown = { viewModel.moveLayerOrder(it.id, moveUpInList = false) },
+        onOpenActions = { showLayerActionsDialog(it) },
+        onDelete = { viewModel.deleteLayer(it) },
+        onStartDrag = { vh -> itemTouchHelper?.startDrag(vh) }
+    )
+
+    fun setup() {
+        binding.rvLayers.layoutManager = LinearLayoutManager(activity)
+        binding.rvLayers.adapter = layerAdapter
+        binding.rvLayers.addItemDecoration(dragIndicatorDecoration)
+
+        val callback = object : ItemTouchHelper.SimpleCallback(
+            ItemTouchHelper.UP or ItemTouchHelper.DOWN,
+            0
+        ) {
+            private var movedDuringDrag = false
+
+            override fun getMovementFlags(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder
+            ): Int {
+                val item = layerAdapter.getItemAt(viewHolder.bindingAdapterPosition)
+                val dragFlags = if (layerAdapter.isDraggableOverlay(item)) {
+                    ItemTouchHelper.UP or ItemTouchHelper.DOWN
+                } else {
+                    0
+                }
+                return makeMovementFlags(dragFlags, 0)
+            }
+
+            override fun canDropOver(
+                recyclerView: RecyclerView,
+                current: RecyclerView.ViewHolder,
+                target: RecyclerView.ViewHolder
+            ): Boolean {
+                val targetItem = layerAdapter.getItemAt(target.bindingAdapterPosition)
+                return layerAdapter.isDraggableOverlay(targetItem)
+            }
+
+            override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
+                super.onSelectedChanged(viewHolder, actionState)
+                if (actionState == ItemTouchHelper.ACTION_STATE_DRAG && viewHolder != null) {
+                    viewHolder.itemView.animate().scaleX(1.02f).scaleY(1.02f).alpha(0.92f).setDuration(120).start()
+                    dragIndicatorDecoration.setTarget(viewHolder.bindingAdapterPosition, drawBelow = true)
+                    binding.rvLayers.invalidateItemDecorations()
+                }
+            }
+
+            override fun onMove(
+                recyclerView: RecyclerView,
+                viewHolder: RecyclerView.ViewHolder,
+                target: RecyclerView.ViewHolder
+            ): Boolean {
+                val fromPos = viewHolder.bindingAdapterPosition
+                val toPos = target.bindingAdapterPosition
+                val moved = layerAdapter.moveItem(fromPos, toPos)
+                if (moved) {
+                    movedDuringDrag = true
+                    dragIndicatorDecoration.setTarget(toPos, drawBelow = toPos > fromPos)
+                    recyclerView.invalidateItemDecorations()
+                }
+                return moved
+            }
+
+            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) = Unit
+
+            override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+                super.clearView(recyclerView, viewHolder)
+                viewHolder.itemView.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(120).start()
+                dragIndicatorDecoration.clear()
+                recyclerView.invalidateItemDecorations()
+                if (movedDuringDrag) {
+                    movedDuringDrag = false
+                    viewModel.reorderLayersFromPanel(layerAdapter.currentOverlayIdsTopDown())
+                }
+            }
+        }
+        itemTouchHelper = ItemTouchHelper(callback).apply {
+            attachToRecyclerView(binding.rvLayers)
+        }
+
+        binding.btnAddImageLayer.setOnClickListener { onOpenImagePicker() }
+        binding.btnSelectAllLayers.setOnClickListener { viewModel.selectAllOverlayLayers() }
+        binding.btnSelectVisibleLayers.setOnClickListener { viewModel.selectVisibleOverlayLayers() }
+        binding.btnRangeSelectLayers.setOnClickListener { viewModel.rangeSelectLayer() }
+        binding.btnDeselectAllLayers.setOnClickListener { viewModel.deselectAllLayers() }
+
+        binding.btnBatchLockLayers.setOnClickListener {
+            viewModel.batchSetSelectedLockMode(LayerLockMode.ALL)
+        }
+        binding.btnBatchUnlockLayers.setOnClickListener {
+            viewModel.batchSetSelectedLockMode(LayerLockMode.NONE)
+        }
+        binding.btnBatchHideLayers.setOnClickListener {
+            viewModel.batchSetSelectedVisibility(visible = false)
+        }
+        binding.btnBatchShowLayers.setOnClickListener {
+            viewModel.batchSetSelectedVisibility(visible = true)
+        }
+
+        binding.btnGroupLayers.setOnClickListener {
+            if (viewModel.uiState.value.selectedLayerIds.size < 2) {
+                Snackbar.make(binding.root, R.string.layer_min_two_for_group, Snackbar.LENGTH_SHORT).show()
+            } else {
+                viewModel.groupSelectedLayers()
+            }
+        }
+
+        binding.btnUngroupLayers.setOnClickListener {
+            val state = viewModel.uiState.value
+            val selId = state.selectedOverlayLayerId
+            val targetGroupId = when {
+                selId != null && state.workingSnapshot.findGroup(selId) != null -> selId
+                selId != null -> state.workingSnapshot.getOverlayParentGroupId(selId)
+                else -> state.selectedLayerIds.firstOrNull { state.workingSnapshot.findGroup(it) != null }
+            }
+            if (targetGroupId != null) {
+                viewModel.ungroupLayer(targetGroupId)
+            }
+        }
+
+        binding.btnMergeOverlays.setOnClickListener {
+            showMergeOptionsMenu()
+        }
+
+        binding.btnLayersCancel.setOnClickListener { viewModel.closeActiveToolPanel(commit = false) }
+        binding.btnLayersApply.setOnClickListener { viewModel.closeActiveToolPanel(commit = true) }
+    }
+
+    fun render(state: EditorUiState) {
+        val layers = state.workingSnapshot.buildOrderedLayers(
+            width = state.originalWidth,
+            height = state.originalHeight
+        )
+        binding.tvLayerCount.text = "(${layers.size})"
+
+        val selectedCount = state.selectedLayerIds.size
+        binding.tvSelectedLayersCount.text = if (selectedCount > 0) {
+            activity.getString(R.string.layers_selected_count, selectedCount)
+        } else {
+            ""
+        }
+
+        binding.batchLayerActionStrip.visibility = if (selectedCount > 0) View.VISIBLE else View.GONE
+
+        val canGroup = selectedCount >= 2
+        binding.btnGroupLayers.alpha = if (canGroup) 1f else 0.5f
+
+        val selId = state.selectedOverlayLayerId
+        val canUngroup = (selId != null && (state.workingSnapshot.findGroup(selId) != null ||
+            state.workingSnapshot.getOverlayParentGroupId(selId) != null)) ||
+            state.selectedLayerIds.any { state.workingSnapshot.findGroup(it) != null }
+        binding.btnUngroupLayers.isEnabled = canUngroup
+        binding.btnUngroupLayers.alpha = if (canUngroup) 1f else 0.4f
+
+        val mergeEnabled = state.hasImage
+        binding.btnMergeOverlays.isEnabled = mergeEnabled
+        binding.btnMergeOverlays.alpha = if (mergeEnabled) 1f else 0.4f
+
+        layerAdapter.submitLayers(layers, state.selectedOverlayLayerId, state.selectedLayerIds)
+    }
+
+    private fun showMergeOptionsMenu() {
+        val selectedExpanded = LayerOperationsManager.expandToOverlayIds(
+            viewModel.uiState.value.workingSnapshot,
+            viewModel.uiState.value.selectedLayerIds
+        )
+        val selectedOptionLabel = if (selectedExpanded.isNotEmpty()) {
+            activity.getString(R.string.layers_merge_opt_selected, selectedExpanded.size)
+        } else {
+            activity.getString(R.string.layers_merge_opt_selected_empty)
+        }
+
+        val options = arrayOf(
+            selectedOptionLabel,
+            activity.getString(R.string.layers_merge_opt_down),
+            activity.getString(R.string.layers_merge_opt_visible),
+            activity.getString(R.string.layers_merge_opt_flatten)
+        )
+
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.layers_merge_menu_title)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> startMergeSelectedFlow()
+                    1 -> startMergeDownFlow()
+                    2 -> startMergeVisibleFlow()
+                    3 -> confirmFlattenImage()
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun startMergeSelectedFlow() {
+        val analysis = viewModel.analyzeMergeSelected()
+        if (analysis.allExpandedIds.size < 2) {
+            Snackbar.make(binding.root, R.string.layer_min_two_for_merge, Snackbar.LENGTH_SHORT).show()
+            return
+        }
+
+        if (analysis.lockedIds.isNotEmpty()) {
+            MaterialAlertDialogBuilder(activity)
+                .setTitle(R.string.layers_merge_locked_title)
+                .setMessage(activity.getString(R.string.layers_merge_locked_message, analysis.lockedIds.size))
+                .setPositiveButton(R.string.layers_merge_skip_locked) { _, _ ->
+                    if (analysis.unlockedIds.size < 2) {
+                        Snackbar.make(binding.root, R.string.layers_merge_min_unlocked, Snackbar.LENGTH_SHORT).show()
+                    } else {
+                        handleHiddenAndConfirm(analysis.unlockedIds, analysis.unlockedHiddenIds, customName = null)
+                    }
+                }
+                .setNegativeButton(R.string.action_cancel, null)
+                .show()
+            return
+        }
+
+        handleHiddenAndConfirm(analysis.unlockedIds, analysis.unlockedHiddenIds, customName = null)
+    }
+
+    private fun handleHiddenAndConfirm(
+        candidateIds: Set<String>,
+        hiddenIds: Set<String>,
+        customName: String?
+    ) {
+        if (hiddenIds.isNotEmpty()) {
+            val visibleOnly = candidateIds - hiddenIds
+            MaterialAlertDialogBuilder(activity)
+                .setTitle(R.string.layers_merge_hidden_title)
+                .setMessage(activity.getString(R.string.layers_merge_hidden_message, hiddenIds.size))
+                .setPositiveButton(R.string.layers_merge_include_hidden) { _, _ ->
+                    showExactMergeConfirmation(candidateIds, includeHidden = true, customName = customName)
+                }
+                .setNeutralButton(R.string.layers_merge_skip_hidden) { _, _ ->
+                    if (visibleOnly.size < 2) {
+                        Snackbar.make(binding.root, R.string.layer_min_two_for_merge, Snackbar.LENGTH_SHORT).show()
+                    } else {
+                        showExactMergeConfirmation(visibleOnly, includeHidden = false, customName = customName)
+                    }
+                }
+                .setNegativeButton(R.string.action_cancel, null)
+                .show()
+            return
+        }
+
+        showExactMergeConfirmation(candidateIds, includeHidden = false, customName = customName)
+    }
+
+    private fun showExactMergeConfirmation(
+        finalIds: Set<String>,
+        includeHidden: Boolean,
+        customName: String?
+    ) {
+        if (finalIds.size < 2) {
+            Snackbar.make(binding.root, R.string.layer_min_two_for_merge, Snackbar.LENGTH_SHORT).show()
+            return
+        }
+        val dlgBinding = DialogMergeLayersBinding.inflate(LayoutInflater.from(activity))
+        dlgBinding.tvMergeDialogMessage.text =
+            activity.getString(R.string.layers_merge_exact_message, finalIds.size)
+
+        MaterialAlertDialogBuilder(activity)
+            .setView(dlgBinding.root)
+            .setPositiveButton(R.string.layers_merge_confirm) { _, _ ->
+                viewModel.executeMergeLayers(
+                    context = activity,
+                    targetIds = finalIds,
+                    includeHidden = includeHidden,
+                    customMergedName = customName
+                ) { ok ->
+                    if (ok) {
+                        Snackbar.make(binding.root, R.string.layers_merge_success, Snackbar.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun startMergeDownFlow() {
+        val pair = viewModel.computeMergeDownIds()
+        if (pair == null || pair.size < 2) {
+            Snackbar.make(binding.root, R.string.layers_merge_down_none, Snackbar.LENGTH_SHORT).show()
+            return
+        }
+        val analysis = LayerOperationsManager.analyzeMergeSelection(viewModel.uiState.value.workingSnapshot, pair)
+        if (analysis.lockedIds.isNotEmpty()) {
+            Snackbar.make(binding.root, R.string.layers_merge_down_locked, Snackbar.LENGTH_SHORT).show()
+            return
+        }
+        val dlgBinding = DialogMergeLayersBinding.inflate(LayoutInflater.from(activity))
+        dlgBinding.tvMergeDialogTitle.setText(R.string.layers_merge_opt_down)
+        dlgBinding.tvMergeDialogMessage.setText(R.string.layers_merge_down_message)
+
+        MaterialAlertDialogBuilder(activity)
+            .setView(dlgBinding.root)
+            .setPositiveButton(R.string.layers_merge_confirm) { _, _ ->
+                viewModel.executeMergeLayers(
+                    context = activity,
+                    targetIds = pair,
+                    includeHidden = true,
+                    customMergedName = "Merged Down"
+                ) { ok ->
+                    if (ok) {
+                        Snackbar.make(binding.root, R.string.layers_merge_success, Snackbar.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun startMergeVisibleFlow() {
+        val analysis = viewModel.analyzeMergeVisible()
+        if (analysis.allExpandedIds.size < 2) {
+            Snackbar.make(binding.root, R.string.layers_merge_visible_min, Snackbar.LENGTH_SHORT).show()
+            return
+        }
+
+        if (analysis.lockedIds.isNotEmpty()) {
+            MaterialAlertDialogBuilder(activity)
+                .setTitle(R.string.layers_merge_locked_title)
+                .setMessage(activity.getString(R.string.layers_merge_locked_message, analysis.lockedIds.size))
+                .setPositiveButton(R.string.layers_merge_skip_locked) { _, _ ->
+                    if (analysis.unlockedVisibleIds.size < 2) {
+                        Snackbar.make(binding.root, R.string.layers_merge_visible_min, Snackbar.LENGTH_SHORT).show()
+                    } else {
+                        confirmMergeVisibleDialog(analysis.unlockedVisibleIds)
+                    }
+                }
+                .setNegativeButton(R.string.action_cancel, null)
+                .show()
+            return
+        }
+
+        confirmMergeVisibleDialog(analysis.unlockedVisibleIds)
+    }
+
+    private fun confirmMergeVisibleDialog(visibleIds: Set<String>) {
+        if (visibleIds.size < 2) {
+            Snackbar.make(binding.root, R.string.layers_merge_visible_min, Snackbar.LENGTH_SHORT).show()
+            return
+        }
+        val dlgBinding = DialogMergeLayersBinding.inflate(LayoutInflater.from(activity))
+        dlgBinding.tvMergeDialogTitle.setText(R.string.layers_merge_opt_visible)
+        dlgBinding.tvMergeDialogMessage.text =
+            activity.getString(R.string.layers_merge_visible_message, visibleIds.size)
+
+        MaterialAlertDialogBuilder(activity)
+            .setView(dlgBinding.root)
+            .setPositiveButton(R.string.layers_merge_confirm) { _, _ ->
+                viewModel.executeMergeLayers(
+                    context = activity,
+                    targetIds = visibleIds,
+                    includeHidden = false,
+                    customMergedName = "Merged Visible (${visibleIds.size})"
+                ) { ok ->
+                    if (ok) {
+                        Snackbar.make(binding.root, R.string.layers_merge_success, Snackbar.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun confirmFlattenImage() {
+        val dlgBinding = DialogMergeLayersBinding.inflate(LayoutInflater.from(activity))
+        dlgBinding.tvMergeDialogTitle.setText(R.string.layers_flatten_title)
+        dlgBinding.tvMergeDialogMessage.setText(R.string.layers_flatten_message)
+
+        MaterialAlertDialogBuilder(activity)
+            .setView(dlgBinding.root)
+            .setPositiveButton(R.string.layers_flatten_confirm) { _, _ ->
+                viewModel.executeFlattenImage(activity) { ok ->
+                    if (ok) {
+                        Snackbar.make(binding.root, R.string.layers_flatten_success, Snackbar.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun showLayerActionsDialog(item: EditorLayerItem) {
+        val actionsBinding = PanelLayerActionsBinding.inflate(LayoutInflater.from(activity))
+        actionsBinding.tvLayerActionsTitle.text = when (item) {
+            is EditorLayerItem.GroupLayer -> item.group.name
+            is EditorLayerItem.TextLayer -> item.layer.customName ?: item.layer.text
+            is EditorLayerItem.ShapeLayer -> item.layer.customName ?: activity.getString(item.layer.type.labelRes)
+            is EditorLayerItem.StickerLayer -> item.layer.customName?.takeIf { it.isNotBlank() }
+                ?: if (item.layer.labelRes != 0) activity.getString(item.layer.labelRes) else "Sticker"
+            is EditorLayerItem.ImageOverlayItem -> item.layer.customName ?: "Image Overlay"
+            is EditorLayerItem.MergedLayer -> item.layer.customName
+            is EditorLayerItem.ImageLayer -> activity.getString(R.string.layers_main_image)
+            is EditorLayerItem.BackgroundLayer -> activity.getString(R.string.layers_background)
+        }
+
+        actionsBinding.actionLayerVisibility.setText(
+            if (item.isVisible) R.string.layers_hide else R.string.layers_show
+        )
+
+        val snap = viewModel.uiState.value.workingSnapshot
+        val currentLock = snap.getOverlayLockMode(item.id)
+        styleLockPill(actionsBinding.actionLockNone, currentLock == LayerLockMode.NONE)
+        styleLockPill(actionsBinding.actionLockPosition, currentLock == LayerLockMode.POSITION)
+        styleLockPill(actionsBinding.actionLockTransform, currentLock == LayerLockMode.TRANSFORM)
+        styleLockPill(actionsBinding.actionLockEdit, currentLock == LayerLockMode.EDIT)
+        styleLockPill(actionsBinding.actionLockAll, currentLock == LayerLockMode.ALL)
+
+        val isOverlayOrGroup = item !is EditorLayerItem.ImageLayer && item !is EditorLayerItem.BackgroundLayer
+        actionsBinding.actionLayerOpacityContainer.visibility = if (isOverlayOrGroup) View.VISIBLE else View.GONE
+        if (isOverlayOrGroup) {
+            val initOpacity = (ObjectTransformManager.getObjectOpacity(snap, item.id) * 100f).roundToInt().coerceIn(0, 100)
+            actionsBinding.sliderLayerActionOpacity.isEnabled = !currentLock.blocksEdit()
+            actionsBinding.sliderLayerActionOpacity.value = initOpacity.toFloat()
+            actionsBinding.tvLayerActionOpacityVal.text = "${initOpacity}%"
+            actionsBinding.sliderLayerActionOpacity.addOnChangeListener { _, value, fromUser ->
+                if (fromUser) {
+                    val pct = value.roundToInt().coerceIn(0, 100)
+                    actionsBinding.tvLayerActionOpacityVal.text = "${pct}%"
+                    viewModel.setLayerOpacity(item.id, pct / 100f, commitHistory = false)
+                }
+            }
+            actionsBinding.sliderLayerActionOpacity.addOnSliderTouchListener(object :
+                com.google.android.material.slider.Slider.OnSliderTouchListener {
+                override fun onStartTrackingTouch(slider: com.google.android.material.slider.Slider) = Unit
+                override fun onStopTrackingTouch(slider: com.google.android.material.slider.Slider) {
+                    viewModel.setLayerOpacity(item.id, slider.value / 100f, commitHistory = true)
+                }
+            })
+        }
+
+        val isGroup = item is EditorLayerItem.GroupLayer
+        val inGroup = item.parentGroupId != null
+        val canBlendOrFx = item !is EditorLayerItem.BackgroundLayer && item !is EditorLayerItem.GroupLayer
+        actionsBinding.actionLayerUngroup.visibility = if (isGroup || inGroup) View.VISIBLE else View.GONE
+        actionsBinding.actionLayerExportPng.visibility = if (isOverlayOrGroup) View.VISIBLE else View.GONE
+        actionsBinding.actionLayerBlendContainer.visibility = if (canBlendOrFx) View.VISIBLE else View.GONE
+        actionsBinding.actionLayerAddEffects.visibility = if (canBlendOrFx) View.VISIBLE else View.GONE
+
+        val dialog = MaterialAlertDialogBuilder(activity)
+            .setView(actionsBinding.root)
+            .create()
+
+        if (canBlendOrFx) {
+            val activeBlend = snap.getLayerBlendMode(item.id)
+            val dp = activity.resources.displayMetrics.density
+            actionsBinding.layoutLayerBlendModes.removeAllViews()
+            LayerBlendMode.entries.forEach { mode ->
+                val pill = TextView(activity).apply {
+                    text = activity.getString(mode.labelRes)
+                    gravity = Gravity.CENTER
+                    textSize = 11f
+                    maxLines = 1
+                    setPadding((10 * dp).toInt(), (4 * dp).toInt(), (10 * dp).toInt(), (4 * dp).toInt())
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        (32 * dp).toInt()
+                    ).apply { marginEnd = (6 * dp).toInt() }
+                }
+                styleLockPill(pill, mode == activeBlend)
+                pill.setOnClickListener {
+                    dialog.dismiss()
+                    viewModel.setLayerBlendMode(item.id, mode)
+                }
+                actionsBinding.layoutLayerBlendModes.addView(pill)
+            }
+            actionsBinding.actionLayerAddEffects.setOnClickListener {
+                dialog.dismiss()
+                viewModel.openEffectsForLayer(item.id)
+            }
+        }
+
+        actionsBinding.actionLayerDuplicate.setOnClickListener {
+            dialog.dismiss()
+            viewModel.duplicateLayer(item)
+        }
+        actionsBinding.actionLayerRename.setOnClickListener {
+            dialog.dismiss()
+            showRenameDialog(item)
+        }
+        actionsBinding.actionLayerVisibility.setOnClickListener {
+            dialog.dismiss()
+            viewModel.toggleLayerVisibility(item)
+        }
+
+        actionsBinding.actionLayerBringFront.setOnClickListener {
+            dialog.dismiss()
+            viewModel.moveLayerZOrder(item.id, LayerZOrderAction.BRING_TO_FRONT)
+        }
+        actionsBinding.actionLayerForward.setOnClickListener {
+            dialog.dismiss()
+            viewModel.moveLayerZOrder(item.id, LayerZOrderAction.MOVE_FORWARD)
+        }
+        actionsBinding.actionLayerBackward.setOnClickListener {
+            dialog.dismiss()
+            viewModel.moveLayerZOrder(item.id, LayerZOrderAction.MOVE_BACKWARD)
+        }
+        actionsBinding.actionLayerSendBack.setOnClickListener {
+            dialog.dismiss()
+            viewModel.moveLayerZOrder(item.id, LayerZOrderAction.SEND_TO_BACK)
+        }
+
+        actionsBinding.actionLockNone.setOnClickListener {
+            dialog.dismiss()
+            viewModel.setLayerLockMode(item.id, LayerLockMode.NONE)
+        }
+        actionsBinding.actionLockPosition.setOnClickListener {
+            dialog.dismiss()
+            viewModel.setLayerLockMode(item.id, LayerLockMode.POSITION)
+        }
+        actionsBinding.actionLockTransform.setOnClickListener {
+            dialog.dismiss()
+            viewModel.setLayerLockMode(item.id, LayerLockMode.TRANSFORM)
+        }
+        actionsBinding.actionLockEdit.setOnClickListener {
+            dialog.dismiss()
+            viewModel.setLayerLockMode(item.id, LayerLockMode.EDIT)
+        }
+        actionsBinding.actionLockAll.setOnClickListener {
+            dialog.dismiss()
+            viewModel.setLayerLockMode(item.id, LayerLockMode.ALL)
+        }
+
+        actionsBinding.actionLayerGroup.setOnClickListener {
+            dialog.dismiss()
+            if (viewModel.uiState.value.selectedLayerIds.size >= 2) {
+                viewModel.groupSelectedLayers()
+            } else {
+                Snackbar.make(binding.root, R.string.layer_min_two_for_group, Snackbar.LENGTH_SHORT).show()
+            }
+        }
+        actionsBinding.actionLayerUngroup.setOnClickListener {
+            dialog.dismiss()
+            val gid = if (item is EditorLayerItem.GroupLayer) item.id else item.parentGroupId
+            if (gid != null) viewModel.ungroupLayer(gid)
+        }
+        actionsBinding.actionLayerMerge.setOnClickListener {
+            dialog.dismiss()
+            showMergeOptionsMenu()
+        }
+        actionsBinding.actionLayerExportPng.setOnClickListener {
+            dialog.dismiss()
+            val rawName = "PIXORA_OBJ_${System.currentTimeMillis() / 1000}"
+            viewModel.exportSingleSelectedLayer(activity, item.id, rawName)
+        }
+        actionsBinding.actionLayerDelete.setOnClickListener {
+            dialog.dismiss()
+            viewModel.deleteLayer(item)
+        }
+
+        dialog.show()
+    }
+
+    private fun styleLockPill(view: TextView, active: Boolean) {
+        view.setBackgroundResource(if (active) R.drawable.bg_pill_coral else R.drawable.bg_pill_dark)
+        view.setTextColor(
+            ContextCompat.getColor(
+                activity,
+                if (active) R.color.text_primary else R.color.text_secondary
+            )
+        )
+    }
+
+    private fun showRenameDialog(item: EditorLayerItem) {
+        val ctx: Context = activity
+        val initial = when (item) {
+            is EditorLayerItem.GroupLayer -> item.group.name
+            is EditorLayerItem.ImageOverlayItem -> item.layer.customName ?: "Image Layer"
+            is EditorLayerItem.TextLayer -> item.layer.customName ?: item.layer.text
+            is EditorLayerItem.ShapeLayer -> item.layer.customName ?: ctx.getString(item.layer.type.labelRes)
+            is EditorLayerItem.StickerLayer -> item.layer.customName?.takeIf { it.isNotBlank() }
+                ?: if (item.layer.labelRes != 0) ctx.getString(item.layer.labelRes) else "Sticker"
+            is EditorLayerItem.MergedLayer -> item.layer.customName
+            else -> ""
+        }
+        val editText = TextInputEditText(ctx).apply {
+            setHint(R.string.layers_rename_hint)
+            setText(initial)
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
+            setSelection(text?.length ?: 0)
+        }
+        val pad = ctx.resources.getDimensionPixelSize(R.dimen.space_base)
+        val container = FrameLayout(ctx).apply {
+            setPadding(pad, pad / 2, pad, 0)
+            addView(editText)
+        }
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.layers_rename_title)
+            .setView(container)
+            .setPositiveButton(R.string.action_apply) { _, _ ->
+                viewModel.renameLayer(item, editText.text?.toString().orEmpty())
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private class LayerDragIndicatorDecoration(context: Context) : RecyclerView.ItemDecoration() {
+        private val density = context.resources.displayMetrics.density
+        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ContextCompat.getColor(context, R.color.accent_coral)
+            strokeWidth = 2.5f * density
+            style = Paint.Style.STROKE
+        }
+        private val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ContextCompat.getColor(context, R.color.accent_coral)
+            style = Paint.Style.FILL
+        }
+
+        private var targetAdapterPos: Int = RecyclerView.NO_POSITION
+        private var drawBelow: Boolean = true
+
+        fun setTarget(pos: Int, drawBelow: Boolean) {
+            this.targetAdapterPos = pos
+            this.drawBelow = drawBelow
+        }
+
+        fun clear() {
+            targetAdapterPos = RecyclerView.NO_POSITION
+        }
+
+        override fun onDrawOver(c: Canvas, parent: RecyclerView, state: RecyclerView.State) {
+            if (targetAdapterPos == RecyclerView.NO_POSITION) return
+            val vh = parent.findViewHolderForAdapterPosition(targetAdapterPos) ?: return
+            val view = vh.itemView
+            val y = if (drawBelow) view.bottom.toFloat() + 2f * density else view.top.toFloat() - 2f * density
+            val startX = parent.paddingLeft + 8f * density
+            val endX = parent.width - parent.paddingRight - 8f * density
+            c.drawLine(startX, y, endX, y, linePaint)
+            c.drawCircle(startX, y, 4f * density, capPaint)
+            c.drawCircle(endX, y, 4f * density, capPaint)
+        }
+    }
+}

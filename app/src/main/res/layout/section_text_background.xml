@@ -1,0 +1,294 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <!-- Background Shapes Row -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="34dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/layoutBgShapePills"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <!-- BG Fill / Border Controls Row -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:layout_marginTop="4dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btnBgColorPicker"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/color_mode_solid"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/btnBgGradientToggle"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/color_mode_gradient"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/btnBgBorderColor"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/text_bg_border_width"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/btnBgBorderStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/stroke_solid"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/btnBgShadowToggle"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/text_bg_shadow"
+                android:textColor="@color/text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rvTextBgColors"
+        android:layout_width="match_parent"
+        android:layout_height="38dp"
+        android:clipToPadding="false"
+        android:overScrollMode="never" />
+
+    <!-- Opacity & Corner Radius & Padding & Border Width & BG Rotation -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="32dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="56dp"
+            android:layout_height="wrap_content"
+            android:text="@string/text_opacity"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/sliderTextBgOpacity"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:value="100.0"
+            android:valueFrom="10.0"
+            android:valueTo="100.0"
+            app:labelBehavior="gone"
+            app:thumbColor="@color/text_primary"
+            app:thumbRadius="6dp"
+            app:trackColorActive="@color/accent_coral"
+            app:trackColorInactive="@color/border_hairline"
+            app:trackHeight="3dp" />
+
+        <TextView
+            android:id="@+id/tvTextBgOpacityVal"
+            android:layout_width="38dp"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:textColor="@color/accent_coral"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="32dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="56dp"
+            android:layout_height="wrap_content"
+            android:text="@string/text_bg_corner_radius"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/sliderTextBgRadius"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:value="14.0"
+            android:valueFrom="0.0"
+            android:valueTo="40.0"
+            app:labelBehavior="gone"
+            app:thumbColor="@color/text_primary"
+            app:thumbRadius="6dp"
+            app:trackColorActive="@color/accent_coral"
+            app:trackColorInactive="@color/border_hairline"
+            app:trackHeight="3dp" />
+
+        <TextView
+            android:id="@+id/tvTextBgRadiusVal"
+            android:layout_width="38dp"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:textColor="@color/accent_coral"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="32dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="56dp"
+            android:layout_height="wrap_content"
+            android:text="@string/text_bg_padding"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/sliderTextBgPadding"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:value="14.0"
+            android:valueFrom="4.0"
+            android:valueTo="48.0"
+            app:labelBehavior="gone"
+            app:thumbColor="@color/text_primary"
+            app:thumbRadius="6dp"
+            app:trackColorActive="@color/accent_coral"
+            app:trackColorInactive="@color/border_hairline"
+            app:trackHeight="3dp" />
+
+        <TextView
+            android:id="@+id/tvTextBgPaddingVal"
+            android:layout_width="38dp"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:textColor="@color/accent_coral"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="32dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="56dp"
+            android:layout_height="wrap_content"
+            android:text="@string/text_bg_border_width"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/sliderTextBgBorderWidth"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:value="0.0"
+            android:valueFrom="0.0"
+            android:valueTo="16.0"
+            app:labelBehavior="gone"
+            app:thumbColor="@color/text_primary"
+            app:thumbRadius="6dp"
+            app:trackColorActive="@color/accent_coral"
+            app:trackColorInactive="@color/border_hairline"
+            app:trackHeight="3dp" />
+
+        <TextView
+            android:id="@+id/tvTextBgBorderWidthVal"
+            android:layout_width="38dp"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:textColor="@color/accent_coral"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="32dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="56dp"
+            android:layout_height="wrap_content"
+            android:text="@string/text_bg_rotation"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
+
+        <com.google.android.material.slider.Slider
+            android:id="@+id/sliderTextBgRotation"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:value="0.0"
+            android:valueFrom="-45.0"
+            android:valueTo="45.0"
+            app:labelBehavior="gone"
+            app:thumbColor="@color/text_primary"
+            app:thumbRadius="6dp"
+            app:trackColorActive="@color/accent_coral"
+            app:trackColorInactive="@color/border_hairline"
+            app:trackHeight="3dp" />
+
+        <TextView
+            android:id="@+id/tvTextBgRotationVal"
+            android:layout_width="38dp"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:textColor="@color/accent_coral"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+</LinearLayout>

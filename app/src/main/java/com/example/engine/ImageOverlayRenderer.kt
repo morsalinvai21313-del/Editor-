@@ -1,0 +1,417 @@
+package com.example.engine
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.util.LruCache
+import androidx.core.content.ContextCompat
+import com.example.model.EditorSnapshot
+import com.example.model.ImageOverlayLayer
+import com.example.model.MergedOverlayLayer
+import com.example.model.StickerOverlayLayer
+import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+data class OverlayHitBox(
+    val layerId: String,
+    val bounds: RectF,
+    val centerX: Float = bounds.centerX(),
+    val centerY: Float = bounds.centerY(),
+    val halfWidth: Float = bounds.width() * 0.5f,
+    val halfHeight: Float = bounds.height() * 0.5f,
+    val rotationDegrees: Float = 0f
+)
+
+object ImageOverlayRenderer {
+
+    private data class CachedFxOverlay(
+        val bitmap: Bitmap,
+        val normBox: RectF
+    )
+
+    private val bitmapLayerCache = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = if (value.isRecycled) 0 else value.byteCount
+    }
+
+    private val overlayFxCache = object : LruCache<String, CachedFxOverlay>(8 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: CachedFxOverlay): Int =
+            if (value.bitmap.isRecycled) 0 else value.bitmap.byteCount
+    }
+
+    fun clearCache() {
+        bitmapLayerCache.evictAll()
+        overlayFxCache.evictAll()
+        StickerRenderer.clearCache()
+    }
+
+    fun drawOverlays(
+        context: Context,
+        canvas: Canvas,
+        imageRect: RectF,
+        snapshot: EditorSnapshot,
+        usePreviewCache: Boolean = true
+    ): List<OverlayHitBox> {
+        if (imageRect.width() <= 1f || imageRect.height() <= 1f) return emptyList()
+
+        val textMap = snapshot.textLayers.associateBy { it.id }
+        val shapeMap = snapshot.shapeLayers.associateBy { it.id }
+        val stickerMap = snapshot.stickerLayers.associateBy { it.id }
+        val imageMap = snapshot.imageOverlays.associateBy { it.id }
+        val mergedMap = snapshot.mergedLayers.associateBy { it.id }
+        val orderedIds = snapshot.effectiveOverlayOrder()
+
+        val hitBoxes = mutableListOf<OverlayHitBox>()
+        orderedIds.forEach { layerId ->
+            if (!snapshot.isOverlayVisibleInHierarchy(layerId)) return@forEach
+            val groupOpacity = snapshot.getOverlayParentGroupId(layerId)
+                ?.let { snapshot.findGroup(it)?.opacity } ?: 1f
+
+            val blendMode = snapshot.getLayerBlendMode(layerId)
+            val layerEffects = snapshot.effectsForTarget(layerId)
+
+            val drawDirect: (Canvas, RectF) -> RectF = { targetCanvas, targetRect ->
+                var outBox = RectF()
+                mergedMap[layerId]?.let { merged ->
+                    val eff = if (groupOpacity < 0.999f) merged.copy(opacity = merged.opacity * groupOpacity) else merged
+                    outBox = drawMergedLayer(targetCanvas, targetRect, eff, usePreviewCache)
+                }
+                imageMap[layerId]?.let { imgLayer ->
+                    val eff = if (groupOpacity < 0.999f) imgLayer.copy(opacity = imgLayer.opacity * groupOpacity) else imgLayer
+                    outBox = drawImageOverlayLayer(targetCanvas, targetRect, eff, usePreviewCache)
+                }
+                shapeMap[layerId]?.let { shape ->
+                    val eff = if (groupOpacity < 0.999f) shape.copy(opacity = shape.opacity * groupOpacity) else shape
+                    outBox = ShapeRenderer.drawShapeLayer(targetCanvas, targetRect, eff, usePreviewCache)
+                }
+                stickerMap[layerId]?.let { sticker ->
+                    val eff = if (groupOpacity < 0.999f) sticker.copy(opacity = sticker.opacity * groupOpacity) else sticker
+                    outBox = StickerRenderer.drawStickerLayer(context, targetCanvas, targetRect, eff, usePreviewCache)
+                }
+                textMap[layerId]?.let { text ->
+                    if (text.text.isNotBlank()) {
+                        val eff = if (groupOpacity < 0.999f) text.copy(opacity = text.opacity * groupOpacity) else text
+                        outBox = TextEffectRenderer.drawTextLayer(context, targetCanvas, targetRect, eff, usePreviewCache)
+                    }
+                }
+                outBox
+            }
+
+            val layerRotation = textMap[layerId]?.rotationDegrees
+                ?: shapeMap[layerId]?.rotationDegrees
+                ?: stickerMap[layerId]?.rotationDegrees
+                ?: imageMap[layerId]?.rotationDegrees
+                ?: mergedMap[layerId]?.rotationDegrees
+                ?: 0f
+
+            fun toHitBox(box: RectF): OverlayHitBox = OverlayHitBox(
+                layerId = layerId,
+                bounds = box,
+                centerX = box.centerX(),
+                centerY = box.centerY(),
+                halfWidth = box.width() * 0.5f,
+                halfHeight = box.height() * 0.5f,
+                rotationDegrees = layerRotation
+            )
+
+            if (layerEffects.isEmpty() && blendMode == com.example.model.LayerBlendMode.NORMAL) {
+                val box = drawDirect(canvas, imageRect)
+                if (!box.isEmpty) hitBoxes.add(toHitBox(box))
+            } else if (layerEffects.isEmpty()) {
+                var box = RectF()
+                BlendModeRenderer.drawWithLayerBlend(
+                    targetCanvas = canvas,
+                    boundsWidth = imageRect.width().roundToInt().coerceAtLeast(16),
+                    boundsHeight = imageRect.height().roundToInt().coerceAtLeast(16),
+                    blendMode = blendMode
+                ) { offCanvas ->
+                    box = drawDirect(offCanvas, imageRect)
+                }
+                if (!box.isEmpty) hitBoxes.add(toHitBox(box))
+            } else {
+                val maxSideCap = if (usePreviewCache) 1280f else 2048f
+                val fxScale = min(1f, maxSideCap / max(imageRect.width(), imageRect.height()).coerceAtLeast(1f))
+                val offW = (imageRect.width() * fxScale).roundToInt().coerceIn(32, 2048)
+                val offH = (imageRect.height() * fxScale).roundToInt().coerceIn(32, 2048)
+                val layerHash = textMap[layerId]?.hashCode()
+                    ?: shapeMap[layerId]?.hashCode()
+                    ?: stickerMap[layerId]?.hashCode()
+                    ?: imageMap[layerId]?.hashCode()
+                    ?: mergedMap[layerId]?.hashCode()
+                    ?: 0
+                val fxKey = if (usePreviewCache) {
+                    "${layerId}_${offW}x${offH}_${groupOpacity}_${layerHash}_${layerEffects.hashCode()}"
+                } else null
+
+                val cachedFx = fxKey?.let { overlayFxCache.get(it)?.takeIf { entry -> !entry.bitmap.isRecycled } }
+                if (cachedFx != null) {
+                    val drawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                        BlendModeRenderer.applyPaintBlendMode(this, blendMode)
+                    }
+                    canvas.drawBitmap(cachedFx.bitmap, null, imageRect, drawPaint)
+                    if (!cachedFx.normBox.isEmpty) {
+                        val mapped = RectF(
+                            imageRect.left + cachedFx.normBox.left * imageRect.width(),
+                            imageRect.top + cachedFx.normBox.top * imageRect.height(),
+                            imageRect.left + cachedFx.normBox.right * imageRect.width(),
+                            imageRect.top + cachedFx.normBox.bottom * imageRect.height()
+                        )
+                        hitBoxes.add(toHitBox(mapped))
+                    }
+                } else {
+                    val localBmp = runCatching { Bitmap.createBitmap(offW, offH, Bitmap.Config.ARGB_8888) }.getOrNull()
+                    if (localBmp == null) {
+                        val box = drawDirect(canvas, imageRect)
+                        if (!box.isEmpty) hitBoxes.add(toHitBox(box))
+                    } else {
+                        val offCanvas = Canvas(localBmp)
+                        val offRect = RectF(0f, 0f, offW.toFloat(), offH.toFloat())
+                        val localBox = drawDirect(offCanvas, offRect)
+                        val effected = EffectRenderer.renderEffectStack(
+                            source = localBmp,
+                            stack = layerEffects,
+                            useCache = usePreviewCache,
+                            preserveSourceAlpha = true
+                        )
+                        if (!localBmp.isRecycled && effected !== localBmp) localBmp.recycle()
+
+                        val drawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                            BlendModeRenderer.applyPaintBlendMode(this, blendMode)
+                        }
+                        canvas.drawBitmap(effected, null, imageRect, drawPaint)
+                        val normBox = if (!localBox.isEmpty) {
+                            RectF(
+                                localBox.left / offW.toFloat(),
+                                localBox.top / offH.toFloat(),
+                                localBox.right / offW.toFloat(),
+                                localBox.bottom / offH.toFloat()
+                            )
+                        } else RectF()
+
+                        if (fxKey != null && !effected.isRecycled && effected.byteCount <= 4 * 1024 * 1024) {
+                            overlayFxCache.put(fxKey, CachedFxOverlay(effected, normBox))
+                        } else if (!effected.isRecycled) {
+                            effected.recycle()
+                        }
+
+                        if (!normBox.isEmpty) {
+                            val mapped = RectF(
+                                imageRect.left + normBox.left * imageRect.width(),
+                                imageRect.top + normBox.top * imageRect.height(),
+                                imageRect.left + normBox.right * imageRect.width(),
+                                imageRect.top + normBox.bottom * imageRect.height()
+                            )
+                            hitBoxes.add(toHitBox(mapped))
+                        }
+                    }
+                }
+            }
+        }
+        return hitBoxes
+    }
+
+    fun computeGroupUnionBox(snapshot: EditorSnapshot, groupId: String, hitBoxes: List<OverlayHitBox>): RectF? {
+        val childIds = snapshot.getGroupChildIds(groupId).toSet()
+        if (childIds.isEmpty()) return null
+        val union = RectF()
+        hitBoxes.forEach { box ->
+            if (box.layerId in childIds && !box.bounds.isEmpty) {
+                union.union(box.bounds)
+            }
+        }
+        return if (union.isEmpty) null else union
+    }
+
+    fun renderSingleLayerToBitmap(
+        context: Context,
+        snapshot: EditorSnapshot,
+        layerId: String,
+        canvasShortSide: Int = 1080
+    ): Bitmap? {
+        val targetIds = if (snapshot.findGroup(layerId) != null) {
+            snapshot.getGroupChildIds(layerId).toSet()
+        } else {
+            setOf(layerId)
+        }
+        if (targetIds.isEmpty()) return null
+
+        val isolatedSnapshot = snapshot.copy(
+            textLayers = snapshot.textLayers.filter { it.id in targetIds }.map { it.copy(isVisible = true, parentGroupId = null) },
+            shapeLayers = snapshot.shapeLayers.filter { it.id in targetIds }.map { it.copy(isVisible = true, parentGroupId = null) },
+            stickerLayers = snapshot.stickerLayers.filter { it.id in targetIds }.map { it.copy(isVisible = true, parentGroupId = null) },
+            imageOverlays = snapshot.imageOverlays.filter { it.id in targetIds }.map { it.copy(isVisible = true, parentGroupId = null) },
+            mergedLayers = snapshot.mergedLayers.filter { it.id in targetIds }.map { it.copy(isVisible = true, parentGroupId = null) },
+            groups = emptyList(),
+            overlayOrder = snapshot.effectiveOverlayOrder().filter { it in targetIds }
+        )
+
+        val side = canvasShortSide.coerceIn(512, 2048)
+        val bmp = runCatching { Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
+        val canvas = Canvas(bmp)
+        val boxes = drawOverlays(
+            context = context,
+            canvas = canvas,
+            imageRect = RectF(0f, 0f, side.toFloat(), side.toFloat()),
+            snapshot = isolatedSnapshot,
+            usePreviewCache = false
+        )
+
+        val union = RectF()
+        boxes.forEach { if (!it.bounds.isEmpty) union.union(it.bounds) }
+        if (union.isEmpty) {
+            bmp.recycle()
+            return null
+        }
+
+        val pad = side * 0.06f
+        union.inset(-pad, -pad)
+        union.intersect(0f, 0f, side.toFloat(), side.toFloat())
+        val cx = union.left.roundToInt().coerceIn(0, side - 2)
+        val cy = union.top.roundToInt().coerceIn(0, side - 2)
+        val cw = union.width().roundToInt().coerceIn(2, side - cx)
+        val ch = union.height().roundToInt().coerceIn(2, side - cy)
+
+        val cropped = Bitmap.createBitmap(bmp, cx, cy, cw, ch)
+        if (cropped !== bmp) bmp.recycle()
+        return cropped
+    }
+
+    fun bakeVisibleOverlaysToFile(
+        context: Context,
+        snapshot: EditorSnapshot,
+        outputWidth: Int,
+        outputHeight: Int
+    ): MergedOverlayLayer? {
+        val visibleIds = snapshot.effectiveOverlayOrder()
+            .filter { snapshot.isOverlayVisibleInHierarchy(it) }
+            .toSet()
+        if (visibleIds.isEmpty()) return null
+
+        val w = outputWidth.coerceIn(128, 2048)
+        val h = outputHeight.coerceIn(128, 2048)
+        val bmp = runCatching { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
+        val canvas = Canvas(bmp)
+        val boxes = drawOverlays(
+            context = context,
+            canvas = canvas,
+            imageRect = RectF(0f, 0f, w.toFloat(), h.toFloat()),
+            snapshot = snapshot,
+            usePreviewCache = false
+        )
+        val pad = max(w, h) * 0.05f
+        val union = RectF()
+        boxes.forEach { if (!it.bounds.isEmpty) union.union(it.bounds) }
+        if (union.isEmpty) {
+            union.set(0f, 0f, w.toFloat(), h.toFloat())
+        } else {
+            union.inset(-pad, -pad)
+            union.intersect(0f, 0f, w.toFloat(), h.toFloat())
+        }
+        val cropX = union.left.roundToInt().coerceIn(0, w - 2)
+        val cropY = union.top.roundToInt().coerceIn(0, h - 2)
+        val cropW = union.width().roundToInt().coerceIn(2, w - cropX)
+        val cropH = union.height().roundToInt().coerceIn(2, h - cropY)
+        val cropped = Bitmap.createBitmap(bmp, cropX, cropY, cropW, cropH)
+        bmp.recycle()
+
+        val dir = File(context.cacheDir, "merged_layers").apply { if (!exists()) mkdirs() }
+        val outFile = File(dir, "merged_${UUID.randomUUID()}.png")
+        FileOutputStream(outFile).use { out ->
+            cropped.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        cropped.recycle()
+
+        val shortSide = min(w, h).toFloat().coerceAtLeast(1f)
+        return MergedOverlayLayer(
+            id = "merged_${UUID.randomUUID()}",
+            customName = "Merged Overlay",
+            bakedPngPath = outFile.absolutePath,
+            x = ((cropX + cropW * 0.5f) / w.toFloat()).coerceIn(0.001f, 0.999f),
+            y = ((cropY + cropH * 0.5f) / h.toFloat()).coerceIn(0.001f, 0.999f),
+            widthRatio = (cropW / shortSide).coerceIn(0.005f, 4.0f),
+            heightRatio = (cropH / shortSide).coerceIn(0.005f, 4.0f)
+        )
+    }
+
+    private fun drawMergedLayer(
+        canvas: Canvas,
+        imageRect: RectF,
+        layer: MergedOverlayLayer,
+        usePreviewCache: Boolean
+    ): RectF {
+        val cached = decodeCachedBitmap(layer.bakedPngPath, usePreviewCache) ?: return RectF()
+        val shortSide = min(imageRect.width(), imageRect.height())
+        val cx = imageRect.left + layer.x * imageRect.width()
+        val cy = imageRect.top + layer.y * imageRect.height()
+        val drawW = (layer.widthRatio * shortSide).coerceAtLeast(8f)
+        val drawH = (layer.heightRatio * shortSide).coerceAtLeast(8f)
+        val dst = RectF(cx - drawW * 0.5f, cy - drawH * 0.5f, cx + drawW * 0.5f, cy + drawH * 0.5f)
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            alpha = (layer.opacity.coerceIn(0f, 1f) * 255f).roundToInt()
+        }
+        canvas.save()
+        canvas.rotate(layer.rotationDegrees, cx, cy)
+        canvas.drawBitmap(cached, null, dst, paint)
+        canvas.restore()
+        return dst
+    }
+
+    private fun drawImageOverlayLayer(
+        canvas: Canvas,
+        imageRect: RectF,
+        layer: ImageOverlayLayer,
+        usePreviewCache: Boolean
+    ): RectF {
+        val cached = decodeCachedBitmap(layer.cachedImagePath, usePreviewCache) ?: return RectF()
+        val shortSide = min(imageRect.width(), imageRect.height())
+        val cx = imageRect.left + layer.x * imageRect.width()
+        val cy = imageRect.top + layer.y * imageRect.height()
+        val drawW = (layer.widthRatio * shortSide).coerceAtLeast(8f)
+        val drawH = (layer.heightRatio * shortSide).coerceAtLeast(8f)
+        val dst = RectF(cx - drawW * 0.5f, cy - drawH * 0.5f, cx + drawW * 0.5f, cy + drawH * 0.5f)
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            alpha = (layer.opacity.coerceIn(0f, 1f) * 255f).roundToInt()
+        }
+        canvas.save()
+        canvas.rotate(layer.rotationDegrees, cx, cy)
+        canvas.drawBitmap(cached, null, dst, paint)
+        canvas.restore()
+        return dst
+    }
+
+    private fun decodeCachedBitmap(path: String, usePreviewCache: Boolean): Bitmap? {
+        if (path.isBlank()) return null
+        if (usePreviewCache) {
+            bitmapLayerCache.get(path)?.takeIf { !it.isRecycled }?.let { return it }
+        }
+        val file = File(path)
+        if (!file.exists()) return null
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+        val maxSideCap = if (usePreviewCache) 2048 else 4096
+        var sample = 1
+        while (max(bounds.outWidth, bounds.outHeight) / sample > maxSideCap) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return runCatching { BitmapFactory.decodeFile(path, opts) }.getOrNull()?.also {
+            if (usePreviewCache) {
+                bitmapLayerCache.put(path, it)
+            }
+        }
+    }
+}

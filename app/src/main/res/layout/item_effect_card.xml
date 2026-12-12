@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/cardEffectItem"
+    style="@style/Pixora.Card.Tool"
+    android:layout_width="104dp"
+    android:layout_height="wrap_content"
+    android:layout_margin="4dp"
+    android:clickable="true"
+    android:focusable="true">
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:padding="6dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="68dp"
+                android:background="@color/bg_canvas">
+
+                <ImageView
+                    android:id="@+id/ivEffectThumb"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:scaleType="centerCrop" />
+
+                <TextView
+                    android:id="@+id/tvEffectCategoryBadge"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom|start"
+                    android:layout_margin="3dp"
+                    android:background="@drawable/bg_pill_glass"
+                    android:fontFamily="@font/inter"
+                    android:paddingStart="5dp"
+                    android:paddingTop="1dp"
+                    android:paddingEnd="5dp"
+                    android:paddingBottom="1dp"
+                    android:textColor="@color/text_primary"
+                    android:textSize="8sp"
+                    android:textStyle="bold" />
+
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/tvEffectCardName"
+                style="@style/Pixora.Text.TileLabel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
+                android:ellipsize="end"
+                android:gravity="center"
+                android:maxLines="1"
+                android:textSize="11sp" />
+
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/btnEffectPreviewInfo"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_gravity="top|start"
+            android:background="@drawable/bg_pill_glass"
+            android:contentDescription="@string/fx_preview_btn"
+            android:padding="4dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_compare"
+            app:tint="@color/text_primary" />
+
+        <ImageButton
+            android:id="@+id/btnEffectFavorite"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:layout_gravity="top|end"
+            android:background="@drawable/bg_pill_glass"
+            android:contentDescription="@string/cd_fx_favorite"
+            android:padding="4dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_star_outline"
+            app:tint="@color/text_secondary" />
+
+    </FrameLayout>
+
+</com.google.android.material.card.MaterialCardView>

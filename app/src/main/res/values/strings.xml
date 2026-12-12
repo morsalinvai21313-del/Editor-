@@ -1,0 +1,983 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pixora</string>
+    <string name="brand_wordmark">PIXORA</string>
+
+    <!-- Header & Badges -->
+    <string name="pro_badge">PRO</string>
+    <string name="cd_app_logo">Pixora logo</string>
+    <string name="cd_notifications">Notifications</string>
+    <string name="cd_settings">Settings</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_hero_quick_edit">Quick edit hero photo</string>
+    <string name="cd_pick_photo">Pick photo from gallery</string>
+
+    <!-- Hero Banners -->
+    <string name="hero_badge_new">New</string>
+    <string name="hero_badge_ai">AI Studio</string>
+    <string name="hero_title_1">Portrait Glow AI</string>
+    <string name="hero_sub_1">Studio-grade lighting &amp; natural skin retouch</string>
+    <string name="hero_title_2">Product Studio Cutout</string>
+    <string name="hero_sub_2">Clean subject isolation with marble backdrops</string>
+    <string name="hero_title_3">Architectural Daylight</string>
+    <string name="hero_sub_3">Balanced highlights and cinematic color depth</string>
+
+    <!-- Primary CTA -->
+    <string name="start_editing">Start Editing</string>
+    <string name="see_all">See all</string>
+
+    <!-- Section Headings -->
+    <string name="section_quick_actions">Quick actions</string>
+    <string name="section_popular_tools">Popular tools</string>
+    <string name="section_ai_studio">AI Studio</string>
+    <string name="section_your_photos">Your photos</string>
+    <string name="section_sample_images">Sample images</string>
+    <string name="section_recent_projects">Recent projects</string>
+    <string name="section_trending_templates">Trending templates</string>
+
+    <!-- Quick Actions (8) -->
+    <string name="qa_ai_fill">AI Fill</string>
+    <string name="qa_replace">Replace</string>
+    <string name="qa_remove_bg">Remove BG</string>
+    <string name="qa_blur_bg">Blur BG</string>
+    <string name="qa_enhance">Enhance</string>
+    <string name="qa_ai_hair">AI Hair</string>
+    <string name="qa_ai_face">AI Face</string>
+    <string name="qa_upscale">Upscale</string>
+
+    <!-- Popular Tools (8) -->
+    <string name="tool_crop">Crop</string>
+    <string name="tool_resize">Resize</string>
+    <string name="tool_adjust">Adjust</string>
+    <string name="tool_filters">Filters</string>
+    <string name="tool_effects">Effects</string>
+    <string name="tool_blur">Blur</string>
+    <string name="tool_text">Text</string>
+    <string name="tool_stickers">Stickers</string>
+
+    <!-- AI Studio (6) -->
+    <string name="ai_bg_remover">AI Background Remover</string>
+    <string name="ai_bg_remover_sub">Instant edge cutout</string>
+    <string name="ai_enhance">AI Enhance</string>
+    <string name="ai_enhance_sub">Sharpen &amp; clarity</string>
+    <string name="ai_upscale">AI Upscale</string>
+    <string name="ai_upscale_sub">Up to 4K detail</string>
+    <string name="ai_object_remover">AI Object Remover</string>
+    <string name="ai_object_remover_sub">Clean distraction erase</string>
+    <string name="ai_image_gen">AI Image Generator</string>
+    <string name="ai_image_gen_sub">Create from prompt</string>
+    <string name="ai_bg_gen">AI Background Generator</string>
+    <string name="ai_bg_gen_sub">Studio scenes &amp; light</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_projects">Projects</string>
+    <string name="nav_create">Create</string>
+    <string name="nav_tools">Tools</string>
+    <string name="nav_profile">Profile</string>
+
+    <!-- Sample / Project / Template Titles -->
+    <string name="sample_portrait">Studio Portrait</string>
+    <string name="sample_product">Amber Serum</string>
+    <string name="sample_interior">Oak Living Room</string>
+    <string name="sample_landscape">Alpine Lake</string>
+
+    <string name="project_editorial">Autumn Edit</string>
+    <string name="project_editorial_meta">2h ago • 4 Layers</string>
+    <string name="project_serum">Lumina Product</string>
+    <string name="project_serum_meta">Yesterday • 3 Layers</string>
+    <string name="project_loft">Studio Loft</string>
+    <string name="project_loft_meta">3d ago • 2 Layers</string>
+
+    <string name="template_magazine">Editorial Cover</string>
+    <string name="template_product">Beauty Drop</string>
+    <string name="template_minimal">Minimal Space</string>
+    <string name="template_travel">Travel Journal</string>
+
+    <!-- Destination / Phase 02A Placeholders -->
+    <string name="phase_badge_editor">Phase 02A Workspace Preview</string>
+    <string name="editor_dest_title_default">Photo Workspace</string>
+    <string name="editor_dest_notice">Selected media and tool target are wired and ready. Non-destructive editing, adjustments, and AI processing engines will be implemented in Phases 03–05.</string>
+    <string name="editor_dest_change_photo">Choose Another Photo</string>
+    <string name="picker_cancelled">Photo selection cancelled</string>
+    <string name="picker_error">Unable to open selected image</string>
+    <string name="source_device_photo">Selected Device Photo</string>
+    <string name="source_sample_photo">Sample Studio Asset</string>
+    <string name="source_tool_launch">Launched from Tool</string>
+    <string name="ai_badge_label">AI</string>
+    <string name="dest_summary_format">%1$s — %2$s</string>
+    <string name="btn_open_photo">Pick Photo</string>
+    <string name="btn_open_settings">Open Settings</string>
+
+    <!-- Secondary Tabs & Settings -->
+    <string name="projects_subtitle">Saved .pixora multi-layer projects and workspace drafts.</string>
+    <string name="tools_subtitle">Browse all quick actions, editing tools, and AI Studio modules.</string>
+    <string name="profile_name">Studio Creator</string>
+    <string name="profile_plan">Free Tier • Upgrade to Pixora PRO</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_theme_title">Theme</string>
+    <string name="settings_theme_value">Obsidian Dark</string>
+    <string name="settings_export_title">Default Export Format</string>
+    <string name="settings_export_value">PNG • High Quality</string>
+    <string name="settings_privacy_title">Photo Picker &amp; Privacy</string>
+    <string name="settings_privacy_value">Zero broad storage permissions</string>
+    <string name="settings_version_title">App Version</string>
+    <string name="settings_version_value">1.0.0 (Phase 02A)</string>
+    <string name="notifications_title">Notifications</string>
+    <string name="notifications_empty">You are all caught up. New AI studio drops will appear here.</string>
+    <string name="pro_dialog_title">Pixora PRO</string>
+    <string name="pro_dialog_body">Unlock 4K upscaling, studio AI backgrounds, and batch export. Subscription billing is scheduled for a later phase.</string>
+    <string name="dialog_ok">Got it</string>
+
+    <!-- Phase 03 Editor Workspace -->
+    <string name="cd_undo">Undo</string>
+    <string name="cd_redo">Redo</string>
+    <string name="cd_before_after">Hold to compare original</string>
+    <string name="cd_editor_canvas">Photo editing canvas</string>
+    <string name="editor_export">Export</string>
+    <string name="editor_zoom_fit">Fit</string>
+    <string name="editor_zoom_percent">%1$d%%</string>
+    <string name="editor_before_badge">Original (Before)</string>
+    <string name="editor_after_badge">Edited</string>
+    <string name="editor_no_photo_title">Select a photo to start editing</string>
+    <string name="editor_select_photo">Choose Photo</string>
+    <string name="editor_load_failed">Could not decode this image format or URI</string>
+    <string name="editor_discard_title">Discard unsaved edits?</string>
+    <string name="editor_discard_message">You have unexported adjustments on this photo. Leave the editor?</string>
+    <string name="editor_discard_confirm">Discard</string>
+    <string name="editor_keep_editing">Keep Editing</string>
+
+    <!-- Editor Bottom Tools (12) -->
+    <string name="ed_tool_adjust">Adjust</string>
+    <string name="ed_tool_crop">Crop</string>
+    <string name="ed_tool_rotate">Rotate</string>
+    <string name="ed_tool_flip">Flip</string>
+    <string name="ed_tool_filters">Filters</string>
+    <string name="ed_tool_effects">Effects</string>
+    <string name="ed_tool_blur">Blur</string>
+    <string name="ed_tool_text">Text</string>
+    <string name="ed_tool_stickers">Stickers</string>
+    <string name="ed_tool_background">Background</string>
+    <string name="ed_tool_layers">Layers</string>
+    <string name="ed_tool_more">More</string>
+
+    <!-- Panel Common Controls -->
+    <string name="action_apply">Apply</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_reset_all">Reset All</string>
+
+    <!-- Adjustments (10) -->
+    <string name="adj_brightness">Brightness</string>
+    <string name="adj_contrast">Contrast</string>
+    <string name="adj_saturation">Saturation</string>
+    <string name="adj_temperature">Temp</string>
+    <string name="adj_tint">Tint</string>
+    <string name="adj_exposure">Exposure</string>
+    <string name="adj_highlights">Highlights</string>
+    <string name="adj_shadows">Shadows</string>
+    <string name="adj_sharpness">Sharpness</string>
+    <string name="adj_vignette">Vignette</string>
+
+    <!-- Crop & Orientation -->
+    <string name="crop_free">Free</string>
+    <string name="crop_square">Square</string>
+    <string name="crop_portrait">Portrait</string>
+    <string name="crop_landscape">Landscape</string>
+    <string name="crop_1_1">1:1</string>
+    <string name="crop_4_5">4:5</string>
+    <string name="crop_3_4">3:4</string>
+    <string name="crop_16_9">16:9</string>
+    <string name="crop_straighten">Straighten</string>
+    <string name="crop_degrees_format">%1$d°</string>
+    <string name="rotate_left_90">Rotate -90°</string>
+    <string name="rotate_right_90">Rotate +90°</string>
+    <string name="flip_horizontal">Flip H</string>
+    <string name="flip_vertical">Flip V</string>
+    <string name="reset_orientation">Reset Orientation</string>
+
+    <!-- Filters (9) -->
+    <string name="filter_original">Original</string>
+    <string name="filter_warm">Warm</string>
+    <string name="filter_cool">Cool</string>
+    <string name="filter_vintage">Vintage</string>
+    <string name="filter_cinematic">Cinematic</string>
+    <string name="filter_bw">B&amp;W</string>
+    <string name="filter_soft">Soft</string>
+    <string name="filter_portrait">Portrait</string>
+    <string name="filter_natural">Natural</string>
+    <string name="filter_intensity">Intensity</string>
+    <string name="percent_format">%1$d%%</string>
+
+    <!-- Effects (4) -->
+    <string name="eff_blur">Blur</string>
+    <string name="eff_vignette">Vignette</string>
+    <string name="eff_grain">Grain</string>
+    <string name="eff_soft_glow">Soft Glow</string>
+
+    <!-- Upcoming Phase Tool Info -->
+    <string name="upcoming_module_badge">Coming in Phase 04–05</string>
+    <string name="upcoming_module_desc">%1$s is scheduled for Phases 04–05 (Layers, Typography, Stickers, and AI Background Studio). Your current image edits remain preserved.</string>
+
+    <!-- Export Sheet -->
+    <string name="export_sheet_title">Export Photo</string>
+    <string name="export_resolution_info">Full Resolution: %1$d × %2$d px</string>
+    <string name="export_format_label">Format</string>
+    <string name="export_format_png">PNG (Lossless + Alpha)</string>
+    <string name="export_format_jpg">JPG</string>
+    <string name="export_format_webp">WEBP</string>
+    <string name="export_quality_label">Quality</string>
+    <string name="export_png_lossless_note">PNG exports at 100% lossless quality with alpha transparency preserved.</string>
+    <string name="export_filename_label">File name</string>
+    <string name="export_save_cta">Save Copy to Device</string>
+    <string name="export_original_safe_note">Original image is never overwritten.</string>
+    <string name="export_in_progress">Rendering full-resolution export…</string>
+    <string name="export_success">Saved %1$s (%2$d×%3$d) to Pictures/Pixora</string>
+    <string name="export_error_generic">Export failed: %1$s</string>
+
+    <!-- Phase 03B: Additional Crop, Rotate, Text, Stickers, Background, Layers, More -->
+    <string name="crop_original">Original</string>
+    <string name="rotate_180">Rotate 180°</string>
+
+    <string name="editor_load_permission_error">Permission denied for selected photo. Please select it again.</string>
+    <string name="editor_load_format_error">Could not decode this image format (%1$s). Please try another photo.</string>
+    <string name="editor_retry_pick">Choose Photo</string>
+
+    <!-- Text Tool -->
+    <string name="text_add">Add Text</string>
+    <string name="text_edit">Edit Text</string>
+    <string name="text_delete">Delete</string>
+    <string name="text_size_label">Size</string>
+    <string name="text_bold">Bold</string>
+    <string name="text_italic">Italic</string>
+    <string name="text_align_left">Left</string>
+    <string name="text_align_center">Center</string>
+    <string name="text_align_right">Right</string>
+    <string name="text_dialog_hint">Enter your text</string>
+    <string name="text_default_sample">Pixora Studio</string>
+    <string name="text_empty_hint">Tap Add Text to place typography on your photo, then drag to move it.</string>
+
+    <!-- Stickers Tool -->
+    <string name="sticker_size_label">Size</string>
+    <string name="sticker_rotate_label">Angle</string>
+    <string name="sticker_delete">Delete</string>
+    <string name="sticker_hint">Tap a sticker to add it, then drag on the photo to position.</string>
+    <string name="sticker_sparkle">Sparkle</string>
+    <string name="sticker_heart">Heart</string>
+    <string name="sticker_star">Star</string>
+    <string name="sticker_sun">Sun</string>
+    <string name="sticker_smile">Smile</string>
+    <string name="sticker_fire">Flame</string>
+    <string name="sticker_crown">Crown</string>
+    <string name="sticker_camera">Camera</string>
+    <string name="sticker_verified">Badge</string>
+    <string name="sticker_bolt">Flash</string>
+    <string name="sticker_leaf">Leaf</string>
+    <string name="sticker_diamond">Gem</string>
+
+    <!-- Background Tool -->
+    <string name="bg_solid_tab">Solid</string>
+    <string name="bg_gradient_tab">Gradient</string>
+    <string name="bg_image_btn">Replace BG</string>
+    <string name="bg_none">None</string>
+    <string name="bg_frame_padding">Frame Padding</string>
+    <string name="bg_honest_note">Applies solid, gradient, or image backdrops behind transparent PNGs or framed canvases.</string>
+
+    <!-- Layers Tool -->
+    <string name="layers_title">Layers</string>
+    <string name="layers_main_image">Main Photo Layer</string>
+    <string name="layers_background">Background Layer</string>
+    <string name="layers_text_prefix">Text: %1$s</string>
+    <string name="layers_sticker_prefix">Sticker: %1$s</string>
+    <string name="cd_layer_visibility">Toggle layer visibility</string>
+    <string name="cd_layer_up">Move layer up</string>
+    <string name="cd_layer_down">Move layer down</string>
+    <string name="cd_layer_delete">Delete layer</string>
+
+    <!-- More Tools Panel -->
+    <string name="more_tools_title">More Tools &amp; Workspace</string>
+    <string name="more_fit_screen">Fit Photo to Screen</string>
+    <string name="more_change_photo">Choose Another Photo</string>
+    <string name="more_reset_all">Reset All Edits</string>
+    <string name="more_status_ready">Ready</string>
+    <string name="more_status_planned">Planned (Phase 04–05)</string>
+    <string name="more_ai_bg_cutout">AI Background Cutout</string>
+    <string name="more_ai_upscale">AI 4K Upscale</string>
+    <string name="more_ai_retouch">AI Portrait Retouch</string>
+
+    <!-- Phase 04: Shape Tool & Navigation -->
+    <string name="ed_tool_shape">Shapes</string>
+    <string name="tool_shape">Shapes</string>
+
+    <!-- Phase 04: Text Studio Tabs & Controls -->
+    <string name="text_duplicate">Duplicate</string>
+    <string name="text_tab_basic">Text</string>
+    <string name="text_tab_font">Font</string>
+    <string name="text_tab_color">Color</string>
+    <string name="text_tab_bg">Bg</string>
+    <string name="text_tab_shadow">Shadow</string>
+    <string name="text_tab_3d">3D</string>
+    <string name="text_tab_emboss">Emboss</string>
+    <string name="text_tab_outline">Outline</string>
+    <string name="text_tab_glow">Glow</string>
+    <string name="text_tab_curve">Curve</string>
+    <string name="text_tab_pos">Transform</string>
+    <string name="text_underline">U</string>
+    <string name="text_letter_spacing">Spacing</string>
+    <string name="text_line_spacing">Line H</string>
+    <string name="text_opacity">Opacity</string>
+    <string name="text_rotation">Rotate</string>
+    <string name="text_scale">Scale</string>
+    <string name="text_center_pos">Center</string>
+
+    <!-- Color Studio -->
+    <string name="color_mode_solid">Solid</string>
+    <string name="color_mode_gradient">Gradient</string>
+    <string name="color_picker_open">Picker / HEX / RGB</string>
+    <string name="color_eyedropper">Eyedropper</string>
+    <string name="color_eyedropper_hint">Tap or drag on the photo to sample any pixel color</string>
+    <string name="color_recent">Recent</string>
+    <string name="color_saved">Saved</string>
+    <string name="color_save_swatch">Save Color</string>
+    <string name="color_save_gradient">Save Gradient</string>
+    <string name="color_picker_title">Custom Color Studio</string>
+    <string name="color_hex_label">HEX</string>
+    <string name="color_r_label">R</string>
+    <string name="color_g_label">G</string>
+    <string name="color_b_label">B</string>
+    <string name="gradient_linear">Linear</string>
+    <string name="gradient_radial">Radial</string>
+    <string name="gradient_angle">Angle</string>
+    <string name="gradient_position">Position</string>
+    <string name="gradient_stops">Color Stops (tap to edit)</string>
+    <string name="gradient_add_stop">+ Stop</string>
+    <string name="gradient_remove_stop">- Stop</string>
+
+    <!-- Font Management -->
+    <string name="font_search_hint">Search fonts…</string>
+    <string name="font_import">Import Font</string>
+    <string name="font_filter_all">All</string>
+    <string name="font_filter_recent">Recent</string>
+    <string name="font_filter_favorites">Favorites</string>
+    <string name="font_filter_custom">Custom</string>
+    <string name="font_import_success">Imported font: %1$s</string>
+    <string name="font_import_failed">Unsupported font file. Select a valid .ttf or .otf file.</string>
+
+    <!-- Text Background Studio -->
+    <string name="text_bg_none">None</string>
+    <string name="text_bg_rect">Rect</string>
+    <string name="text_bg_rounded">Rounded</string>
+    <string name="text_bg_circle">Circle</string>
+    <string name="text_bg_ellipse">Ellipse</string>
+    <string name="text_bg_capsule">Capsule</string>
+    <string name="text_bg_bubble">Bubble</string>
+    <string name="text_bg_banner">Banner</string>
+    <string name="text_bg_ribbon">Ribbon</string>
+    <string name="text_bg_label">Label</string>
+    <string name="text_bg_badge">Badge</string>
+    <string name="text_bg_corner_radius">Radius</string>
+    <string name="text_bg_padding">Padding</string>
+    <string name="text_bg_rotation">BG Angle</string>
+    <string name="text_bg_border_width">Border</string>
+    <string name="text_bg_shadow">BG Shadow</string>
+    <string name="stroke_solid">Solid</string>
+    <string name="stroke_dashed">Dashed</string>
+    <string name="stroke_dotted">Dotted</string>
+
+    <!-- Shadow, 3D, Emboss, Outline, Glow, Curve -->
+    <string name="effect_enable">Enable</string>
+    <string name="shadow_blur">Blur</string>
+    <string name="shadow_distance">Distance</string>
+    <string name="shadow_angle">Angle</string>
+    <string name="shadow_spread">Spread</string>
+    <string name="shadow_color">Shadow Color</string>
+    <string name="text3d_depth">Depth</string>
+    <string name="text3d_angle">Angle</string>
+    <string name="text3d_shadow_depth">3D Shadow</string>
+    <string name="text3d_highlight">Highlight</string>
+    <string name="text3d_persp_x">Tilt X</string>
+    <string name="text3d_persp_y">Tilt Y</string>
+    <string name="text3d_color">Extrude Color</string>
+    <string name="text3d_highlight_color">Highlight Color</string>
+    <string name="emboss_none">None</string>
+    <string name="emboss_mode_emboss">Emboss</string>
+    <string name="emboss_mode_engrave">Engrave</string>
+    <string name="emboss_mode_inner">Inner Shadow</string>
+    <string name="emboss_mode_outer">Outer Shadow</string>
+    <string name="emboss_mode_bevel">Bevel</string>
+    <string name="emboss_light_dir">Light Angle</string>
+    <string name="emboss_intensity">Intensity</string>
+    <string name="emboss_depth">Depth</string>
+    <string name="emboss_relief">Relief</string>
+    <string name="emboss_contrast">Contrast</string>
+    <string name="emboss_highlight_color">Light Color</string>
+    <string name="emboss_shadow_color">Dark Color</string>
+    <string name="outline_width">Stroke Width</string>
+    <string name="glow_radius">Radius</string>
+    <string name="glow_intensity">Intensity</string>
+    <string name="glow_outer">Outer Glow</string>
+    <string name="glow_soft">Soft Glow</string>
+    <string name="curve_none">Straight</string>
+    <string name="curve_arc_up">Arc Up</string>
+    <string name="curve_arc_down">Arc Down</string>
+    <string name="curve_circle">Circle</string>
+    <string name="curve_wave">Wave</string>
+    <string name="curve_amount">Curvature</string>
+    <string name="curve_stretch_x">Width Stretch</string>
+    <string name="curve_stretch_y">Height Stretch</string>
+
+    <!-- Shape Studio -->
+    <string name="shape_cat_basic">Basic</string>
+    <string name="shape_cat_geometric">Geometric</string>
+    <string name="shape_cat_decorative">Decorative</string>
+    <string name="shape_cat_lines">Lines</string>
+    <string name="shape_tab_shapes">Shapes</string>
+    <string name="shape_tab_fill">Fill</string>
+    <string name="shape_tab_stroke">Stroke</string>
+    <string name="shape_tab_effects">Effects</string>
+    <string name="shape_tab_transform">Size/Pos</string>
+    <string name="shape_width">Width</string>
+    <string name="shape_height">Height</string>
+    <string name="shape_corner_radius">Corner</string>
+    <string name="shape_duplicate">Duplicate</string>
+    <string name="shape_delete">Delete</string>
+
+    <!-- Shape Names (27) -->
+    <string name="shape_rect">Rectangle</string>
+    <string name="shape_rounded_rect">Rounded</string>
+    <string name="shape_square">Square</string>
+    <string name="shape_circle">Circle</string>
+    <string name="shape_ellipse">Ellipse</string>
+    <string name="shape_triangle">Triangle</string>
+    <string name="shape_pentagon">Pentagon</string>
+    <string name="shape_hexagon">Hexagon</string>
+    <string name="shape_octagon">Octagon</string>
+    <string name="shape_diamond">Diamond</string>
+    <string name="shape_parallelogram">Parallelogram</string>
+    <string name="shape_trapezoid">Trapezoid</string>
+    <string name="shape_star">Star</string>
+    <string name="shape_heart">Heart</string>
+    <string name="shape_cloud">Cloud</string>
+    <string name="shape_flower">Flower</string>
+    <string name="shape_speech_bubble">Bubble</string>
+    <string name="shape_lightning">Lightning</string>
+    <string name="shape_arrow">Arrow</string>
+    <string name="shape_ribbon">Ribbon</string>
+    <string name="shape_badge">Badge</string>
+    <string name="shape_shield">Shield</string>
+    <string name="shape_line_straight">Straight</string>
+    <string name="shape_line_dashed">Dashed</string>
+    <string name="shape_line_dotted">Dotted</string>
+    <string name="shape_line_double">Double</string>
+    <string name="shape_line_curved">Curved</string>
+
+    <!-- Enhanced Layers Panel -->
+    <string name="layers_shape_prefix">Shape: %1$s</string>
+    <string name="layers_merged_prefix">Merged: %1$s</string>
+    <string name="layers_rename_title">Rename Layer</string>
+    <string name="layers_rename_hint">Layer name</string>
+    <string name="layers_merge_overlays">Merge Overlays</string>
+    <string name="layers_merged_default">Merged Group</string>
+    <string name="layers_locked_badge">Locked</string>
+    <string name="cd_layer_lock">Lock or unlock layer</string>
+    <string name="cd_layer_rename">Rename layer</string>
+    <string name="cd_layer_duplicate">Duplicate layer</string>
+    <string name="layer_locked_toast">Layer is locked. Unlock it in Layers to edit or move.</string>
+
+    <!-- Phase 05: Tool, Lock Modes, Layer Groups, Image Overlays & Merge -->
+    <string name="ed_tool_transform">Transform</string>
+    <string name="lock_mode_none">Unlocked</string>
+    <string name="lock_mode_position">Lock Position</string>
+    <string name="lock_mode_transform">Lock Transform</string>
+    <string name="lock_mode_edit">Lock Edit</string>
+    <string name="lock_mode_all">Lock All</string>
+
+    <string name="layers_group_prefix">Group: %1$s (%2$d)</string>
+    <string name="layers_image_overlay_prefix">Image: %1$s</string>
+    <string name="layers_select_all">All</string>
+    <string name="layers_deselect_all">None</string>
+    <string name="layers_range_select">Range</string>
+    <string name="layers_selected_count">%1$d selected</string>
+    <string name="layers_group">Group</string>
+    <string name="layers_ungroup">Ungroup</string>
+    <string name="layers_add_image">+ Image</string>
+    <string name="layers_actions">Actions</string>
+    <string name="layers_merge_selected">Merge</string>
+    <string name="layers_merge_title">Merge Selected Layers?</string>
+    <string name="layers_merge_message">This will rasterize %1$d selected layers into a single transparent layer. Unselected layers remain untouched. You can Undo this anytime.</string>
+    <string name="layers_merge_confirm">Merge Layers</string>
+    <string name="layers_lock_title">Lock Mode</string>
+    <string name="layers_unlock">Unlock Layer</string>
+    <string name="layers_show">Show Layer</string>
+    <string name="layers_hide">Hide Layer</string>
+    <string name="layers_bring_front">Bring to Front</string>
+    <string name="layers_move_forward">Move Forward</string>
+    <string name="layers_move_backward">Move Backward</string>
+    <string name="layers_send_back">Send to Back</string>
+    <string name="layers_export_object">Export Selected Object (PNG)</string>
+    <string name="layers_export_object_success">Exported %1$s (%2$d×%3$d) to Pictures/Pixora</string>
+    <string name="layers_actions_title">Layer Actions</string>
+    <string name="cd_layer_select">Select layer</string>
+    <string name="cd_layer_drag">Drag to reorder layer</string>
+    <string name="cd_group_toggle">Expand or collapse group</string>
+    <string name="cd_layer_actions">Layer actions menu</string>
+    <string name="layer_edit_locked_toast">Layer editing is locked. Unlock it in Layers first.</string>
+    <string name="layer_min_two_for_merge">Select at least 2 overlay layers to merge.</string>
+    <string name="layer_min_two_for_group">Select at least 2 overlay layers to group.</string>
+
+    <!-- Phase 05: Shape Effects Expansion -->
+    <string name="shape_eff_tab_shadow">Shadow</string>
+    <string name="shape_eff_tab_3d">3D</string>
+    <string name="shape_eff_tab_emboss">Emboss</string>
+    <string name="shape_eff_tab_bevel">Bevel</string>
+    <string name="shape_eff_tab_glow">Glow</string>
+    <string name="shape_eff_tab_surface">Surface</string>
+    <string name="shape_bevel_inner">Inner Bevel</string>
+    <string name="shape_bevel_outer">Outer Bevel</string>
+    <string name="shape_bevel_size">Bevel Size</string>
+    <string name="shape_bevel_depth">Depth</string>
+    <string name="shape_glow_inner">Inner Glow</string>
+    <string name="shape_glow_outer">Outer Glow</string>
+    <string name="shape_inner_color">Inner Color</string>
+    <string name="shape_outer_color">Outer Color</string>
+    <string name="shape_metallic">Metallic</string>
+    <string name="shape_glass">Glass</string>
+    <string name="shape_soft_lighting">Soft Light</string>
+    <string name="shape_gradient_depth">Grad Depth</string>
+    <string name="shape_highlight">Highlight</string>
+    <string name="shape_light_angle">Light Dir</string>
+    <string name="shape_highlight_color">Hi Color</string>
+
+    <!-- Phase 05: Universal Transform & Alignment -->
+    <string name="transform_title">Transform &amp; Align</string>
+    <string name="transform_tab_size">Transform</string>
+    <string name="transform_tab_align">Align &amp; Snap</string>
+    <string name="transform_aspect_lock">Lock Aspect</string>
+    <string name="transform_free_resize">Free Resize</string>
+    <string name="transform_scale_pct">Scale</string>
+    <string name="transform_width_pct">Width</string>
+    <string name="transform_height_pct">Height</string>
+    <string name="transform_angle">Angle</string>
+    <string name="transform_nudge">Position</string>
+    <string name="transform_reset_rot">Reset 0°</string>
+    <string name="transform_rot_90">+90°</string>
+    <string name="transform_rot_180">180°</string>
+    <string name="align_center_h">Center H</string>
+    <string name="align_center_v">Center V</string>
+    <string name="align_center_canvas">Center Both</string>
+    <string name="align_left">Left</string>
+    <string name="align_right">Right</string>
+    <string name="align_top">Top</string>
+    <string name="align_bottom">Bottom</string>
+    <string name="align_smart_snap">Smart Snap Guides</string>
+    <string name="transform_empty_hint">Select any Text, Shape, Sticker, Image Layer, or Group on the canvas or in Layers to transform.</string>
+
+    <!-- Phase 05: Export Studio -->
+    <string name="export_studio_title">Export Studio</string>
+    <string name="export_preview_label">Live Output Preview</string>
+    <string name="export_est_size_label">Est. Size: %1$s</string>
+    <string name="export_dimensions_format">%1$d × %2$d px</string>
+    <string name="export_preset_original">Original</string>
+    <string name="export_preset_sd">SD (700×1800)</string>
+    <string name="export_preset_hd">HD (1280×1920)</string>
+    <string name="export_preset_fhd">Full HD (1920×1080)</string>
+    <string name="export_preset_uhd">4K UHD (3840×2160)</string>
+    <string name="export_preset_custom">Custom</string>
+    <string name="export_variant_portrait">Portrait</string>
+    <string name="export_variant_landscape">Landscape</string>
+    <string name="export_lock_ratio">Lock AR</string>
+    <string name="export_width_px">Width (px)</string>
+    <string name="export_height_px">Height (px)</string>
+    <string name="export_aspect_preserve">Preserve AR</string>
+    <string name="export_aspect_fit">Fit Box</string>
+    <string name="export_aspect_crop">Crop Fill</string>
+    <string name="export_fit_mode_label">Framing</string>
+    <string name="export_quality_low">Low</string>
+    <string name="export_quality_medium">Medium</string>
+    <string name="export_quality_high">High</string>
+    <string name="export_quality_max">Max</string>
+    <string name="export_quality_custom">Custom</string>
+    <string name="export_transparency_toggle">Preserve Alpha Transparency</string>
+    <string name="export_dpi_label">DPI Metadata</string>
+    <string name="export_colorspace_label">Color Space</string>
+    <string name="export_cs_srgb">sRGB</string>
+    <string name="export_cs_p3">Display P3</string>
+    <string name="export_resolution_label">Resolution &amp; Framing</string>
+    <string name="export_advanced_label">Metadata &amp; Transparency</string>
+    <string name="export_save_gallery">Save to Gallery</string>
+    <string name="export_save_folder">Save to Folder…</string>
+    <string name="export_saved_folder_success">Saved %1$s (%2$d×%3$d • %4$s) to chosen folder</string>
+    <string name="export_saved_gallery_success">Saved %1$s (%2$d×%3$d • %4$s) to Pictures/Pixora</string>
+    <string name="export_lossless">Lossless</string>
+
+    <!-- Phase 05.1: Professional Merge, Selection, Batch Locks & Flatten -->
+    <string name="layers_select_visible">Visible</string>
+    <string name="layers_clear_selection">Clear</string>
+    <string name="layers_batch_lock">Lock</string>
+    <string name="layers_batch_unlock">Unlock</string>
+    <string name="layers_batch_hide">Hide</string>
+    <string name="layers_batch_show">Show</string>
+    <string name="layers_merge_menu_title">Merge Options</string>
+    <string name="layers_merge_opt_selected">Merge Selected (%1$d)</string>
+    <string name="layers_merge_opt_selected_empty">Merge Selected</string>
+    <string name="layers_merge_opt_down">Merge Down</string>
+    <string name="layers_merge_opt_visible">Merge Visible</string>
+    <string name="layers_merge_opt_flatten">Flatten Image</string>
+    <string name="layers_merge_exact_message">Merge %1$d selected layers into 1 layer? Unselected layers remain untouched.</string>
+    <string name="layers_merge_locked_title">Locked Layers Selected</string>
+    <string name="layers_merge_locked_message">%1$d selected layer(s) are locked and cannot be merged directly. Skip locked layers and merge the remaining unlocked ones?</string>
+    <string name="layers_merge_skip_locked">Skip Locked</string>
+    <string name="layers_merge_min_unlocked">Need at least 2 unlocked overlay layers to merge.</string>
+    <string name="layers_merge_hidden_title">Hidden Layers Selected</string>
+    <string name="layers_merge_hidden_message">%1$d selected layer(s) are currently hidden. Include them in the merged layer or skip hidden layers?</string>
+    <string name="layers_merge_include_hidden">Include Hidden</string>
+    <string name="layers_merge_skip_hidden">Skip Hidden</string>
+    <string name="layers_merge_down_none">Select an overlay layer with a layer directly below it to Merge Down.</string>
+    <string name="layers_merge_down_locked">Unlock both the selected layer and the layer below before merging down.</string>
+    <string name="layers_merge_down_message">Merge the selected layer with the layer directly below it into 1 layer?</string>
+    <string name="layers_merge_visible_min">Need at least 2 visible unlocked overlay layers to merge visible.</string>
+    <string name="layers_merge_visible_message">Merge %1$d visible overlay layers into 1 layer? Hidden layers remain untouched.</string>
+    <string name="layers_flatten_title">Flatten Image?</string>
+    <string name="layers_flatten_message">Combine background, main photo, adjustments, and all visible overlays into 1 flattened layer? You can Undo this anytime.</string>
+    <string name="layers_flatten_confirm">Flatten</string>
+    <string name="layers_merged_opacity_pct">Merged PNG • %1$d%% opacity</string>
+    <string name="layers_main_flattened">Main Image (Flattened)</string>
+    <string name="layers_opacity_label">Layer Opacity</string>
+    <string name="transform_opacity_pct">Opacity</string>
+    <string name="layers_merge_success">Merged into 1 layer</string>
+    <string name="layers_flatten_success">Flattened image into 1 layer</string>
+
+    <!-- Phase 06: Professional Sticker Studio & Asset Library -->
+    <string name="sticker_studio_title">Sticker Studio</string>
+    <string name="sticker_import_cta">+ Import</string>
+    <string name="sticker_expand">Expand</string>
+    <string name="sticker_collapse">Compact</string>
+    <string name="sticker_duplicate">Duplicate</string>
+    <string name="sticker_search_hint">Search stickers, tags, formats…</string>
+    <string name="sticker_tab_library">Library</string>
+    <string name="sticker_tab_packs">Packs</string>
+    <string name="sticker_tab_effects">Effects</string>
+    <string name="sticker_tab_transform">Transform</string>
+    <string name="sticker_filter_all">All</string>
+    <string name="sticker_filter_recent">Recent</string>
+    <string name="sticker_filter_favorites">Favorites</string>
+    <string name="sticker_filter_my">My Stickers</string>
+    <string name="sticker_filter_imported">Imported</string>
+    <string name="sticker_filter_packs">In Packs</string>
+    <string name="sticker_cat_all">All Categories</string>
+    <string name="sticker_empty_title">No stickers match here yet</string>
+    <string name="sticker_empty_subtitle">Try a search suggestion below or import PNG, WEBP, JPEG, or SVG files.</string>
+    <string name="sticker_import_success">Imported sticker: %1$s</string>
+    <string name="sticker_import_failed">Unsupported or corrupted file. Select PNG, WEBP, JPEG, or SVG.</string>
+    <string name="sticker_create_pack">+ New Pack</string>
+    <string name="sticker_pack_name_hint">Pack name</string>
+    <string name="sticker_pack_rename">Rename</string>
+    <string name="sticker_pack_duplicate">Duplicate</string>
+    <string name="sticker_pack_delete">Delete</string>
+    <string name="sticker_pack_add_stickers">+ Add Stickers</string>
+    <string name="sticker_pack_count">%1$d stickers</string>
+    <string name="sticker_pack_empty">No custom sticker packs yet. Create one to organize your favorite or imported stickers.</string>
+    <string name="sticker_preview_add_canvas">Add to Canvas</string>
+    <string name="sticker_preview_add_pack">Add to Pack</string>
+    <string name="sticker_preview_rename">Rename</string>
+    <string name="sticker_preview_delete">Delete</string>
+    <string name="sticker_preview_favorite">Favorite</string>
+    <string name="sticker_preview_favorited">Favorited</string>
+    <string name="sticker_no_selection_hint">Tap any sticker in Library to add it, or select a sticker on the canvas to edit effects &amp; transform.</string>
+    <string name="sticker_flip_h">Flip H</string>
+    <string name="sticker_flip_v">Flip V</string>
+    <string name="sticker_lock_btn">Lock</string>
+    <string name="sticker_unlock_btn">Unlock</string>
+    <string name="sticker_opacity_label">Opacity</string>
+    <string name="sticker_eff_shadow">Shadow</string>
+    <string name="sticker_eff_glow">Glow</string>
+    <string name="sticker_eff_outline">Outline</string>
+    <string name="sticker_eff_emboss">Emboss</string>
+    <string name="sticker_eff_3d">3D</string>
+    <string name="sticker_outline_color">Outline Color</string>
+    <string name="cd_sticker_favorite">Toggle sticker favorite</string>
+    <string name="cd_sticker_preview">Preview sticker</string>
+    <string name="cd_sticker_search_clear">Clear sticker search</string>
+    <string name="sticker_added_to_pack">Added %1$s to %2$s</string>
+    <string name="sticker_removed_from_pack">Removed sticker from pack</string>
+    <string name="sticker_filter_popular">Popular</string>
+    <string name="sticker_filter_recently_added">Recently Added</string>
+    <string name="sticker_importing_loading">Validating &amp; importing sticker…</string>
+    <string name="sticker_eff_blur">Blur</string>
+    <string name="sticker_blur_radius_label">Soft Blur</string>
+    <string name="sticker_blur_clear">Clear Blur</string>
+    <string name="sticker_blend_mode_label">Blend</string>
+    <string name="sticker_nudge_label">Nudge</string>
+    <string name="sticker_nudge_left">Left</string>
+    <string name="sticker_nudge_up">Up</string>
+    <string name="sticker_nudge_down">Down</string>
+    <string name="sticker_nudge_right">Right</string>
+    <string name="sticker_align_label">Align</string>
+    <string name="sticker_pack_move_up">Move Earlier</string>
+    <string name="sticker_pack_move_down">Move Later</string>
+    <string name="sticker_pack_remove">Remove from Pack</string>
+    <string name="sticker_pack_reorder_hint">Tap a sticker to place it on canvas, or long-press to reorder or remove.</string>
+
+    <!-- Phase 07: Professional Effects Studio & Visual FX Engine -->
+    <string name="fx_studio_title">Effects Studio</string>
+    <string name="fx_tab_browse">Effects</string>
+    <string name="fx_tab_applied">Applied (%1$d)</string>
+    <string name="fx_tab_adjust">Adjust FX</string>
+    <string name="fx_tab_mask">Mask</string>
+    <string name="fx_search_hint">Search blurs, lighting, cinematic FX…</string>
+    <string name="cd_fx_search_clear">Clear effect search</string>
+    <string name="cd_fx_favorite">Toggle favorite effect</string>
+    <string name="cd_fx_compare">Hold to view original</string>
+    <string name="fx_compare_hold">Compare</string>
+    <string name="fx_reset_effect">Reset FX</string>
+    <string name="fx_clear_all">Reset All</string>
+    <string name="fx_target_label">Target: %1$s</string>
+    <string name="fx_target_main">Main Photo</string>
+    <string name="fx_filter_all">All</string>
+    <string name="fx_filter_recent">Recent</string>
+    <string name="fx_filter_favorites">Favorites</string>
+    <string name="fx_cat_blur">Blur</string>
+    <string name="fx_cat_lighting">Lighting</string>
+    <string name="fx_cat_cinematic">Cinematic</string>
+    <string name="fx_preview_btn">Preview</string>
+    <string name="fx_add_to_stack">+ Add FX</string>
+    <string name="fx_open_mask">Mask Editor</string>
+    <string name="fx_mask_active_badge">Mask Active</string>
+    <string name="fx_stack_empty">No effects stacked yet. Pick an effect from Browse to add non-destructive FX.</string>
+    <string name="fx_no_active_adjust">Select or add an effect first to customize its parameters.</string>
+    <string name="fx_incompatible_layer">This effect is only supported on image/raster layers, not vector text/shapes.</string>
+    <string name="fx_duplicate">Duplicate</string>
+    <string name="fx_blend_mode_title">Blend Mode</string>
+    <string name="fx_add_to_layer_action">Add Effects</string>
+
+    <!-- Blend Modes (12) -->
+    <string name="blend_normal">Normal</string>
+    <string name="blend_multiply">Multiply</string>
+    <string name="blend_screen">Screen</string>
+    <string name="blend_overlay">Overlay</string>
+    <string name="blend_soft_light">Soft Light</string>
+    <string name="blend_hard_light">Hard Light</string>
+    <string name="blend_darken">Darken</string>
+    <string name="blend_lighten">Lighten</string>
+    <string name="blend_color_dodge">Color Dodge</string>
+    <string name="blend_color_burn">Color Burn</string>
+    <string name="blend_difference">Difference</string>
+    <string name="blend_exclusion">Exclusion</string>
+
+    <!-- Blur Engine (10) -->
+    <string name="fx_gaussian_blur">Gaussian Blur</string>
+    <string name="fx_desc_gaussian_blur">Smooth optical Gaussian diffusion across radius and intensity.</string>
+    <string name="fx_motion_blur">Motion Blur</string>
+    <string name="fx_desc_motion_blur">Directional kinetic streaks with configurable distance and angle.</string>
+    <string name="fx_radial_blur">Radial Blur</string>
+    <string name="fx_desc_radial_blur">Rotational spin blur around a focal center point and radius.</string>
+    <string name="fx_zoom_blur">Zoom Blur</string>
+    <string name="fx_desc_zoom_blur">Dramatic radial zoom streaks bursting from a selectable center.</string>
+    <string name="fx_lens_blur">Lens Blur</string>
+    <string name="fx_desc_lens_blur">Optical aperture disc blur preserving bright specular depth.</string>
+    <string name="fx_background_blur">Background Blur</string>
+    <string name="fx_desc_background_blur">Depth separation keeping center subject sharp with feathered background.</string>
+    <string name="fx_tilt_shift">Tilt Shift</string>
+    <string name="fx_desc_tilt_shift">Miniature shallow-depth focus plane with angled feather transition.</string>
+    <string name="fx_bokeh_blur">Bokeh Blur</string>
+    <string name="fx_desc_bokeh_blur">Dreamy optical discs highlighting bright light sources above threshold.</string>
+    <string name="fx_directional_blur">Directional Blur</string>
+    <string name="fx_desc_directional_blur">Anisotropic directional smoothing aligned to a custom vector angle.</string>
+    <string name="fx_surface_blur">Surface Blur</string>
+    <string name="fx_desc_surface_blur">Edge-preserving bilateral smoothing that keeps crisp detail intact.</string>
+
+    <!-- Lighting Effects (10) -->
+    <string name="fx_lens_flare">Lens Flare</string>
+    <string name="fx_desc_lens_flare">Starburst flare, anamorphic streak, and chromatic optical ghosts.</string>
+    <string name="fx_light_rays">Light Rays</string>
+    <string name="fx_desc_light_rays">Volumetric god-rays streaming from an adjustable light source.</string>
+    <string name="fx_neon_glow">Neon Glow</string>
+    <string name="fx_desc_neon_glow">Luminous edge-detected neon aura wrapped around contours.</string>
+    <string name="fx_light_leaks">Light Leaks</string>
+    <string name="fx_desc_light_leaks">Analog organic light bleed washes along angled frame edges.</string>
+    <string name="fx_lightning_overlay">Lightning FX</string>
+    <string name="fx_desc_lightning_overlay">High-voltage branched plasma arcs with glowing core diffusion.</string>
+    <string name="fx_glow_lines">Glow Lines</string>
+    <string name="fx_desc_glow_lines">Sweeping luminous neon light ribbons and energy trails.</string>
+    <string name="fx_soft_light">Soft Light</string>
+    <string name="fx_desc_soft_light">Dreamy atmospheric bloom wash lifting highlights and tone.</string>
+    <string name="fx_spotlight">Spotlight</string>
+    <string name="fx_desc_spotlight">Focused stage beam cone with controllable feather and position.</string>
+    <string name="fx_ambient_lighting">Ambient Light</string>
+    <string name="fx_desc_ambient_lighting">Smooth environmental studio color atmosphere wash.</string>
+    <string name="fx_rgb_lighting">RGB Lighting</string>
+    <string name="fx_desc_rgb_lighting">Multi-hue cyan, magenta, and rim studio split illumination.</string>
+
+    <!-- Cinematic Effects (12) -->
+    <string name="fx_color_grading">Color Grading</string>
+    <string name="fx_desc_color_grading">8-channel pro colorist suite: Temp, Tint, EV, Highlights, Shadows &amp; Vibrance.</string>
+    <string name="fx_rgb_split">RGB Split</string>
+    <string name="fx_desc_rgb_split">Independent Red, Green, and Blue directional channel displacement.</string>
+    <string name="fx_glitch">Glitch</string>
+    <string name="fx_desc_glitch">Digital scanline tear slices paired with chromatic distortion.</string>
+    <string name="fx_double_exposure">Double Exposure</string>
+    <string name="fx_desc_double_exposure">Blended offset ghost frame with zoom, angle, and blend mode control.</string>
+    <string name="fx_film_grain">Film Grain</string>
+    <string name="fx_desc_film_grain">Analog silver-halide grain texture with adjustable size and contrast.</string>
+    <string name="fx_vintage">Vintage</string>
+    <string name="fx_desc_vintage">Warm amber patina, lifted matte blacks, and classic optical softness.</string>
+    <string name="fx_retro">Retro</string>
+    <string name="fx_desc_retro">Split-tone cross-processing with subtle scanline character.</string>
+    <string name="fx_vignette">Vignette</string>
+    <string name="fx_desc_vignette">Custom colored edge darkening with radius, feather, and roundness.</string>
+    <string name="fx_chromatic_aberration">Chromatic Fringe</string>
+    <string name="fx_desc_chromatic_aberration">Radial optical dispersion fringing toward outer frame edges.</string>
+    <string name="fx_noise">Noise</string>
+    <string name="fx_desc_noise">Controllable fine monochrome or color sensor texture.</string>
+    <string name="fx_color_tint">Color Tint</string>
+    <string name="fx_desc_color_tint">Rich tinted atmosphere blended via custom compositing modes.</string>
+    <string name="fx_fade">Fade</string>
+    <string name="fx_desc_fade">Lifted matte shadows and soft filmic highlight rolloff.</string>
+
+    <!-- Param Labels -->
+    <string name="fx_param_intensity">Intensity</string>
+    <string name="fx_param_opacity">Opacity</string>
+    <string name="fx_param_radius">Radius</string>
+    <string name="fx_param_distance">Distance</string>
+    <string name="fx_param_angle">Angle</string>
+    <string name="fx_param_strength">Strength</string>
+    <string name="fx_param_feather">Feather</string>
+    <string name="fx_param_threshold">Threshold</string>
+    <string name="fx_param_mask_refinement">Mask Refine</string>
+    <string name="fx_param_center_x">Center X</string>
+    <string name="fx_param_center_y">Center Y</string>
+    <string name="fx_param_size">Size / Scale</string>
+    <string name="fx_param_blur">Blur Softness</string>
+    <string name="fx_param_color">FX Color</string>
+    <string name="fx_param_temperature">Temperature</string>
+    <string name="fx_param_tint">Tint</string>
+    <string name="fx_param_exposure">Exposure</string>
+    <string name="fx_param_contrast">Contrast</string>
+    <string name="fx_param_highlights">Highlights</string>
+    <string name="fx_param_shadows">Shadows</string>
+    <string name="fx_param_saturation">Saturation</string>
+    <string name="fx_param_vibrance">Vibrance</string>
+    <string name="fx_param_roundness">Roundness</string>
+    <string name="fx_param_red_offset">Red Offset</string>
+    <string name="fx_param_green_offset">Green Offset</string>
+    <string name="fx_param_blue_offset">Blue Offset</string>
+    <string name="fx_param_fade">Matte Fade</string>
+
+    <!-- Mask Engine -->
+    <string name="mask_tool_brush">Brush</string>
+    <string name="mask_tool_eraser">Eraser</string>
+    <string name="mask_tool_linear">Linear Grad</string>
+    <string name="mask_tool_radial">Radial Grad</string>
+    <string name="mask_brush_size">Brush Size</string>
+    <string name="mask_hardness">Hardness</string>
+    <string name="mask_flow">Flow</string>
+    <string name="mask_feather">Mask Feather</string>
+    <string name="mask_opacity">Mask Opacity</string>
+    <string name="mask_invert">Invert</string>
+    <string name="mask_clear">Clear</string>
+    <string name="mask_done">Done Mask</string>
+    <string name="mask_editing_badge">Mask Mode: Paint on Canvas</string>
+    <string name="fx_drag_center_hint">Drag on canvas to position FX light/focus center</string>
+
+    <!-- Project System & Blank Canvas Workspace -->
+    <string name="new_project_cta">New Project</string>
+    <string name="project_entry_title">Create or Open Project</string>
+    <string name="project_entry_subtitle">Start with a configurable blank canvas or import a .pxproj file</string>
+    <string name="project_opt_new_title">New Project</string>
+    <string name="project_opt_new_desc">Create a custom canvas size &amp; backdrop with non-destructive layers</string>
+    <string name="project_opt_import_title">Import Project</string>
+    <string name="project_opt_import_desc">Open a saved .pxproj project file with all layers, fonts &amp; FX</string>
+    <string name="project_opt_gallery_link">Or open a single photo directly from Gallery</string>
+
+    <string name="canvas_setup_title">Canvas Setup</string>
+    <string name="canvas_name_label">Project Name</string>
+    <string name="canvas_name_hint">Untitled Project</string>
+    <string name="canvas_preset_label">Canvas Aspect &amp; Preset</string>
+    <string name="canvas_preset_1_1">1:1</string>
+    <string name="canvas_preset_4_5">4:5</string>
+    <string name="canvas_preset_3_4">3:4</string>
+    <string name="canvas_preset_9_16">9:16</string>
+    <string name="canvas_preset_16_9">16:9</string>
+    <string name="canvas_preset_custom">Custom</string>
+    <string name="canvas_width_label">Width (px)</string>
+    <string name="canvas_height_label">Height (px)</string>
+    <string name="canvas_bg_label">Canvas Background</string>
+    <string name="canvas_bg_transparent">Transparent</string>
+    <string name="canvas_bg_dark">Obsidian</string>
+    <string name="canvas_bg_white">White</string>
+    <string name="canvas_bg_cream">Cream</string>
+    <string name="canvas_bg_custom">Custom Color</string>
+    <string name="canvas_create_cta">Create Blank Canvas</string>
+    <string name="canvas_apply_cta">Update Canvas</string>
+    <string name="canvas_invalid_dims">Enter valid width and height between 64 and 8192 px.</string>
+
+    <string name="ed_tool_import_image">Import</string>
+    <string name="empty_canvas_title">Blank Canvas Ready</string>
+    <string name="empty_canvas_dims_format">%1$d × %2$d px • %3$s</string>
+    <string name="empty_canvas_import_cta">Import Images</string>
+    <string name="empty_canvas_size_cta">Canvas Size</string>
+    <string name="empty_canvas_hint">Import one or multiple photos as independent layers, or add Text, Shapes &amp; Stickers.</string>
+    <string name="empty_canvas_start_designing">Start Designing on Empty Canvas</string>
+    <string name="empty_photo_blank_canvas_cta">Create Blank Canvas</string>
+    <string name="align_canvas_boundary">Boundary Lock</string>
+
+    <string name="import_images_added">%1$d image layer(s) added to project</string>
+    <string name="import_images_failed">Could not import selected image(s)</string>
+    <string name="project_save_cta">Save Project (.pxproj)</string>
+    <string name="project_canvas_size_cta">Canvas Size &amp; Background</string>
+    <string name="project_save_success">Saved project: %1$s</string>
+    <string name="project_save_workspace_success">Saved to Pixora workspace</string>
+    <string name="project_import_failed">Could not open project: %1$s</string>
+    <string name="project_import_warnings_title">Project Restored with Warnings</string>
+    <string name="projects_empty_state">No saved workspace projects yet. Tap New Project or Import Project to begin.</string>
+    <string name="projects_item_meta">%1$d × %2$d px • %3$d layer(s)</string>
+    <string name="projects_item_date_meta">Modified %1$s • %2$s</string>
+    <string name="projects_delete_confirm_title">Delete Saved Project?</string>
+    <string name="projects_delete_confirm_msg">Remove \"%1$s\" from your Pixora workspace?</string>
+    <string name="projects_delete_btn">Delete</string>
+
+    <!-- Export Choice, Save Project Dialog, Share & Recovery (Update 02) -->
+    <string name="pxproj_ext_badge">.pxproj</string>
+    <string name="export_choice_title">Export Creation</string>
+    <string name="export_choice_subtitle">Save an editable .pxproj package or export an image to Gallery</string>
+    <string name="export_choice_subtitle_with_doc">%1$s (%2$d × %3$d px)</string>
+    <string name="export_opt_project_title">Save as Project</string>
+    <string name="export_opt_project_desc">Save full editable layers, assets, fonts, FX stacks &amp; canvas settings</string>
+    <string name="export_opt_gallery_title">Save to Gallery</string>
+    <string name="export_opt_gallery_desc">Render PNG, JPG, or WEBP with resolution, DPI &amp; color space controls</string>
+
+    <string name="save_project_dialog_title">Save Editable Project</string>
+    <string name="cd_save_project_preview">Project thumbnail preview</string>
+    <string name="save_project_preserves_hint">Includes canvas config, all layers, masks, custom fonts &amp; assets</string>
+    <string name="save_project_location_label">Save Location</string>
+    <string name="save_dest_workspace_title">App Workspace</string>
+    <string name="save_dest_workspace_sub">Fast library access</string>
+    <string name="save_dest_device_title">Device Folder</string>
+    <string name="save_dest_device_sub">Choose via Files (SAF)</string>
+    <string name="save_project_confirm">Save .pxproj</string>
+    <string name="save_project_verify_failed">Saved project verification failed.</string>
+
+    <string name="project_action_share">Share</string>
+    <string name="project_share_text">PIXORA editable project: %1$s (.pxproj)</string>
+    <string name="project_share_chooser_title">Share .pxproj Project</string>
+
+    <string name="recovery_dialog_title">Recover Unsaved Draft?</string>
+    <string name="recovery_dialog_message">Found an auto-saved draft for \"%1$s\" (%2$d × %3$d px, %4$d layers) saved at %5$s. Restore where you left off?</string>
+    <string name="recovery_action_restore">Recover Draft</string>
+    <string name="recovery_action_discard">Discard</string>
+
+    <string name="cd_project_thumbnail">Saved project thumbnail</string>
+    <string name="cd_project_share">Share project file</string>
+    <string name="cd_project_more">Project actions</string>
+    <string name="project_action_open">Open in Editor</string>
+    <string name="project_action_rename">Rename</string>
+    <string name="project_action_duplicate">Duplicate</string>
+    <string name="project_action_export_pxproj">Save .pxproj Copy…</string>
+    <string name="project_action_export_image">Export Image to Gallery</string>
+    <string name="project_action_delete">Delete</string>
+    <string name="project_rename_title">Rename Project</string>
+    <string name="project_rename_hint">Enter project name</string>
+    <string name="project_renamed_success">Renamed project to \"%1$s\"</string>
+    <string name="project_duplicated_success">Created copy of \"%1$s\"</string>
+    <string name="project_export_copied_success">Exported %1$s.pxproj successfully</string>
+</resources>
