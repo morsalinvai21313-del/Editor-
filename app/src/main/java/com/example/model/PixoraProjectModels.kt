@@ -7,8 +7,17 @@ import java.util.UUID
 
 object PixoraProjectConstants {
     const val CURRENT_PROJECT_VERSION = 2
+    const val MIN_SUPPORTED_PROJECT_VERSION = 1
     const val PROJECT_FILE_EXTENSION = "pxproj"
+    const val PIXPRJ_FILE_EXTENSION = "pixprj"
     const val LEGACY_FILE_EXTENSION = "pixora"
+    val SUPPORTED_PROJECT_EXTENSIONS = setOf(
+        PROJECT_FILE_EXTENSION,
+        PIXPRJ_FILE_EXTENSION,
+        LEGACY_FILE_EXTENSION
+    )
+    const val MIN_CANVAS_DIMENSION = 16
+    const val MAX_CANVAS_DIMENSION = 16384
     const val PROJECT_MIME_TYPE = "application/octet-stream"
     const val PROJECT_ZIP_MIME_TYPE = "application/zip"
     const val SCHEMA_ID = "pixora.project.v2"
@@ -73,7 +82,8 @@ data class PixoraProjectDocument(
     val snapshot: EditorSnapshot = EditorSnapshot(),
     val fontsUsed: List<PixoraFontRecord> = emptyList(),
     val createdAtMillis: Long = System.currentTimeMillis(),
-    val updatedAtMillis: Long = System.currentTimeMillis()
+    val updatedAtMillis: Long = System.currentTimeMillis(),
+    val extraMetadataJson: String? = null
 )
 
 data class PixoraProjectSummary(

@@ -24,6 +24,10 @@ import kotlin.math.sin
 
 object ShapeEffectRenderer {
 
+    private fun isOpenVector(layer: ShapeOverlayLayer): Boolean =
+        layer.type.isLine ||
+            (layer.useCustomVectorPath && layer.vectorPath != null && layer.vectorPath.subpaths.all { !it.closed })
+
     fun drawOuterGlow(
         canvas: Canvas,
         path: Path,
@@ -32,18 +36,27 @@ object ShapeEffectRenderer {
     ) {
         val g = layer.glow
         if (!g.outerEnabled || g.outerOpacity <= 0.01f) return
+        val isOpen = isOpenVector(layer)
+        val strokePx = if (isOpen) max(layer.strokeWidth * unitScale, 4f) else layer.strokeWidth * unitScale
+        val effFillOpacity = (layer.opacity * layer.fillOpacity).coerceIn(0f, 1f)
+        val effStrokeOpacity = (layer.opacity * layer.strokeOpacity).coerceIn(0f, 1f)
+        val hasVisibleFill = !isOpen && effFillOpacity > 0.005f
+        val hasVisibleStroke = (isOpen || strokePx > 0.3f) && effStrokeOpacity > 0.005f
+        if (!hasVisibleFill && !hasVisibleStroke) return
+
+        val strokeOnly = !hasVisibleFill && hasVisibleStroke
+        val effectiveOpacity = if (hasVisibleFill) effFillOpacity else effStrokeOpacity
         val radiusPx = (g.outerRadius * unitScale).coerceAtLeast(1.2f)
-        val alpha = (g.outerOpacity * g.outerIntensity * layer.opacity).coerceIn(0.05f, 1f)
-        val isLine = layer.type.isLine
+        val alpha = (g.outerOpacity * g.outerIntensity * effectiveOpacity).coerceIn(0.05f, 1f)
         val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = ColorStudioManager.withAlpha(g.outerColor, alpha)
-            style = if (isLine) Paint.Style.STROKE else Paint.Style.FILL_AND_STROKE
-            strokeWidth = if (isLine) max(layer.strokeWidth * unitScale, 4f) + radiusPx * 0.45f else radiusPx * 0.35f
+            style = if (strokeOnly) Paint.Style.STROKE else Paint.Style.FILL_AND_STROKE
+            strokeWidth = if (strokeOnly) max(strokePx, 2f) + radiusPx * 0.45f else radiusPx * 0.35f
             strokeJoin = Paint.Join.ROUND
             strokeCap = Paint.Cap.ROUND
             maskFilter = BlurMaskFilter(radiusPx, BlurMaskFilter.Blur.OUTER)
         }
-        if (isLine) {
+        if (strokeOnly) {
             GradientShaderBuilder.applyStrokeStyle(glowPaint, layer.strokeStyle, glowPaint.strokeWidth)
         }
         canvas.drawPath(path, glowPaint)
@@ -62,9 +75,18 @@ object ShapeEffectRenderer {
         unitScale: Float,
         layer: ShapeOverlayLayer
     ) {
+        val isOpen = isOpenVector(layer)
+        val strokePx = if (isOpen) max(layer.strokeWidth * unitScale, 4f) else layer.strokeWidth * unitScale
+        val effFillOpacity = (layer.opacity * layer.fillOpacity).coerceIn(0f, 1f)
+        val effStrokeOpacity = (layer.opacity * layer.strokeOpacity).coerceIn(0f, 1f)
+        val hasVisibleFill = !isOpen && effFillOpacity > 0.005f
+        val hasVisibleStroke = (isOpen || strokePx > 0.3f) && effStrokeOpacity > 0.005f
+        if (!hasVisibleFill && !hasVisibleStroke) return
+        val effectiveOpacity = if (hasVisibleFill) effFillOpacity else effStrokeOpacity
+
         // Outer Bevel (renders sculpted 3D bevel collar outside shape contour before main fill)
         val bevel = layer.bevel
-        if (bevel.enabled && !bevel.isInnerBevel && !layer.type.isLine) {
+        if (bevel.enabled && !bevel.isInnerBevel && !isOpen) {
             val rad = layer.emboss.lightDirectionDegrees * (PI / 180.0)
             val lx = cos(rad).toFloat()
             val ly = sin(rad).toFloat()
@@ -77,7 +99,7 @@ object ShapeEffectRenderer {
                 strokeJoin = Paint.Join.ROUND
                 color = ColorStudioManager.withAlpha(
                     layer.emboss.highlightColor,
-                    (bevel.highlightIntensity * layer.opacity).coerceIn(0.05f, 1f)
+                    (bevel.highlightIntensity * effectiveOpacity).coerceIn(0.05f, 1f)
                 )
                 maskFilter = BlurMaskFilter((depthPx * 0.6f).coerceAtLeast(0.8f), BlurMaskFilter.Blur.NORMAL)
             }
@@ -92,7 +114,7 @@ object ShapeEffectRenderer {
                 strokeJoin = Paint.Join.ROUND
                 color = ColorStudioManager.withAlpha(
                     layer.emboss.shadowColor,
-                    (bevel.shadowIntensity * layer.opacity).coerceIn(0.05f, 1f)
+                    (bevel.shadowIntensity * effectiveOpacity).coerceIn(0.05f, 1f)
                 )
                 maskFilter = BlurMaskFilter((depthPx * 0.6f).coerceAtLeast(0.8f), BlurMaskFilter.Blur.NORMAL)
             }
@@ -104,18 +126,22 @@ object ShapeEffectRenderer {
 
         // Emboss OUTER_SHADOW mode
         if (layer.emboss.mode == ShapeEmbossMode.OUTER_SHADOW) {
+            val strokeOnly = !hasVisibleFill && hasVisibleStroke
             val rad = layer.emboss.lightDirectionDegrees * (PI / 180.0)
             val stepPx = (layer.emboss.depth * unitScale * 0.7f).coerceAtLeast(1f)
             val dx = -cos(rad).toFloat() * stepPx
             val dy = -sin(rad).toFloat() * stepPx
             val outPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = if (layer.type.isLine) Paint.Style.STROKE else Paint.Style.FILL
-                strokeWidth = max(layer.strokeWidth * unitScale, 4f)
+                style = if (strokeOnly) Paint.Style.STROKE else Paint.Style.FILL
+                strokeWidth = max(strokePx, 2f)
                 color = ColorStudioManager.withAlpha(
                     layer.emboss.shadowColor,
-                    (layer.emboss.lightIntensity * layer.opacity).coerceIn(0.1f, 1f)
+                    (layer.emboss.lightIntensity * effectiveOpacity).coerceIn(0.1f, 1f)
                 )
                 maskFilter = BlurMaskFilter((stepPx * 1.1f).coerceAtLeast(1f), BlurMaskFilter.Blur.OUTER)
+            }
+            if (strokeOnly) {
+                GradientShaderBuilder.applyStrokeStyle(outPaint, layer.strokeStyle, outPaint.strokeWidth)
             }
             canvas.save()
             canvas.translate(dx, dy)
@@ -133,24 +159,34 @@ object ShapeEffectRenderer {
         val ext = layer.extrusion3d
         if (!ext.enabled || ext.depth <= 0.5f) return
 
+        val isOpen = isOpenVector(layer)
+        val strokePx = if (isOpen) max(layer.strokeWidth * unitScale, 4f) else layer.strokeWidth * unitScale
+        val effFillOpacity = (layer.opacity * layer.fillOpacity).coerceIn(0f, 1f)
+        val effStrokeOpacity = (layer.opacity * layer.strokeOpacity).coerceIn(0f, 1f)
+        val hasVisibleFill = !isOpen && effFillOpacity > 0.005f
+        val hasVisibleStroke = (isOpen || strokePx > 0.3f) && effStrokeOpacity > 0.005f
+        if (!hasVisibleFill && !hasVisibleStroke) return
+
+        val strokeOnly = !hasVisibleFill && hasVisibleStroke
+        val effectiveOpacity = if (hasVisibleFill) effFillOpacity else effStrokeOpacity
+
         val rad = ext.angleDegrees * (PI / 180.0)
         val dirX = cos(rad).toFloat()
         val dirY = sin(rad).toFloat()
         val depthPx = (ext.depth * unitScale).coerceIn(1f, 80f)
         val steps = depthPx.roundToInt().coerceIn(3, 28)
-        val isLine = layer.type.isLine
-        val lineStroke = max(layer.strokeWidth * unitScale, 4f)
+        val lineStroke = max(strokePx, 4f)
 
         // 3D floor shadow
         if (ext.shadowEnabled && ext.shadowDepth > 0.5f) {
             val sdPx = ext.shadowDepth * unitScale
             val sPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = if (isLine) Paint.Style.STROKE else Paint.Style.FILL
+                style = if (strokeOnly) Paint.Style.STROKE else Paint.Style.FILL
                 strokeWidth = lineStroke
-                color = ColorStudioManager.withAlpha(0xAA000000.toInt(), layer.opacity * 0.72f)
+                color = ColorStudioManager.withAlpha(0xAA000000.toInt(), effectiveOpacity * 0.72f)
                 maskFilter = BlurMaskFilter((sdPx * 0.65f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
             }
-            if (isLine) GradientShaderBuilder.applyStrokeStyle(sPaint, layer.strokeStyle, lineStroke)
+            if (strokeOnly) GradientShaderBuilder.applyStrokeStyle(sPaint, layer.strokeStyle, lineStroke)
             canvas.save()
             canvas.translate(dirX * (depthPx + sdPx * 0.65f), dirY * (depthPx + sdPx * 0.65f))
             canvas.drawPath(path, sPaint)
@@ -159,15 +195,15 @@ object ShapeEffectRenderer {
 
         // Stepped directional extrusion with directional depth shading
         val extPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = if (isLine) Paint.Style.STROKE else Paint.Style.FILL
+            style = if (strokeOnly) Paint.Style.STROKE else Paint.Style.FILL
             strokeWidth = lineStroke
         }
-        if (isLine) GradientShaderBuilder.applyStrokeStyle(extPaint, layer.strokeStyle, lineStroke)
+        if (strokeOnly) GradientShaderBuilder.applyStrokeStyle(extPaint, layer.strokeStyle, lineStroke)
 
         for (i in steps downTo 1) {
             val t = i.toFloat() / steps.toFloat()
             val shade = darkenColor(ext.colorInt, 0.68f + 0.32f * (1f - t))
-            extPaint.color = ColorStudioManager.withAlpha(shade, layer.opacity)
+            extPaint.color = ColorStudioManager.withAlpha(shade, effectiveOpacity)
             canvas.save()
             canvas.translate(dirX * depthPx * t, dirY * depthPx * t)
             canvas.drawPath(path, extPaint)
@@ -177,13 +213,14 @@ object ShapeEffectRenderer {
         // Specular 3D rim highlight
         if (ext.highlightIntensity > 0.02f) {
             val hiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = if (isLine) Paint.Style.STROKE else Paint.Style.FILL
+                style = if (strokeOnly) Paint.Style.STROKE else Paint.Style.FILL
                 strokeWidth = lineStroke
                 color = ColorStudioManager.withAlpha(
                     ext.highlightColor,
-                    (ext.highlightIntensity * layer.opacity).coerceIn(0f, 1f)
+                    (ext.highlightIntensity * effectiveOpacity).coerceIn(0f, 1f)
                 )
             }
+            if (strokeOnly) GradientShaderBuilder.applyStrokeStyle(hiPaint, layer.strokeStyle, lineStroke)
             canvas.save()
             canvas.translate(-dirX * unitScale * 1.5f, -dirY * unitScale * 1.5f)
             canvas.drawPath(path, hiPaint)
@@ -198,7 +235,8 @@ object ShapeEffectRenderer {
         unitScale: Float,
         layer: ShapeOverlayLayer
     ) {
-        if (layer.type.isLine) return
+        val effFillOpacity = (layer.opacity * layer.fillOpacity).coerceIn(0f, 1f)
+        if (isOpenVector(layer) || effFillOpacity <= 0.005f) return
         val s = layer.surface
         val hasEmbossInterior = layer.emboss.mode != ShapeEmbossMode.NONE &&
             layer.emboss.mode != ShapeEmbossMode.OUTER_SHADOW
@@ -223,7 +261,7 @@ object ShapeEffectRenderer {
 
         // A. Gradient Depth (3D spherical/directional shading across shape face)
         if (s.gradientDepthIntensity > 0.02f) {
-            val gi = (s.gradientDepthIntensity * layer.opacity).coerceIn(0f, 1f)
+            val gi = (s.gradientDepthIntensity * effFillOpacity).coerceIn(0f, 1f)
             val startColor = ColorStudioManager.withAlpha(s.highlightColor, gi * 0.42f)
             val endColor = ColorStudioManager.withAlpha(Color.BLACK, gi * 0.48f)
             val gradPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -242,7 +280,7 @@ object ShapeEffectRenderer {
 
         // B. Soft Lighting (radial ambient light cone offset toward light direction)
         if (s.softLightingIntensity > 0.02f) {
-            val si = (s.softLightingIntensity * layer.opacity).coerceIn(0f, 1f)
+            val si = (s.softLightingIntensity * effFillOpacity).coerceIn(0f, 1f)
             val lightX = bounds.centerX() - dx * bounds.width() * 0.25f
             val lightY = bounds.centerY() - dy * bounds.height() * 0.25f
             val r = max(bounds.width(), bounds.height()) * 0.72f
@@ -265,7 +303,7 @@ object ShapeEffectRenderer {
 
         // C. Metallic Effect (anisotropic multi-band specular reflection + contrast)
         if (s.metallicIntensity > 0.02f) {
-            val mi = (s.metallicIntensity * layer.opacity).coerceIn(0f, 1f)
+            val mi = (s.metallicIntensity * effFillOpacity).coerceIn(0f, 1f)
             val metalMatrix = Matrix().apply {
                 setRotate(s.directionalLightDegrees + 25f, bounds.centerX(), bounds.centerY())
             }
@@ -290,7 +328,7 @@ object ShapeEffectRenderer {
 
         // D. Glass Effect (frosted surface sheen + top crescent specular reflection + crisp edge)
         if (s.glassIntensity > 0.02f) {
-            val gl = (s.glassIntensity * layer.opacity).coerceIn(0f, 1f)
+            val gl = (s.glassIntensity * effFillOpacity).coerceIn(0f, 1f)
             val glassShade = LinearGradient(
                 bounds.left,
                 bounds.top,
@@ -337,7 +375,7 @@ object ShapeEffectRenderer {
 
         // E. Directional Highlight Rim
         if (s.highlightIntensity > 0.02f) {
-            val hiAlpha = (s.highlightIntensity * layer.opacity).coerceIn(0f, 1f)
+            val hiAlpha = (s.highlightIntensity * effFillOpacity).coerceIn(0f, 1f)
             val rimStroke = (4.5f * unitScale).coerceAtLeast(2f)
             val hiRim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
@@ -354,12 +392,12 @@ object ShapeEffectRenderer {
         // F. Inner Glow
         if (hasInnerGlow) {
             val ig = layer.glow
-            drawSilhouetteInnerGlow(canvas, path, bounds, unitScale, layer.opacity, ig.innerColor, ig.innerRadius, ig.innerIntensity * ig.innerOpacity)
+            drawSilhouetteInnerGlow(canvas, path, bounds, unitScale, effFillOpacity, ig.innerColor, ig.innerRadius, ig.innerIntensity * ig.innerOpacity)
         }
 
         // G. Emboss / Engrave / Inner Shadow / Bevel relief pass via alpha silhouette
         if (hasEmbossInterior || hasInnerBevel || hasInnerShadow) {
-            drawSilhouetteRelief(canvas, path, bounds, unitScale, layer, hasInnerBevel, hasInnerShadow)
+            drawSilhouetteRelief(canvas, path, bounds, unitScale, layer, effFillOpacity, hasInnerBevel, hasInnerShadow)
         }
 
         canvas.restore()
@@ -399,6 +437,7 @@ object ShapeEffectRenderer {
         bounds: RectF,
         unitScale: Float,
         layer: ShapeOverlayLayer,
+        effFillOpacity: Float,
         includeInnerBevel: Boolean,
         includeInnerShadow: Boolean = false
     ) {
@@ -427,7 +466,7 @@ object ShapeEffectRenderer {
             val lx = cos(rad).toFloat() * stepPx * sign
             val ly = sin(rad).toFloat() * stepPx * sign
 
-            val reliefAlpha = (em.lightIntensity * em.reliefStrength * layer.opacity).coerceIn(0.08f, 1f)
+            val reliefAlpha = (em.lightIntensity * em.reliefStrength * effFillOpacity).coerceIn(0.08f, 1f)
             val shadowAlpha = (reliefAlpha * (0.65f + em.surfaceContrast * 0.35f)).coerceIn(0.08f, 1f)
             val blurPx = (stepPx * (1.2f - em.surfaceContrast * 0.55f)).coerceAtLeast(0.8f)
 
@@ -448,7 +487,7 @@ object ShapeEffectRenderer {
                 rCanvas, scratch, w, h,
                 dx, dy,
                 ish.colorInt,
-                (ish.opacity * layer.opacity).coerceIn(0.05f, 1f),
+                (ish.opacity * effFillOpacity).coerceIn(0.05f, 1f),
                 blurPx
             )
         }
@@ -465,14 +504,14 @@ object ShapeEffectRenderer {
                 rCanvas, scratch, w, h,
                 -lx, -ly,
                 em.highlightColor,
-                (bevel.highlightIntensity * layer.opacity).coerceIn(0.05f, 1f),
+                (bevel.highlightIntensity * effFillOpacity).coerceIn(0.05f, 1f),
                 blurPx
             )
             paintDirectionalReliefEdge(
                 rCanvas, scratch, w, h,
                 lx, ly,
                 em.shadowColor,
-                (bevel.shadowIntensity * layer.opacity).coerceIn(0.05f, 1f),
+                (bevel.shadowIntensity * effFillOpacity).coerceIn(0.05f, 1f),
                 blurPx
             )
         }

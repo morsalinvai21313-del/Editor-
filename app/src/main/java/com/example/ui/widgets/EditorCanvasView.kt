@@ -235,6 +235,40 @@ class EditorCanvasView @JvmOverloads constructor(
         return CanvasCoordinateMapper.buildViewToDocumentMatrix(w, h, getImageDisplayRect())
     }
 
+    fun mapDocumentPointToView(
+        docX: Float,
+        docY: Float,
+        docWidth: Int = originalWidth,
+        docHeight: Int = originalHeight
+    ): android.graphics.PointF {
+        return CanvasCoordinateMapper.mapDocumentPointToScreen(
+            docX = docX,
+            docY = docY,
+            docWidth = docWidth.coerceAtLeast(1).toFloat(),
+            docHeight = docHeight.coerceAtLeast(1).toFloat(),
+            viewImageRect = getImageDisplayRect()
+        )
+    }
+
+    fun mapViewPointToDocument(
+        viewX: Float,
+        viewY: Float,
+        docWidth: Int = originalWidth,
+        docHeight: Int = originalHeight
+    ): android.graphics.PointF {
+        return CanvasCoordinateMapper.mapScreenPointToDocument(
+            screenX = viewX,
+            screenY = viewY,
+            docWidth = docWidth.coerceAtLeast(1).toFloat(),
+            docHeight = docHeight.coerceAtLeast(1).toFloat(),
+            viewImageRect = getImageDisplayRect()
+        )
+    }
+
+    fun getCurrentZoomFactor(): Float = currentZoomFactor
+
+    fun getCurrentPanOffset(): Pair<Float, Float> = panX to panY
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         recomputeFitScale()

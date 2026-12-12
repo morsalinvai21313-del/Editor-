@@ -339,11 +339,12 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                         showProjectLoadWarningsDialog(report.warnings)
                     }
                 }.onFailure { err ->
-                    Snackbar.make(
-                        binding.root,
-                        getString(R.string.project_import_failed, err.message ?: "Error"),
-                        Snackbar.LENGTH_LONG
-                    ).show()
+                    val detail = err.message?.takeIf { it.isNotBlank() } ?: "Corrupted or unsupported project file"
+                    MaterialAlertDialogBuilder(this@EditorActivity)
+                        .setTitle(R.string.project_import_error_title)
+                        .setMessage(getString(R.string.project_import_failed, detail))
+                        .setPositiveButton(R.string.dialog_ok, null)
+                        .show()
                 }
             }
             return
@@ -985,6 +986,9 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                 state.activeTool == EditorToolType.TRANSFORM ||
                 state.activeTool == EditorToolType.LAYERS ||
                 (state.activeTool == null && state.selectedOverlayLayerId != null)
+            val (docW, docH) = state.outputDimensions().let { (ow, oh) ->
+                if (ow > 0 && oh > 0) ow to oh else state.originalWidth.coerceAtLeast(1) to state.originalHeight.coerceAtLeast(1)
+            }
             binding.overlayCanvas.setState(
                 bounds = bounds,
                 newSnapshot = state.workingSnapshot,
@@ -992,8 +996,8 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                 showSelection = showSelection,
                 isEyedropper = state.isEyedropperActive,
                 bitmapForSampling = displayBitmap,
-                documentWidth = state.originalWidth.coerceAtLeast(1),
-                documentHeight = state.originalHeight.coerceAtLeast(1),
+                documentWidth = docW,
+                documentHeight = docH,
                 activeVectorToolMode = state.vectorToolMode,
                 activeVectorSubpathIndex = state.selectedVectorSubpathIndex,
                 activeVectorPointIndex = state.selectedVectorPointIndex

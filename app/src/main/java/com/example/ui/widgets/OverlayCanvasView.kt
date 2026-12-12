@@ -266,14 +266,14 @@ class OverlayCanvasView @JvmOverloads constructor(
             snapshot.isOverlayVisibleInHierarchy(id) &&
                 snapshot.getLayerBlendMode(id) != LayerBlendMode.NORMAL
         }
+
+        canvas.save()
+        canvas.clipRect(imageRect)
         if (hasBlendedOverlay) {
             sampleSourceBitmap?.takeIf { !it.isRecycled }?.let { backdrop ->
                 canvas.drawBitmap(backdrop, null, imageRect, null)
             }
         }
-
-        canvas.save()
-        canvas.clipRect(imageRect)
         hitBoxes = ImageOverlayRenderer.drawOverlays(
             context = context,
             canvas = canvas,

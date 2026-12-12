@@ -2389,11 +2389,23 @@ class EditorViewModel : ViewModel() {
 
     // --- Canvas Direct Overlay Interaction & Universal Object Transform ---
 
-    private fun effectiveDocWidth(state: EditorUiState): Int =
-        state.originalWidth.takeIf { it > 0 } ?: 1080
+    private fun effectiveDocWidth(state: EditorUiState): Int {
+        if (state.originalWidth <= 0 || state.originalHeight <= 0) return 1080
+        return ImageTransformManager.computeOutputDimensions(
+            originalWidth = state.originalWidth,
+            originalHeight = state.originalHeight,
+            transform = state.workingSnapshot.transform
+        ).first
+    }
 
-    private fun effectiveDocHeight(state: EditorUiState): Int =
-        state.originalHeight.takeIf { it > 0 } ?: 1080
+    private fun effectiveDocHeight(state: EditorUiState): Int {
+        if (state.originalWidth <= 0 || state.originalHeight <= 0) return 1080
+        return ImageTransformManager.computeOutputDimensions(
+            originalWidth = state.originalWidth,
+            originalHeight = state.originalHeight,
+            transform = state.workingSnapshot.transform
+        ).second
+    }
 
     fun selectOverlayLayer(layerId: String) {
         if (_uiState.value.activeTool == null) {

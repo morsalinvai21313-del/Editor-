@@ -38,6 +38,52 @@ object CanvasCoordinateMapper {
         return inverse
     }
 
+    fun mapDocumentPointToScreen(
+        docX: Float,
+        docY: Float,
+        docWidth: Float,
+        docHeight: Float,
+        viewImageRect: RectF
+    ): PointF {
+        val pt = floatArrayOf(docX, docY)
+        buildDocumentToViewMatrix(docWidth, docHeight, viewImageRect).mapPoints(pt)
+        return PointF(pt[0], pt[1])
+    }
+
+    fun mapScreenPointToDocument(
+        screenX: Float,
+        screenY: Float,
+        docWidth: Float,
+        docHeight: Float,
+        viewImageRect: RectF
+    ): PointF {
+        val pt = floatArrayOf(screenX, screenY)
+        buildViewToDocumentMatrix(docWidth, docHeight, viewImageRect).mapPoints(pt)
+        return PointF(pt[0], pt[1])
+    }
+
+    fun mapDocumentRectToScreen(
+        docRect: RectF,
+        docWidth: Float,
+        docHeight: Float,
+        viewImageRect: RectF
+    ): RectF {
+        val mapped = RectF()
+        buildDocumentToViewMatrix(docWidth, docHeight, viewImageRect).mapRect(mapped, docRect)
+        return mapped
+    }
+
+    fun mapScreenRectToDocument(
+        screenRect: RectF,
+        docWidth: Float,
+        docHeight: Float,
+        viewImageRect: RectF
+    ): RectF {
+        val mapped = RectF()
+        buildViewToDocumentMatrix(docWidth, docHeight, viewImageRect).mapRect(mapped, screenRect)
+        return mapped
+    }
+
     fun screenToNormalized(screenX: Float, screenY: Float, viewImageRect: RectF): PointF {
         val w = viewImageRect.width().coerceAtLeast(1f)
         val h = viewImageRect.height().coerceAtLeast(1f)

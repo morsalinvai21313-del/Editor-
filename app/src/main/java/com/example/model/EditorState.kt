@@ -369,7 +369,8 @@ data class EditorSnapshot(
     val overlayOrder: List<String> = emptyList(),
     val snappingEnabled: Boolean = true,
     val constrainToCanvas: Boolean = true,
-    val flattenedImagePath: String? = null
+    val flattenedImagePath: String? = null,
+    val extraFieldsJson: String? = null
 ) {
     fun hasOverlays(): Boolean =
         textLayers.isNotEmpty() ||

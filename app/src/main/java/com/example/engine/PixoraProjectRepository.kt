@@ -71,21 +71,29 @@ import com.example.model.VisualEffectType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
 import java.util.zip.ZipEntry
+import java.util.zip.ZipException
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+class PixoraProjectValidationException(
+    message: String,
+    cause: Throwable? = null
+) : IllegalArgumentException(message, cause)
 
 object PixoraProjectRepository {
 
@@ -101,6 +109,28 @@ object PixoraProjectRepository {
     private const val DIR_FONTS = "fonts/"
     private const val THUMB_MAX_DIM = 480
     private const val MAX_EMBEDDED_ASSET_BYTES = 24L * 1024L * 1024L
+
+    private val KNOWN_ROOT_KEYS = setOf(
+        "schema", "format", "projectId", "projectName", "projectVersion", "version",
+        "isBlankCanvas", "canvasWidth", "width", "canvasHeight", "height",
+        "canvasBackgroundColor", "backgroundColor", "isTransparentCanvas", "transparentCanvas",
+        "sourceUriString", "sourceDrawableRes", "cachedSourceFilePath",
+        "createdAtMillis", "updatedAtMillis", "fontsUsed", "snapshot",
+        "assetEntries", "fontEntries", "embeddedAssets"
+    )
+
+    private val KNOWN_SNAPSHOT_KEYS = setOf(
+        "transform", "adjustments", "filter", "effects", "effectStack", "background",
+        "imageLayerVisible", "imageLayerBlendMode", "imageLayerLockMode", "backgroundLockMode",
+        "snappingEnabled", "constrainToCanvas", "flattenedImagePath",
+        "textLayers", "shapeLayers", "stickerLayers", "imageOverlays", "mergedLayers",
+        "groups", "overlayOrder"
+    )
+
+    private val SNAPSHOT_ARRAY_KEYS = listOf(
+        "effectStack", "textLayers", "shapeLayers", "stickerLayers",
+        "imageOverlays", "mergedLayers", "groups", "overlayOrder"
+    )
 
     fun fromEditorDocument(
         context: Context?,
@@ -146,7 +176,7 @@ object PixoraProjectRepository {
             val dir = workspaceDir(context)
             val safeId = sanitizeId(project.projectId)
             val file = File(dir, "$safeId.${PixoraProjectConstants.PROJECT_FILE_EXTENSION}")
-            val thumbBytes = writePxprojArchiveToFile(
+            val thumbBytes = writeProjectArchiveToFile(
                 context = context,
                 project = project,
                 targetFile = file,
@@ -161,6 +191,48 @@ object PixoraProjectRepository {
                 legacyFile.delete()
             }
             file
+        }
+    }
+
+    suspend fun saveProjectToPixprjFile(
+        context: Context,
+        project: PixoraProjectDocument,
+        targetFile: File,
+        embedLocalAssets: Boolean = true
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val resolvedTarget = if (targetFile.extension.equals(PixoraProjectConstants.PIXPRJ_FILE_EXTENSION, ignoreCase = true)) {
+                targetFile
+            } else {
+                File(
+                    targetFile.parentFile ?: context.filesDir,
+                    "${targetFile.nameWithoutExtension.ifBlank { sanitizeId(project.projectId) }}.${PixoraProjectConstants.PIXPRJ_FILE_EXTENSION}"
+                )
+            }
+            writeProjectArchiveToFile(
+                context = context,
+                project = project,
+                targetFile = resolvedTarget,
+                embedLocalAssets = embedLocalAssets
+            )
+            resolvedTarget
+        }
+    }
+
+    suspend fun saveProjectToFile(
+        context: Context,
+        project: PixoraProjectDocument,
+        targetFile: File,
+        embedLocalAssets: Boolean = true
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            writeProjectArchiveToFile(
+                context = context,
+                project = project,
+                targetFile = targetFile,
+                embedLocalAssets = embedLocalAssets
+            )
+            targetFile
         }
     }
 
@@ -214,15 +286,20 @@ object PixoraProjectRepository {
             require(src.exists() && src.length() > 0L) { "Project file not found" }
             val shareDir = File(context.cacheDir, SHARED_PROJECTS_DIR).apply { if (!exists()) mkdirs() }
             val safeName = sanitizeExportFileName(projectName).ifBlank { "pixora_project" }
-            val dest = File(shareDir, "$safeName.${PixoraProjectConstants.PROJECT_FILE_EXTENSION}")
+            val outExt = if (src.extension.equals(PixoraProjectConstants.PIXPRJ_FILE_EXTENSION, ignoreCase = true)) {
+                PixoraProjectConstants.PIXPRJ_FILE_EXTENSION
+            } else {
+                PixoraProjectConstants.PROJECT_FILE_EXTENSION
+            }
+            val dest = File(shareDir, "$safeName.$outExt")
             if (isZipArchive(src)) {
                 src.copyTo(dest, overwrite = true)
             } else {
-                // Upgrade legacy .pixora on the fly to shareable .pxproj
+                // Upgrade legacy .pixora on the fly to shareable project archive
                 val loaded = loadProjectWithReportFromFile(context, src).getOrThrow()
-                writePxprojArchiveToFile(context, loaded.document, dest, embedLocalAssets = true)
+                writeProjectArchiveToFile(context, loaded.document, dest, embedLocalAssets = true)
             }
-            check(dest.exists() && dest.length() > 0L) { "Unable to prepare shareable .pxproj" }
+            check(dest.exists() && dest.length() > 0L) { "Unable to prepare shareable .$outExt" }
             dest
         }
     }
@@ -233,7 +310,7 @@ object PixoraProjectRepository {
     ): Result<PixoraProjectLoadResult> = withContext(Dispatchers.IO) {
         runCatching {
             val tempDir = File(context.cacheDir, "pxproj_import_tmp").apply { if (!exists()) mkdirs() }
-            val tempFile = File(tempDir, "import_${UUID.randomUUID()}.pxproj")
+            val tempFile = File(tempDir, "import_${UUID.randomUUID()}.pixprj")
             try {
                 val copied = context.contentResolver.openInputStream(uri)?.use { input ->
                     FileOutputStream(tempFile).use { out ->
@@ -241,8 +318,10 @@ object PixoraProjectRepository {
                         out.flush()
                         n
                     }
-                } ?: throw IllegalStateException("Unable to read selected project file")
-                check(copied > 0L && tempFile.length() > 0L) { "Selected project file is empty" }
+                } ?: throw PixoraProjectValidationException("Unable to read selected project file.")
+                if (copied <= 0L || tempFile.length() <= 0L) {
+                    throw PixoraProjectValidationException("Selected project file is empty.")
+                }
                 loadProjectWithReportFromFileInternal(context, tempFile)
             } finally {
                 tempFile.delete()
@@ -273,20 +352,22 @@ object PixoraProjectRepository {
         val dir = File(context.filesDir, PROJECTS_DIR_NAME)
         if (!dir.exists()) return@withContext emptyList()
         val files = dir.listFiles { f ->
-            f.isFile && (
-                f.extension.equals(PixoraProjectConstants.PROJECT_FILE_EXTENSION, ignoreCase = true) ||
-                    f.extension.equals(PixoraProjectConstants.LEGACY_FILE_EXTENSION, ignoreCase = true)
-                )
+            f.isFile && f.extension.lowercase() in PixoraProjectConstants.SUPPORTED_PROJECT_EXTENSIONS
         } ?: return@withContext emptyList()
 
         val summaries = mutableMapOf<String, PixoraProjectSummary>()
-        files.sortedByDescending { it.extension.equals(PixoraProjectConstants.PROJECT_FILE_EXTENSION, ignoreCase = true) }
-            .forEach { file ->
-                val summary = readSummaryFromFile(context, file) ?: return@forEach
-                if (!summaries.containsKey(summary.projectId)) {
-                    summaries[summary.projectId] = summary
-                }
+        files.sortedByDescending { f ->
+            when (f.extension.lowercase()) {
+                PixoraProjectConstants.PROJECT_FILE_EXTENSION -> 3
+                PixoraProjectConstants.PIXPRJ_FILE_EXTENSION -> 2
+                else -> 1
             }
+        }.forEach { file ->
+            val summary = readSummaryFromFile(context, file) ?: return@forEach
+            if (!summaries.containsKey(summary.projectId)) {
+                summaries[summary.projectId] = summary
+            }
+        }
         summaries.values.sortedByDescending { it.updatedAtMillis }
     }
 
@@ -416,6 +497,18 @@ object PixoraProjectRepository {
         project: PixoraProjectDocument,
         targetFile: File,
         embedLocalAssets: Boolean = true
+    ): ByteArray? = writeProjectArchiveToFile(
+        context = context,
+        project = project,
+        targetFile = targetFile,
+        embedLocalAssets = embedLocalAssets
+    )
+
+    fun writeProjectArchiveToFile(
+        context: Context,
+        project: PixoraProjectDocument,
+        targetFile: File,
+        embedLocalAssets: Boolean = true
     ): ByteArray? {
         val parent = targetFile.parentFile
         if (parent != null && !parent.exists()) {
@@ -463,9 +556,13 @@ object PixoraProjectRepository {
         val thumbBytes = renderProjectThumbnailBytes(context, project)
 
         val overlayCount = project.snapshot.effectiveOverlayOrder().size
+        val archiveFormat = when (targetFile.extension.lowercase()) {
+            PixoraProjectConstants.PIXPRJ_FILE_EXTENSION -> PixoraProjectConstants.PIXPRJ_FILE_EXTENSION
+            else -> PixoraProjectConstants.PROJECT_FILE_EXTENSION
+        }
         val manifestJson = JSONObject().apply {
             put("schema", PixoraProjectConstants.SCHEMA_ID)
-            put("format", PixoraProjectConstants.PROJECT_FILE_EXTENSION)
+            put("format", archiveFormat)
             put("projectVersion", project.projectVersion)
             put("projectId", project.projectId)
             put("projectName", project.projectName)
@@ -540,15 +637,24 @@ object PixoraProjectRepository {
         context: Context,
         file: File
     ): PixoraProjectLoadResult {
-        require(file.exists() && file.length() > 0L) { "Project file does not exist or is empty" }
+        if (!file.exists() || !file.isFile || file.length() <= 0L) {
+            throw PixoraProjectValidationException("Project file does not exist or is empty.")
+        }
         val restoreRoot = File(context.cacheDir, "$RESTORED_ASSETS_DIR/${UUID.randomUUID()}")
         return if (isZipArchive(file)) {
             readPxprojArchive(context, file, restoreRoot)
         } else {
-            val raw = file.readText(Charsets.UTF_8)
-            val doc = deserializeFromJson(raw, restoreAssetsDir = restoreRoot)
-            val warnings = collectMissingAssetWarnings(doc)
-            PixoraProjectLoadResult(doc, warnings)
+            val raw = runCatching { file.readText(Charsets.UTF_8) }
+                .getOrElse { e -> throw PixoraProjectValidationException("Unable to read project file.", e) }
+            val warnings = mutableListOf<String>()
+            val doc = deserializeFromJsonInternal(
+                jsonString = raw,
+                restoreAssetsDir = restoreRoot,
+                isArchiveDocument = false,
+                warningsOut = warnings
+            )
+            warnings.addAll(collectMissingAssetWarnings(doc))
+            PixoraProjectLoadResult(doc, warnings.distinct())
         }
     }
 
@@ -564,56 +670,77 @@ object PixoraProjectRepository {
         var manifestJsonText: String? = null
         val extractedEntries = mutableMapOf<String, File>()
 
-        ZipInputStream(BufferedInputStream(FileInputStream(zipFile))).use { zis ->
-            var entry = zis.nextEntry
-            while (entry != null) {
-                val entryName = entry.name
-                if (entryName.contains("..")) {
-                    throw SecurityException("Blocked unsafe zip entry path: $entryName")
-                }
-                val outTarget = File(restoreRoot, entryName)
-                if (!outTarget.canonicalPath.startsWith(canonicalRoot)) {
-                    throw SecurityException("Zip-Slip path traversal detected: $entryName")
-                }
+        try {
+            ZipInputStream(BufferedInputStream(FileInputStream(zipFile))).use { zis ->
+                var entry = zis.nextEntry
+                var entryCount = 0
+                while (entry != null) {
+                    entryCount++
+                    val entryName = entry.name
+                    if (entryName.contains("..")) {
+                        throw SecurityException("Blocked unsafe zip entry path: $entryName")
+                    }
+                    val outTarget = File(restoreRoot, entryName)
+                    if (!outTarget.canonicalPath.startsWith(canonicalRoot)) {
+                        throw SecurityException("Zip-Slip path traversal detected: $entryName")
+                    }
 
-                if (!entry.isDirectory) {
-                    when (entryName) {
-                        ENTRY_MANIFEST -> {
-                            manifestJsonText = zis.readBytes().toString(Charsets.UTF_8)
-                        }
-                        ENTRY_DOCUMENT -> {
-                            documentJsonText = zis.readBytes().toString(Charsets.UTF_8)
-                        }
-                        else -> {
-                            outTarget.parentFile?.let { if (!it.exists()) it.mkdirs() }
-                            FileOutputStream(outTarget).use { out ->
-                                zis.copyTo(out)
-                                out.flush()
+                    if (!entry.isDirectory) {
+                        when (entryName) {
+                            ENTRY_MANIFEST -> {
+                                manifestJsonText = zis.readBytes().toString(Charsets.UTF_8)
                             }
-                            extractedEntries[entryName] = outTarget
+                            ENTRY_DOCUMENT -> {
+                                documentJsonText = zis.readBytes().toString(Charsets.UTF_8)
+                            }
+                            else -> {
+                                outTarget.parentFile?.let { if (!it.exists()) it.mkdirs() }
+                                FileOutputStream(outTarget).use { out ->
+                                    zis.copyTo(out)
+                                    out.flush()
+                                }
+                                extractedEntries[entryName] = outTarget
+                            }
                         }
                     }
+                    zis.closeEntry()
+                    entry = zis.nextEntry
                 }
-                zis.closeEntry()
-                entry = zis.nextEntry
+                if (entryCount == 0) {
+                    throw PixoraProjectValidationException("Corrupted project archive: file contains no archive entries.")
+                }
             }
+        } catch (sec: SecurityException) {
+            throw sec
+        } catch (valEx: PixoraProjectValidationException) {
+            throw valEx
+        } catch (e: ZipException) {
+            throw PixoraProjectValidationException("Corrupted project archive: invalid ZIP container (${e.message}).", e)
+        } catch (e: IOException) {
+            throw PixoraProjectValidationException("Corrupted or truncated project archive (${e.message}).", e)
         }
 
         val docJson = documentJsonText?.takeIf { it.isNotBlank() }
-            ?: throw IllegalArgumentException("Missing $ENTRY_DOCUMENT in .pxproj archive")
+            ?: throw PixoraProjectValidationException("Invalid project archive: missing $ENTRY_DOCUMENT.")
+
         manifestJsonText?.takeIf { it.isNotBlank() }?.let { rawManifest ->
-            val mo = runCatching { JSONObject(rawManifest) }.getOrNull()
-            val mSchema = mo?.optString("schema").orEmpty()
+            val mo = try {
+                JSONObject(rawManifest)
+            } catch (e: JSONException) {
+                throw PixoraProjectValidationException("Corrupted project archive: malformed $ENTRY_MANIFEST.", e)
+            }
+            val mSchema = mo.optString("schema", "")
             if (mSchema.isNotBlank() && !mSchema.startsWith("pixora.project")) {
-                throw IllegalArgumentException("Unsupported project schema: $mSchema")
+                throw PixoraProjectValidationException("Unsupported project schema in manifest: $mSchema")
+            }
+            val mVer = if (mo.has("projectVersion")) mo.optInt("projectVersion", 0) else 1
+            if (mVer < PixoraProjectConstants.MIN_SUPPORTED_PROJECT_VERSION) {
+                throw PixoraProjectValidationException("Unsupported project version in manifest: v$mVer")
             }
         }
 
-        val root = JSONObject(docJson)
-        val schema = root.optString("schema", "")
-        if (schema.isNotBlank() && !schema.startsWith("pixora.project")) {
-            throw IllegalArgumentException("Unsupported project schema: $schema")
-        }
+        val warnings = mutableListOf<String>()
+        val root = parseAndValidateDocumentRoot(docJson, isArchiveDocument = true, warningsOut = warnings)
 
         // Map original asset paths -> extracted files inside restoreRoot
         val restoredPathMap = mutableMapOf<String, String>()
@@ -632,7 +759,6 @@ object PixoraProjectRepository {
         }
 
         // Restore custom fonts via FontManager keeping exact fontIds
-        val warnings = mutableListOf<String>()
         val fontEntryMap = mutableMapOf<String, File>()
         root.optJSONObject("fontEntries")?.let { fMap ->
             val keys = fMap.keys()
@@ -673,27 +799,11 @@ object PixoraProjectRepository {
             }
         }
 
-        val cachedSource = root.optString("cachedSourceFilePath", "").ifBlank { null }?.let {
-            restoredPathMap[it] ?: it
-        }
-        val rawSnapshot = deserializeSnapshot(root.optJSONObject("snapshot") ?: JSONObject(), restoredPathMap)
-
-        val document = PixoraProjectDocument(
-            projectId = root.optString("projectId", "proj_${UUID.randomUUID()}"),
-            projectName = root.optString("projectName", "Imported Project"),
-            projectVersion = root.optInt("projectVersion", PixoraProjectConstants.CURRENT_PROJECT_VERSION),
-            isBlankCanvas = root.optBoolean("isBlankCanvas", true),
-            canvasWidth = root.optInt("canvasWidth", 1080).coerceIn(64, 8192),
-            canvasHeight = root.optInt("canvasHeight", 1080).coerceIn(64, 8192),
-            canvasBackgroundColor = root.optInt("canvasBackgroundColor", Color.TRANSPARENT),
-            isTransparentCanvas = root.optBoolean("isTransparentCanvas", true),
-            sourceUriString = root.optString("sourceUriString", "").ifBlank { null },
-            sourceDrawableRes = if (root.has("sourceDrawableRes")) root.optInt("sourceDrawableRes") else null,
-            cachedSourceFilePath = cachedSource,
-            snapshot = rawSnapshot,
-            fontsUsed = resolvedFonts,
-            createdAtMillis = root.optLong("createdAtMillis", System.currentTimeMillis()),
-            updatedAtMillis = root.optLong("updatedAtMillis", System.currentTimeMillis())
+        val document = buildDocumentFromValidatedRoot(
+            root = root,
+            restoredPathMap = restoredPathMap,
+            resolvedFonts = resolvedFonts,
+            warningsOut = warnings
         )
 
         // Persist extracted thumbnail in workspace thumb cache if this project lives in workspace
@@ -855,6 +965,7 @@ object PixoraProjectRepository {
         raw.trim()
             .replace(Regex("[^a-zA-Z0-9._-]"), "_")
             .removeSuffix(".${PixoraProjectConstants.PROJECT_FILE_EXTENSION}")
+            .removeSuffix(".${PixoraProjectConstants.PIXPRJ_FILE_EXTENSION}")
             .removeSuffix(".${PixoraProjectConstants.LEGACY_FILE_EXTENSION}")
 
     fun serializeToJson(
@@ -875,6 +986,7 @@ object PixoraProjectRepository {
         zipAssetMap: Map<String, String>?,
         zipFontMap: Map<String, String>?
     ): JSONObject = JSONObject().apply {
+        mergeExtraFields(this, project.extraMetadataJson, excludedKeys = KNOWN_ROOT_KEYS)
         put("schema", PixoraProjectConstants.SCHEMA_ID)
         put("projectId", project.projectId)
         put("projectName", project.projectName)
@@ -909,12 +1021,20 @@ object PixoraProjectRepository {
     fun deserializeFromJson(
         jsonString: String,
         restoreAssetsDir: File? = null
+    ): PixoraProjectDocument = deserializeFromJsonInternal(
+        jsonString = jsonString,
+        restoreAssetsDir = restoreAssetsDir,
+        isArchiveDocument = false,
+        warningsOut = mutableListOf()
+    )
+
+    private fun deserializeFromJsonInternal(
+        jsonString: String,
+        restoreAssetsDir: File?,
+        isArchiveDocument: Boolean,
+        warningsOut: MutableList<String>
     ): PixoraProjectDocument {
-        val root = JSONObject(jsonString)
-        val schema = root.optString("schema", "")
-        if (schema.isNotBlank() && !schema.startsWith("pixora.project")) {
-            throw IllegalArgumentException("Unsupported project schema: $schema")
-        }
+        val root = parseAndValidateDocumentRoot(jsonString, isArchiveDocument, warningsOut)
 
         val restoredPathMap = mutableMapOf<String, String>()
         if (restoreAssetsDir != null) {
@@ -943,29 +1063,171 @@ object PixoraProjectRepository {
             }
         }
 
+        val fonts = deserializeFonts(root.optJSONArray("fontsUsed"), restoredPathMap)
+        return buildDocumentFromValidatedRoot(
+            root = root,
+            restoredPathMap = restoredPathMap,
+            resolvedFonts = fonts,
+            warningsOut = warningsOut
+        )
+    }
+
+    private fun parseAndValidateDocumentRoot(
+        jsonString: String,
+        isArchiveDocument: Boolean,
+        warningsOut: MutableList<String>
+    ): JSONObject {
+        val trimmed = jsonString.trim()
+        if (!trimmed.startsWith("{")) {
+            throw PixoraProjectValidationException("Corrupted or unsupported project file format (expected Pixora project JSON/archive).")
+        }
+        val root = try {
+            JSONObject(trimmed)
+        } catch (e: JSONException) {
+            throw PixoraProjectValidationException("Corrupted project file: malformed JSON (${e.message}).", e)
+        }
+
+        val schema = root.optString("schema", "")
+        if (schema.isNotBlank() && !schema.startsWith("pixora.project")) {
+            throw PixoraProjectValidationException("Unsupported project schema: $schema")
+        }
+
+        val hasVersion = root.has("projectVersion") || root.has("version")
+        val version = when {
+            root.has("projectVersion") -> root.optInt("projectVersion", -1)
+            root.has("version") -> root.optInt("version", -1)
+            else -> PixoraProjectConstants.MIN_SUPPORTED_PROJECT_VERSION
+        }
+        if (hasVersion && version < PixoraProjectConstants.MIN_SUPPORTED_PROJECT_VERSION) {
+            throw PixoraProjectValidationException("Unsupported project version: v$version")
+        }
+        if (version > PixoraProjectConstants.CURRENT_PROJECT_VERSION) {
+            warningsOut.add("Project was saved with newer schema v$version; unsupported properties preserved.")
+        }
+
+        val widthKey = when {
+            root.has("canvasWidth") -> "canvasWidth"
+            root.has("width") -> "width"
+            else -> null
+        }
+        val heightKey = when {
+            root.has("canvasHeight") -> "canvasHeight"
+            root.has("height") -> "height"
+            else -> null
+        }
+        if (widthKey == null || heightKey == null) {
+            throw PixoraProjectValidationException("Invalid project file: missing canvasWidth/canvasHeight metadata.")
+        }
+        val rawW = root.optInt(widthKey, -1)
+        val rawH = root.optInt(heightKey, -1)
+        if (rawW < PixoraProjectConstants.MIN_CANVAS_DIMENSION ||
+            rawW > PixoraProjectConstants.MAX_CANVAS_DIMENSION ||
+            rawH < PixoraProjectConstants.MIN_CANVAS_DIMENSION ||
+            rawH > PixoraProjectConstants.MAX_CANVAS_DIMENSION
+        ) {
+            throw PixoraProjectValidationException("Invalid canvas dimensions (${rawW}x${rawH}) in project file.")
+        }
+
+        if (root.has("snapshot")) {
+            val snapObj = root.optJSONObject("snapshot")
+                ?: throw PixoraProjectValidationException("Corrupted project file: 'snapshot' must be a JSON object.")
+            SNAPSHOT_ARRAY_KEYS.forEach { key ->
+                if (snapObj.has(key) && !snapObj.isNull(key) && snapObj.optJSONArray(key) == null) {
+                    throw PixoraProjectValidationException("Corrupted layer collection '$key' in project file.")
+                }
+            }
+        } else if (isArchiveDocument || schema == PixoraProjectConstants.SCHEMA_ID) {
+            throw PixoraProjectValidationException("Invalid project file: missing required 'snapshot' object.")
+        } else {
+            val hasV1Content = root.has("projectId") || root.has("textLayers") || root.has("shapeLayers")
+            if (!hasV1Content) {
+                throw PixoraProjectValidationException("Invalid or incomplete project file: missing snapshot data.")
+            }
+        }
+
+        return root
+    }
+
+    private fun buildDocumentFromValidatedRoot(
+        root: JSONObject,
+        restoredPathMap: Map<String, String>,
+        resolvedFonts: List<PixoraFontRecord>,
+        warningsOut: MutableList<String>
+    ): PixoraProjectDocument {
         val cachedSource = root.optString("cachedSourceFilePath", "").ifBlank { null }?.let {
             restoredPathMap[it] ?: it
         }
-        val rawSnapshot = deserializeSnapshot(root.optJSONObject("snapshot") ?: JSONObject(), restoredPathMap)
-        val fonts = deserializeFonts(root.optJSONArray("fontsUsed"), restoredPathMap)
+        val snapJson = root.optJSONObject("snapshot") ?: root
+        val rawSnapshot = deserializeSnapshot(snapJson, restoredPathMap, warningsOut)
+        val resolvedWidth = if (root.has("canvasWidth")) root.optInt("canvasWidth") else root.optInt("width")
+        val resolvedHeight = if (root.has("canvasHeight")) root.optInt("canvasHeight") else root.optInt("height")
+        val resolvedVersion = when {
+            root.has("projectVersion") -> root.optInt("projectVersion", PixoraProjectConstants.CURRENT_PROJECT_VERSION)
+            root.has("version") -> root.optInt("version", PixoraProjectConstants.MIN_SUPPORTED_PROJECT_VERSION)
+            else -> PixoraProjectConstants.MIN_SUPPORTED_PROJECT_VERSION
+        }
+        val bgColor = when {
+            root.has("canvasBackgroundColor") -> root.optInt("canvasBackgroundColor", Color.TRANSPARENT)
+            root.has("backgroundColor") -> root.optInt("backgroundColor", Color.TRANSPARENT)
+            else -> Color.TRANSPARENT
+        }
+        val isTransparent = when {
+            root.has("isTransparentCanvas") -> root.optBoolean("isTransparentCanvas", Color.alpha(bgColor) == 0)
+            root.has("transparentCanvas") -> root.optBoolean("transparentCanvas", Color.alpha(bgColor) == 0)
+            else -> Color.alpha(bgColor) == 0
+        }
+        val extraRoot = extractExtraFieldsJson(root, KNOWN_ROOT_KEYS)
 
         return PixoraProjectDocument(
-            projectId = root.optString("projectId", "proj_${UUID.randomUUID()}"),
-            projectName = root.optString("projectName", "Imported Project"),
-            projectVersion = root.optInt("projectVersion", PixoraProjectConstants.CURRENT_PROJECT_VERSION),
+            projectId = root.optString("projectId", "").ifBlank { "proj_${UUID.randomUUID()}" },
+            projectName = root.optString("projectName", "").ifBlank { "Imported Project" },
+            projectVersion = resolvedVersion,
             isBlankCanvas = root.optBoolean("isBlankCanvas", true),
-            canvasWidth = root.optInt("canvasWidth", 1080).coerceIn(64, 8192),
-            canvasHeight = root.optInt("canvasHeight", 1080).coerceIn(64, 8192),
-            canvasBackgroundColor = root.optInt("canvasBackgroundColor", Color.TRANSPARENT),
-            isTransparentCanvas = root.optBoolean("isTransparentCanvas", true),
+            canvasWidth = resolvedWidth.coerceIn(
+                PixoraProjectConstants.MIN_CANVAS_DIMENSION,
+                PixoraProjectConstants.MAX_CANVAS_DIMENSION
+            ),
+            canvasHeight = resolvedHeight.coerceIn(
+                PixoraProjectConstants.MIN_CANVAS_DIMENSION,
+                PixoraProjectConstants.MAX_CANVAS_DIMENSION
+            ),
+            canvasBackgroundColor = bgColor,
+            isTransparentCanvas = isTransparent,
             sourceUriString = root.optString("sourceUriString", "").ifBlank { null },
             sourceDrawableRes = if (root.has("sourceDrawableRes")) root.optInt("sourceDrawableRes") else null,
             cachedSourceFilePath = cachedSource,
             snapshot = rawSnapshot,
-            fontsUsed = fonts,
+            fontsUsed = resolvedFonts,
             createdAtMillis = root.optLong("createdAtMillis", System.currentTimeMillis()),
-            updatedAtMillis = root.optLong("updatedAtMillis", System.currentTimeMillis())
+            updatedAtMillis = root.optLong("updatedAtMillis", System.currentTimeMillis()),
+            extraMetadataJson = extraRoot
         )
+    }
+
+    private fun extractExtraFieldsJson(source: JSONObject, knownKeys: Set<String>): String? {
+        val extras = JSONObject()
+        val keys = source.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            if (k !in knownKeys && !source.isNull(k)) {
+                extras.put(k, source.get(k))
+            }
+        }
+        return if (extras.length() > 0) extras.toString() else null
+    }
+
+    private fun mergeExtraFields(target: JSONObject, extraJson: String?, excludedKeys: Set<String>) {
+        if (extraJson.isNullOrBlank()) return
+        runCatching {
+            val extras = JSONObject(extraJson)
+            val keys = extras.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                if (k !in excludedKeys && !extras.isNull(k)) {
+                    target.put(k, extras.get(k))
+                }
+            }
+        }
     }
 
     private fun collectAssetCandidatePaths(project: PixoraProjectDocument): Set<String> {
@@ -1029,6 +1291,7 @@ object PixoraProjectRepository {
     }
 
     private fun serializeSnapshot(s: EditorSnapshot): JSONObject = JSONObject().apply {
+        mergeExtraFields(this, s.extraFieldsJson, excludedKeys = KNOWN_SNAPSHOT_KEYS)
         put("transform", serializeTransform(s.transform))
         put("adjustments", serializeAdjustments(s.adjustments))
         put("filter", JSONObject().apply {
@@ -1070,9 +1333,29 @@ object PixoraProjectRepository {
         put("overlayOrder", JSONArray().apply { s.overlayOrder.forEach { put(it) } })
     }
 
-    private fun deserializeSnapshot(o: JSONObject, restoredMap: Map<String, String>): EditorSnapshot {
+    private fun deserializeSnapshot(
+        o: JSONObject,
+        restoredMap: Map<String, String>,
+        warningsOut: MutableList<String> = mutableListOf()
+    ): EditorSnapshot {
         val bgObj = o.optJSONObject("background") ?: JSONObject()
         val bgCached = bgObj.optString("cachedImagePath", "").ifBlank { null }?.let { restoredMap[it] ?: it }
+
+        fun <T> readLayerArray(key: String, parser: (JSONObject) -> T): List<T> {
+            val arr = o.optJSONArray(key) ?: return emptyList()
+            return buildList {
+                for (i in 0 until arr.length()) {
+                    val elem = arr.optJSONObject(i)
+                    if (elem == null) {
+                        warningsOut.add("Skipped invalid entry #$i in $key.")
+                        continue
+                    }
+                    runCatching { parser(elem) }
+                        .onSuccess { add(it) }
+                        .onFailure { warningsOut.add("Skipped malformed layer #$i in $key.") }
+                }
+            }
+        }
 
         return EditorSnapshot(
             transform = deserializeTransform(o.optJSONObject("transform")),
@@ -1091,13 +1374,7 @@ object PixoraProjectRepository {
                     softGlow = ef.optDouble("softGlow", 0.0).toFloat()
                 )
             } ?: EffectsState(),
-            effectStack = o.optJSONArray("effectStack")?.let { arr ->
-                buildList {
-                    for (i in 0 until arr.length()) {
-                        arr.optJSONObject(i)?.let { add(deserializeEffectNode(it)) }
-                    }
-                }
-            } ?: emptyList(),
+            effectStack = readLayerArray("effectStack") { deserializeEffectNode(it) },
             background = BackgroundState(
                 mode = enumOrDefault(bgObj.optString("mode"), BackgroundMode.NONE),
                 solidColor = bgObj.optInt("solidColor", Color.BLACK),
@@ -1111,36 +1388,12 @@ object PixoraProjectRepository {
             imageLayerBlendMode = enumOrDefault(o.optString("imageLayerBlendMode"), LayerBlendMode.NORMAL),
             imageLayerLockMode = enumOrDefault(o.optString("imageLayerLockMode"), LayerLockMode.ALL),
             backgroundLockMode = enumOrDefault(o.optString("backgroundLockMode"), LayerLockMode.ALL),
-            textLayers = o.optJSONArray("textLayers")?.let { arr ->
-                buildList {
-                    for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { add(deserializeTextLayer(it)) }
-                }
-            } ?: emptyList(),
-            shapeLayers = o.optJSONArray("shapeLayers")?.let { arr ->
-                buildList {
-                    for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { add(deserializeShapeLayer(it)) }
-                }
-            } ?: emptyList(),
-            stickerLayers = o.optJSONArray("stickerLayers")?.let { arr ->
-                buildList {
-                    for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { add(deserializeStickerLayer(it, restoredMap)) }
-                }
-            } ?: emptyList(),
-            imageOverlays = o.optJSONArray("imageOverlays")?.let { arr ->
-                buildList {
-                    for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { add(deserializeImageOverlay(it, restoredMap)) }
-                }
-            } ?: emptyList(),
-            mergedLayers = o.optJSONArray("mergedLayers")?.let { arr ->
-                buildList {
-                    for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { add(deserializeMergedLayer(it, restoredMap)) }
-                }
-            } ?: emptyList(),
-            groups = o.optJSONArray("groups")?.let { arr ->
-                buildList {
-                    for (i in 0 until arr.length()) arr.optJSONObject(i)?.let { add(deserializeGroup(it)) }
-                }
-            } ?: emptyList(),
+            textLayers = readLayerArray("textLayers") { deserializeTextLayer(it) },
+            shapeLayers = readLayerArray("shapeLayers") { deserializeShapeLayer(it) },
+            stickerLayers = readLayerArray("stickerLayers") { deserializeStickerLayer(it, restoredMap) },
+            imageOverlays = readLayerArray("imageOverlays") { deserializeImageOverlay(it, restoredMap) },
+            mergedLayers = readLayerArray("mergedLayers") { deserializeMergedLayer(it, restoredMap) },
+            groups = readLayerArray("groups") { deserializeGroup(it) },
             overlayOrder = o.optJSONArray("overlayOrder")?.let { arr ->
                 buildList {
                     for (i in 0 until arr.length()) add(arr.optString(i))
@@ -1148,7 +1401,8 @@ object PixoraProjectRepository {
             } ?: emptyList(),
             snappingEnabled = o.optBoolean("snappingEnabled", true),
             constrainToCanvas = o.optBoolean("constrainToCanvas", true),
-            flattenedImagePath = o.optString("flattenedImagePath", "").ifBlank { null }?.let { restoredMap[it] ?: it }
+            flattenedImagePath = o.optString("flattenedImagePath", "").ifBlank { null }?.let { restoredMap[it] ?: it },
+            extraFieldsJson = extractExtraFieldsJson(o, KNOWN_SNAPSHOT_KEYS)
         )
     }
 
@@ -1384,8 +1638,16 @@ object PixoraProjectRepository {
             y = o.optDouble("y", 0.5).toFloat(),
             widthRatio = o.optDouble("widthRatio", 0.42).toFloat(),
             heightRatio = o.optDouble("heightRatio", 0.42).toFloat(),
-            rotationDegrees = o.optDouble("rotationDegrees", 0.0).toFloat(),
-            opacity = o.optDouble("opacity", 1.0).toFloat(),
+            rotationDegrees = when {
+                o.has("rotationDegrees") -> o.optDouble("rotationDegrees", 0.0).toFloat()
+                o.has("rotation") -> o.optDouble("rotation", 0.0).toFloat()
+                else -> 0f
+            },
+            opacity = when {
+                o.has("opacity") -> o.optDouble("opacity", 1.0).toFloat()
+                o.has("alpha") -> o.optDouble("alpha", 1.0).toFloat()
+                else -> 1f
+            },
             blendMode = enumOrDefault(o.optString("blendMode"), LayerBlendMode.NORMAL),
             aspectLocked = o.optBoolean("aspectLocked", true),
             isVisible = o.optBoolean("isVisible", true),
@@ -1555,20 +1817,36 @@ object PixoraProjectRepository {
             customName = o.optString("customName", "").ifBlank { null },
             text = o.optString("text", "Pixora"),
             fontId = o.optString("fontId", "bundled_plus_jakarta"),
-            colorInt = o.optInt("colorInt", Color.WHITE),
-            opacity = o.optDouble("opacity", 1.0).toFloat(),
+            colorInt = if (o.has("colorInt")) o.optInt("colorInt", Color.WHITE) else o.optInt("textColor", Color.WHITE),
+            opacity = when {
+                o.has("opacity") -> o.optDouble("opacity", 1.0).toFloat()
+                o.has("alpha") -> o.optDouble("alpha", 1.0).toFloat()
+                else -> 1f
+            },
             gradient = deserializeGradient(o.optJSONObject("gradient")),
-            fontSizeSp = o.optDouble("fontSizeSp", 32.0).toFloat(),
+            fontSizeSp = when {
+                o.has("fontSizeSp") -> o.optDouble("fontSizeSp", 32.0).toFloat()
+                o.has("fontSize") -> o.optDouble("fontSize", 32.0).toFloat()
+                else -> 32f
+            },
             isBold = o.optBoolean("isBold", true),
             isItalic = o.optBoolean("isItalic", false),
             isUnderline = o.optBoolean("isUnderline", false),
             letterSpacing = o.optDouble("letterSpacing", 0.0).toFloat(),
-            lineSpacingMult = o.optDouble("lineSpacingMult", 1.1).toFloat(),
+            lineSpacingMult = when {
+                o.has("lineSpacingMult") -> o.optDouble("lineSpacingMult", 1.1).toFloat()
+                o.has("lineSpacing") -> o.optDouble("lineSpacing", 1.1).toFloat()
+                else -> 1.1f
+            },
             alignment = enumOrDefault(o.optString("alignment"), TextAlignOption.CENTER),
             x = o.optDouble("x", 0.5).toFloat(),
             y = o.optDouble("y", 0.5).toFloat(),
             scale = o.optDouble("scale", 1.0).toFloat(),
-            rotationDegrees = o.optDouble("rotationDegrees", 0.0).toFloat(),
+            rotationDegrees = when {
+                o.has("rotationDegrees") -> o.optDouble("rotationDegrees", 0.0).toFloat()
+                o.has("rotation") -> o.optDouble("rotation", 0.0).toFloat()
+                else -> 0f
+            },
             background = if (bo == null) TextBackgroundStyle() else TextBackgroundStyle(
                 shape = enumOrDefault(bo.optString("shape"), TextBackgroundShape.NONE),
                 solidColor = bo.optInt("solidColor", 0xCC121214.toInt()),
@@ -1697,9 +1975,20 @@ object PixoraProjectRepository {
     }
 
     private fun deserializeShapeLayer(o: JSONObject): ShapeOverlayLayer {
-        val type = enumOrDefault(o.optString("type"), ShapeType.RECTANGLE)
+        val rawType = o.optString("type", "").ifBlank { o.optString("shapeType", "") }
+        val type = enumOrDefault(rawType, ShapeType.RECTANGLE)
         val bv = o.optJSONObject("bevel")
         val sf = o.optJSONObject("surface")
+        val resolvedFillOpacity = when {
+            o.has("fillOpacity") -> o.optDouble("fillOpacity", 1.0).toFloat()
+            o.has("fillAlpha") -> o.optDouble("fillAlpha", 1.0).toFloat()
+            else -> 1f
+        }.coerceIn(0f, 1f)
+        val resolvedStrokeOpacity = when {
+            o.has("strokeOpacity") -> o.optDouble("strokeOpacity", 1.0).toFloat()
+            o.has("strokeAlpha") -> o.optDouble("strokeAlpha", 1.0).toFloat()
+            else -> 1f
+        }.coerceIn(0f, 1f)
         return ShapeOverlayLayer(
             id = o.optString("id", "shape_${UUID.randomUUID()}"),
             customName = o.optString("customName", "").ifBlank { null },
@@ -1708,8 +1997,16 @@ object PixoraProjectRepository {
             y = o.optDouble("y", 0.5).toFloat(),
             widthRatio = o.optDouble("widthRatio", type.defaultWidthRatio.toDouble()).toFloat(),
             heightRatio = o.optDouble("heightRatio", type.defaultHeightRatio.toDouble()).toFloat(),
-            rotationDegrees = o.optDouble("rotationDegrees", 0.0).toFloat(),
-            opacity = o.optDouble("opacity", 1.0).toFloat(),
+            rotationDegrees = when {
+                o.has("rotationDegrees") -> o.optDouble("rotationDegrees", 0.0).toFloat()
+                o.has("rotation") -> o.optDouble("rotation", 0.0).toFloat()
+                else -> 0f
+            },
+            opacity = when {
+                o.has("opacity") -> o.optDouble("opacity", 1.0).toFloat()
+                o.has("alpha") -> o.optDouble("alpha", 1.0).toFloat()
+                else -> 1f
+            }.coerceIn(0f, 1f),
             aspectLocked = o.optBoolean("aspectLocked", true),
             fillColor = o.optInt("fillColor", 0xFFFF525A.toInt()),
             useGradient = o.optBoolean("useGradient", false),
@@ -1747,8 +2044,8 @@ object PixoraProjectRepository {
             polygonSides = o.optInt("polygonSides", 6).coerceIn(3, 16),
             starPoints = o.optInt("starPoints", 5).coerceIn(3, 16),
             starInnerRadiusRatio = o.optDouble("starInnerRadiusRatio", 0.44).toFloat(),
-            fillOpacity = o.optDouble("fillOpacity", 1.0).toFloat(),
-            strokeOpacity = o.optDouble("strokeOpacity", 1.0).toFloat(),
+            fillOpacity = resolvedFillOpacity,
+            strokeOpacity = resolvedStrokeOpacity,
             strokeAlignment = enumOrDefault(o.optString("strokeAlignment"), StrokeAlignment.CENTER),
             strokeUseGradient = o.optBoolean("strokeUseGradient", false),
             strokeGradient = deserializeGradient(o.optJSONObject("strokeGradient")),
@@ -1860,10 +2157,18 @@ object PixoraProjectRepository {
             scale = o.optDouble("scale", 0.22).toFloat(),
             widthRatio = o.optDouble("widthRatio", 0.22).toFloat(),
             heightRatio = o.optDouble("heightRatio", 0.22).toFloat(),
-            rotationDegrees = o.optDouble("rotationDegrees", 0.0).toFloat(),
+            rotationDegrees = when {
+                o.has("rotationDegrees") -> o.optDouble("rotationDegrees", 0.0).toFloat()
+                o.has("rotation") -> o.optDouble("rotation", 0.0).toFloat()
+                else -> 0f
+            },
             flipHorizontal = o.optBoolean("flipHorizontal", false),
             flipVertical = o.optBoolean("flipVertical", false),
-            opacity = o.optDouble("opacity", 1.0).toFloat(),
+            opacity = when {
+                o.has("opacity") -> o.optDouble("opacity", 1.0).toFloat()
+                o.has("alpha") -> o.optDouble("alpha", 1.0).toFloat()
+                else -> 1f
+            },
             aspectLocked = o.optBoolean("aspectLocked", true),
             shadow = deserializeShadow(o.optJSONObject("shadow"), defaultEnabled = false),
             glow = deserializeShapeGlow(o.optJSONObject("glow")),

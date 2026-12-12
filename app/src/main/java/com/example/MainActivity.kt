@@ -95,11 +95,12 @@ class MainActivity : AppCompatActivity(), ProjectEntryBottomSheet.Listener {
                     EditorSessionManager.setPendingProjectLaunch(report.document, report.warnings)
                     startActivity(EditorActivity.createPendingProjectIntent(this@MainActivity))
                 }.onFailure { err ->
-                    Snackbar.make(
-                        binding.root,
-                        getString(R.string.project_import_failed, err.message ?: "Invalid file"),
-                        Snackbar.LENGTH_LONG
-                    ).show()
+                    val detail = err.message?.takeIf { it.isNotBlank() } ?: "Unsupported or corrupted project file"
+                    MaterialAlertDialogBuilder(this@MainActivity)
+                        .setTitle(R.string.project_import_error_title)
+                        .setMessage(getString(R.string.project_import_failed, detail))
+                        .setPositiveButton(R.string.dialog_ok, null)
+                        .show()
                 }
             }
         }

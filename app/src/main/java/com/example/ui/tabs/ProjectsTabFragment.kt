@@ -131,7 +131,12 @@ class ProjectsTabFragment : Fragment() {
                 EditorSessionManager.setPendingProjectLaunch(report.document, report.warnings)
                 startActivity(EditorActivity.createPendingProjectIntent(ctx))
             }.onFailure { err ->
-                showSnackbar(getString(R.string.project_import_failed, err.message ?: "Unreadable project"))
+                val detail = err.message?.takeIf { it.isNotBlank() } ?: "Unreadable or corrupted project file"
+                MaterialAlertDialogBuilder(ctx)
+                    .setTitle(R.string.project_import_error_title)
+                    .setMessage(getString(R.string.project_import_failed, detail))
+                    .setPositiveButton(R.string.dialog_ok, null)
+                    .show()
             }
         }
     }

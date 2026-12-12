@@ -148,20 +148,28 @@ object ShapeRenderer {
             canvas.concat(matrix)
         }
 
+        val effFillOpacity = (layer.opacity * layer.fillOpacity).coerceIn(0f, 1f)
+        val effStrokeOpacity = (layer.opacity * layer.strokeOpacity).coerceIn(0f, 1f)
+        val strokePx = if (isOpenVector) max(layer.strokeWidth * unitScale, 4f) else layer.strokeWidth * unitScale
+        val hasVisibleFill = !isOpenVector && effFillOpacity > 0.005f
+        val hasVisibleStroke = (isOpenVector || strokePx > 0.3f) && effStrokeOpacity > 0.005f
+
         // 1. Drop Shadow
-        if (layer.shadow.enabled) {
+        if (layer.shadow.enabled && (hasVisibleFill || hasVisibleStroke)) {
             val rad = layer.shadow.angleDegrees * (PI / 180.0)
             val dx = (cos(rad).toFloat() * layer.shadow.distance + layer.shadow.offsetX) * unitScale
             val dy = (sin(rad).toFloat() * layer.shadow.distance + layer.shadow.offsetY) * unitScale
             val blurPx = (layer.shadow.blurRadius * unitScale).coerceAtLeast(0.8f)
+            val strokeOnlyShadow = !hasVisibleFill && hasVisibleStroke
+            val shadowAlpha = layer.shadow.opacity * if (hasVisibleFill) effFillOpacity else effStrokeOpacity
 
             val sPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = ColorStudioManager.withAlpha(layer.shadow.colorInt, layer.shadow.opacity * layer.opacity)
-                style = if (isOpenVector) Paint.Style.STROKE else Paint.Style.FILL
-                strokeWidth = max(layer.strokeWidth * unitScale, 4f)
+                color = ColorStudioManager.withAlpha(layer.shadow.colorInt, shadowAlpha)
+                style = if (strokeOnlyShadow) Paint.Style.STROKE else Paint.Style.FILL
+                strokeWidth = max(strokePx, 2f)
                 maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
             }
-            if (isOpenVector) {
+            if (strokeOnlyShadow) {
                 GradientShaderBuilder.applyStrokeStyle(sPaint, layer.strokeStyle, sPaint.strokeWidth)
             }
             canvas.save()
@@ -180,8 +188,6 @@ object ShapeRenderer {
         ShapeEffectRenderer.draw3DExtrusion(canvas, path, unitScale, layer)
 
         // Stroke helper paint builder
-        val strokePx = if (isOpenVector) max(layer.strokeWidth * unitScale, 4f) else layer.strokeWidth * unitScale
-        val effStrokeOpacity = (layer.opacity * layer.strokeOpacity).coerceIn(0f, 1f)
         fun buildStrokePaint(widthPx: Float): Paint {
             return Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
@@ -206,7 +212,7 @@ object ShapeRenderer {
         }
 
         // 4.5 Outside-aligned stroke behind fill when StrokeAlignment.OUTSIDE on closed shape
-        if (!isOpenVector && strokePx > 0.3f && layer.strokeAlignment == StrokeAlignment.OUTSIDE) {
+        if (!isOpenVector && hasVisibleStroke && strokePx > 0.3f && layer.strokeAlignment == StrokeAlignment.OUTSIDE) {
             val outsidePaint = buildStrokePaint(strokePx * 2f)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 canvas.save()
@@ -219,8 +225,7 @@ object ShapeRenderer {
         }
 
         // 5. Main Fill (closed shapes only, when fillOpacity > 0)
-        val effFillOpacity = (layer.opacity * layer.fillOpacity).coerceIn(0f, 1f)
-        if (!isOpenVector && effFillOpacity > 0.005f) {
+        if (hasVisibleFill) {
             val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.FILL
                 maskFilter = shapeBlurFilter
@@ -234,12 +239,12 @@ object ShapeRenderer {
         }
 
         // 6. Interior Surface Finishes (Metallic, Glass, Soft Lighting, Gradient Depth, Highlight, Inner Glow, Inner Bevel, Inner Shadow, Emboss)
-        if (!isOpenVector) {
+        if (hasVisibleFill) {
             ShapeEffectRenderer.drawInteriorSurfaceAndReliefEffects(canvas, path, bounds, unitScale, layer)
         }
 
         // 7. Center or Inside Stroke
-        if (strokePx > 0.3f && (isOpenVector || layer.strokeAlignment != StrokeAlignment.OUTSIDE)) {
+        if (hasVisibleStroke && (isOpenVector || layer.strokeAlignment != StrokeAlignment.OUTSIDE)) {
             if (!isOpenVector && layer.strokeAlignment == StrokeAlignment.INSIDE) {
                 canvas.save()
                 canvas.clipPath(path)

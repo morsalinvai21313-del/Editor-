@@ -118,12 +118,15 @@ object ExportRenderer {
             }
         }
 
+        canvas.save()
+        canvas.clipRect(0f, 0f, renderW.toFloat(), renderH.toFloat())
         canvas.drawBitmap(
             composed,
             Rect(0, 0, composed.width, composed.height),
             dstRect,
             paint
         )
+        canvas.restore()
 
         if (composed !== sourceBitmap && !composed.isRecycled) {
             composed.recycle()

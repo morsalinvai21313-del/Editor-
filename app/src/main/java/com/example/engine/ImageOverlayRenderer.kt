@@ -127,8 +127,7 @@ object ImageOverlayRenderer {
                 var box = RectF()
                 BlendModeRenderer.drawWithLayerBlend(
                     targetCanvas = canvas,
-                    boundsWidth = imageRect.width().roundToInt().coerceAtLeast(16),
-                    boundsHeight = imageRect.height().roundToInt().coerceAtLeast(16),
+                    boundsRect = imageRect,
                     blendMode = blendMode
                 ) { offCanvas ->
                     box = drawDirect(offCanvas, imageRect)

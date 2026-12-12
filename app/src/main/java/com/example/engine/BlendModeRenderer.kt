@@ -183,25 +183,47 @@ object BlendModeRenderer {
         blendMode: LayerBlendMode,
         drawBlock: (Canvas) -> Unit
     ) {
+        drawWithLayerBlend(
+            targetCanvas = targetCanvas,
+            boundsRect = android.graphics.RectF(0f, 0f, boundsWidth.toFloat(), boundsHeight.toFloat()),
+            blendMode = blendMode,
+            drawBlock = drawBlock
+        )
+    }
+
+    /**
+     * Renders an overlay drawing block offscreen within [boundsRect] and composites it onto [targetCanvas]
+     * with exact [blendMode], preserving zoomed/panned screen offsets.
+     */
+    fun drawWithLayerBlend(
+        targetCanvas: Canvas,
+        boundsRect: android.graphics.RectF,
+        blendMode: LayerBlendMode,
+        drawBlock: (Canvas) -> Unit
+    ) {
         if (blendMode == LayerBlendMode.NORMAL) {
             drawBlock(targetCanvas)
             return
         }
+        if (boundsRect.width() <= 1f || boundsRect.height() <= 1f) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val savePaint = Paint().also { applyPaintBlendMode(it, blendMode) }
-            val count = targetCanvas.saveLayer(null, savePaint)
+            val count = targetCanvas.saveLayer(boundsRect, savePaint)
             drawBlock(targetCanvas)
             targetCanvas.restoreToCount(count)
             return
         }
         // Fallback for API < 29 for modes unsupported by PorterDuff (SoftLight, ColorDodge, Exclusion, etc.)
-        val w = boundsWidth.coerceIn(16, 2048)
-        val h = boundsHeight.coerceIn(16, 2048)
+        val w = boundsRect.width().roundToInt().coerceIn(16, 2048)
+        val h = boundsRect.height().roundToInt().coerceIn(16, 2048)
         val offscreen = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val offCanvas = Canvas(offscreen)
+        offCanvas.save()
+        offCanvas.translate(-boundsRect.left, -boundsRect.top)
         drawBlock(offCanvas)
+        offCanvas.restore()
         val backingPaint = Paint().also { applyPaintBlendMode(it, blendMode) }
-        targetCanvas.drawBitmap(offscreen, 0f, 0f, backingPaint)
+        targetCanvas.drawBitmap(offscreen, boundsRect.left, boundsRect.top, backingPaint)
         if (!offscreen.isRecycled) offscreen.recycle()
     }
 

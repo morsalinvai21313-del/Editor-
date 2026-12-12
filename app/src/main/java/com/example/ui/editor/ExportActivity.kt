@@ -273,10 +273,19 @@ class ExportActivity : AppCompatActivity() {
         scheduleLivePreview(immediate = false)
     }
 
+    private fun effectiveCanvasDimensions(): Pair<Int, Int> {
+        return com.example.engine.ImageTransformManager.computeOutputDimensions(
+            originalWidth = document.originalWidth,
+            originalHeight = document.originalHeight,
+            transform = document.snapshot.transform
+        )
+    }
+
     private fun refreshEstimatesOnly() {
+        val (effW, effH) = effectiveCanvasDimensions()
         val (outW, outH) = ExportPresetManager.resolveOutputDimensions(
-            canvasW = document.originalWidth,
-            canvasH = document.originalHeight,
+            canvasW = effW,
+            canvasH = effH,
             settings = settings
         )
         binding.tvExportHeaderDims.text = getString(R.string.export_dimensions_format, outW, outH)
@@ -294,9 +303,10 @@ class ExportActivity : AppCompatActivity() {
     private fun renderUi() {
         suppressUiCallbacks = true
         try {
+            val (effW, effH) = effectiveCanvasDimensions()
             val (outW, outH) = ExportPresetManager.resolveOutputDimensions(
-                canvasW = document.originalWidth,
-                canvasH = document.originalHeight,
+                canvasW = effW,
+                canvasH = effH,
                 settings = settings
             )
             binding.tvExportHeaderDims.text = getString(R.string.export_dimensions_format, outW, outH)
@@ -386,13 +396,14 @@ class ExportActivity : AppCompatActivity() {
         previewJob = lifecycleScope.launch {
             if (!immediate) delay(90)
             binding.exportPreviewProgress.visibility = View.VISIBLE
+            val (effW, effH) = effectiveCanvasDimensions()
             val payload = ImageExportManager.generateLivePreview(
                 context = applicationContext,
                 previewSourceBitmap = previewSrc,
                 snapshot = document.snapshot,
                 settings = settings,
-                fullCanvasW = document.originalWidth,
-                fullCanvasH = document.originalHeight
+                fullCanvasW = effW,
+                fullCanvasH = effH
             )
             binding.exportPreviewProgress.visibility = View.GONE
             binding.ivExportLivePreview.setImageBitmap(payload.previewBitmap)

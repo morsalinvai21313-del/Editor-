@@ -927,6 +927,7 @@
     <string name="project_canvas_size_cta">Canvas Size &amp; Background</string>
     <string name="project_save_success">Saved project: %1$s</string>
     <string name="project_save_workspace_success">Saved to Pixora workspace</string>
+    <string name="project_import_error_title">Cannot Open Project</string>
     <string name="project_import_failed">Could not open project: %1$s</string>
     <string name="project_import_warnings_title">Project Restored with Warnings</string>
     <string name="projects_empty_state">No saved workspace projects yet. Tap New Project or Import Project to begin.</string>
