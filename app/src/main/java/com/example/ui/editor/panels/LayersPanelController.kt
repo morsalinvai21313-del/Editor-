@@ -184,7 +184,11 @@ class LayersPanelController(
             width = state.originalWidth,
             height = state.originalHeight
         )
-        binding.tvLayerCount.text = "(${layers.size})"
+        binding.tvLayerCount.text = activity.getString(R.string.layers_count_format, layers.size)
+
+        val isEmpty = layers.isEmpty()
+        binding.rvLayers.visibility = if (isEmpty) View.GONE else View.VISIBLE
+        binding.layoutLayersEmptyState.visibility = if (isEmpty) View.VISIBLE else View.GONE
 
         val selectedCount = state.selectedLayerIds.size
         binding.tvSelectedLayersCount.text = if (selectedCount > 0) {
@@ -205,7 +209,7 @@ class LayersPanelController(
         binding.btnUngroupLayers.isEnabled = canUngroup
         binding.btnUngroupLayers.alpha = if (canUngroup) 1f else 0.4f
 
-        val mergeEnabled = state.hasImage
+        val mergeEnabled = state.hasImage && state.workingSnapshot.effectiveOverlayOrder().isNotEmpty()
         binding.btnMergeOverlays.isEnabled = mergeEnabled
         binding.btnMergeOverlays.alpha = if (mergeEnabled) 1f else 0.4f
 

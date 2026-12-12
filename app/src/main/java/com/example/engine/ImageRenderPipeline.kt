@@ -85,8 +85,9 @@ object ImageRenderPipeline {
             legacyEffected
         }
 
+        val hasMainLegacyFx = snapshot.effectsForTarget(com.example.model.EditorLayerItem.LAYER_MAIN_IMAGE_ID).isNotEmpty()
         val needsBackgroundPass =
-            (snapshot.background.mode != BackgroundMode.NONE && snapshot.background.isVisible) ||
+            !snapshot.background.isTransparent() ||
                 snapshot.background.paddingPercent > 0.1f ||
                 !snapshot.imageLayerVisible
 
@@ -99,6 +100,8 @@ object ImageRenderPipeline {
             )
             if (effected !== source && effected !== out) effected.recycle()
             out
+        } else if (!hasMainLegacyFx && snapshot.background.isTransparent() && flattenedBase == null && !snapshot.imageLayerVisible) {
+            Bitmap.createBitmap(effected.width, effected.height, Bitmap.Config.ARGB_8888)
         } else {
             effected
         }
@@ -144,17 +147,26 @@ object ImageRenderPipeline {
 
         if (background.isVisible) {
             when (background.mode) {
-                BackgroundMode.NONE -> Unit
-                BackgroundMode.SOLID -> canvas.drawColor(background.solidColor)
+                BackgroundMode.TRANSPARENT, BackgroundMode.NONE -> Unit
+                BackgroundMode.SOLID, BackgroundMode.CUSTOM_COLOR -> canvas.drawColor(background.solidColor)
                 BackgroundMode.GRADIENT -> {
+                    val startC = if (background.useCustomGradient) background.customGradientStartColor else background.gradientPreset.startColor
+                    val endC = if (background.useCustomGradient) background.customGradientEndColor else background.gradientPreset.endColor
+                    val angleRad = Math.toRadians(
+                        (if (background.useCustomGradient) background.customGradientAngle else 45f).toDouble()
+                    )
+                    val dx = kotlin.math.cos(angleRad).toFloat() * w * 0.5f
+                    val dy = kotlin.math.sin(angleRad).toFloat() * h * 0.5f
+                    val cx = w * 0.5f
+                    val cy = h * 0.5f
                     val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         shader = LinearGradient(
-                            0f,
-                            0f,
-                            w.toFloat(),
-                            h.toFloat(),
-                            background.gradientPreset.startColor,
-                            background.gradientPreset.endColor,
+                            cx - dx,
+                            cy - dy,
+                            cx + dx,
+                            cy + dy,
+                            startC,
+                            endC,
                             Shader.TileMode.CLAMP
                         )
                     }
@@ -180,7 +192,7 @@ object ImageRenderPipeline {
             val dst = RectF(padPx, padPx, w - padPx, h - padPx)
             if (imageBlendMode == com.example.model.LayerBlendMode.NORMAL ||
                 !background.isVisible ||
-                background.mode == BackgroundMode.NONE
+                background.isTransparent()
             ) {
                 val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
                 canvas.drawBitmap(foreground, null, dst, paint)

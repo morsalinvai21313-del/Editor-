@@ -7,11 +7,13 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.util.LruCache
-import androidx.core.content.ContextCompat
+import com.example.model.AdjustmentState
 import com.example.model.EditorSnapshot
+import com.example.model.FilterState
 import com.example.model.ImageOverlayLayer
 import com.example.model.MergedOverlayLayer
-import com.example.model.StickerOverlayLayer
+import com.example.model.NormalizedRect
+import com.example.model.TransformState
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -40,6 +42,10 @@ object ImageOverlayRenderer {
         override fun sizeOf(key: String, value: Bitmap): Int = if (value.isRecycled) 0 else value.byteCount
     }
 
+    private val processedBitmapCache = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = if (value.isRecycled) 0 else value.byteCount
+    }
+
     private val overlayFxCache = object : LruCache<String, CachedFxOverlay>(8 * 1024 * 1024) {
         override fun sizeOf(key: String, value: CachedFxOverlay): Int =
             if (value.bitmap.isRecycled) 0 else value.bitmap.byteCount
@@ -47,6 +53,7 @@ object ImageOverlayRenderer {
 
     fun clearCache() {
         bitmapLayerCache.evictAll()
+        processedBitmapCache.evictAll()
         overlayFxCache.evictAll()
         StickerRenderer.clearCache()
     }
@@ -344,7 +351,16 @@ object ImageOverlayRenderer {
         layer: MergedOverlayLayer,
         usePreviewCache: Boolean
     ): RectF {
-        val cached = decodeCachedBitmap(layer.bakedPngPath, usePreviewCache) ?: return RectF()
+        val processed = resolveProcessedLayerBitmap(
+            path = layer.bakedPngPath,
+            cropRect = layer.cropRect,
+            straightenDegrees = layer.straightenDegrees,
+            flipHorizontal = layer.flipHorizontal,
+            flipVertical = layer.flipVertical,
+            adjustments = layer.adjustments,
+            filter = layer.filter,
+            usePreviewCache = usePreviewCache
+        ) ?: return RectF()
         val shortSide = min(imageRect.width(), imageRect.height())
         val cx = imageRect.left + layer.x * imageRect.width()
         val cy = imageRect.top + layer.y * imageRect.height()
@@ -357,7 +373,7 @@ object ImageOverlayRenderer {
         }
         canvas.save()
         canvas.rotate(layer.rotationDegrees, cx, cy)
-        canvas.drawBitmap(cached, null, dst, paint)
+        canvas.drawBitmap(processed, null, dst, paint)
         canvas.restore()
         return dst
     }
@@ -368,7 +384,16 @@ object ImageOverlayRenderer {
         layer: ImageOverlayLayer,
         usePreviewCache: Boolean
     ): RectF {
-        val cached = decodeCachedBitmap(layer.cachedImagePath, usePreviewCache) ?: return RectF()
+        val processed = resolveProcessedLayerBitmap(
+            path = layer.cachedImagePath,
+            cropRect = layer.cropRect,
+            straightenDegrees = layer.straightenDegrees,
+            flipHorizontal = layer.flipHorizontal,
+            flipVertical = layer.flipVertical,
+            adjustments = layer.adjustments,
+            filter = layer.filter,
+            usePreviewCache = usePreviewCache
+        ) ?: return RectF()
         val shortSide = min(imageRect.width(), imageRect.height())
         val cx = imageRect.left + layer.x * imageRect.width()
         val cy = imageRect.top + layer.y * imageRect.height()
@@ -381,9 +406,66 @@ object ImageOverlayRenderer {
         }
         canvas.save()
         canvas.rotate(layer.rotationDegrees, cx, cy)
-        canvas.drawBitmap(cached, null, dst, paint)
+        canvas.drawBitmap(processed, null, dst, paint)
         canvas.restore()
         return dst
+    }
+
+    private fun resolveProcessedLayerBitmap(
+        path: String,
+        cropRect: NormalizedRect,
+        straightenDegrees: Float,
+        flipHorizontal: Boolean,
+        flipVertical: Boolean,
+        adjustments: AdjustmentState,
+        filter: FilterState,
+        usePreviewCache: Boolean
+    ): Bitmap? {
+        val raw = decodeCachedBitmap(path, usePreviewCache) ?: return null
+        val transform = TransformState(
+            straightenDegrees = straightenDegrees,
+            flipHorizontal = flipHorizontal,
+            flipVertical = flipVertical,
+            cropRect = cropRect
+        )
+        val filterMatrix = ImageFilterManager.buildFilterColorMatrix(filter)
+        val needsTransform = !transform.isDefault()
+        val needsColor = !adjustments.isDefault() || filterMatrix != null || adjustments.vignette > 0.5f
+        if (!needsTransform && !needsColor) {
+            return raw
+        }
+
+        val cacheKey = if (usePreviewCache) {
+            "$path|${cropRect.hashCode()}|$straightenDegrees|$flipHorizontal|$flipVertical|${adjustments.hashCode()}|${filter.hashCode()}"
+        } else null
+        cacheKey?.let { key ->
+            processedBitmapCache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
+        }
+
+        val transformed = if (needsTransform) {
+            ImageTransformManager.applyTransform(raw, transform)
+        } else {
+            raw
+        }
+        val finalBmp = if (needsColor) {
+            val adjOut = ImageAdjustmentManager.applyAdjustments(
+                source = transformed,
+                adj = adjustments,
+                extraColorMatrix = filterMatrix,
+                totalVignette = adjustments.vignette
+            )
+            if (transformed !== raw && transformed !== adjOut && !transformed.isRecycled) {
+                transformed.recycle()
+            }
+            adjOut
+        } else {
+            transformed
+        }
+
+        if (cacheKey != null && !finalBmp.isRecycled && finalBmp !== raw && finalBmp.byteCount <= 6 * 1024 * 1024) {
+            processedBitmapCache.put(cacheKey, finalBmp)
+        }
+        return finalBmp
     }
 
     private fun decodeCachedBitmap(path: String, usePreviewCache: Boolean): Bitmap? {

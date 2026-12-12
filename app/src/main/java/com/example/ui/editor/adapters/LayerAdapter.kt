@@ -100,7 +100,7 @@ class LayerAdapter(
             isOverlayOrGroup = isOverlayOrGroup,
             canMoveUp = isOverlay && overlayIndex > 0,
             canMoveDown = isOverlay && overlayIndex in 0 until (overlays.size - 1),
-            canDelete = item !is EditorLayerItem.ImageLayer
+            canDelete = isOverlayOrGroup
         )
     }
 
@@ -188,6 +188,8 @@ class LayerAdapter(
                 is EditorLayerItem.BackgroundLayer -> {
                     binding.tvLayerTitle.setText(R.string.layers_background)
                     val modeName = when (item.mode) {
+                        BackgroundMode.TRANSPARENT -> ctx.getString(R.string.bg_transparent)
+                        BackgroundMode.CUSTOM_COLOR -> ctx.getString(R.string.bg_custom_color)
                         BackgroundMode.SOLID -> ctx.getString(R.string.bg_solid_tab)
                         BackgroundMode.GRADIENT -> ctx.getString(R.string.bg_gradient_tab)
                         BackgroundMode.IMAGE -> ctx.getString(R.string.bg_image_btn)

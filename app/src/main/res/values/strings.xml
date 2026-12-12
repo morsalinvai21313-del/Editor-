@@ -1061,4 +1061,46 @@
     <string name="text_extra_stroke_count">%1$d extra</string>
     <string name="text_path_sample">Wave Path</string>
     <string name="text_scale_reset">Reset XY</string>
+
+    <!-- Pixora v6.0: Adjustments, Filters, Empty Layers, Background, Blur Studio & Export Scope -->
+    <string name="adj_clarity">Clarity</string>
+    <string name="adj_vibrance">Vibrance</string>
+
+    <string name="filter_dramatic">Dramatic</string>
+    <string name="filter_custom">Custom</string>
+    <string name="filter_save_custom">+ Save Preset</string>
+    <string name="filter_custom_saved">Saved custom filter preset: %1$s</string>
+    <string name="filter_custom_name_hint">Preset name</string>
+    <string name="filter_no_selection_hint">Select an image layer to apply filters.</string>
+
+    <string name="adjust_no_selection_hint">Select an image layer to adjust tone &amp; color.</string>
+    <string name="crop_no_selection_hint">Select an image layer to crop or straighten.</string>
+    <string name="rotate_flip_no_selection_hint">Select a layer to rotate or flip.</string>
+
+    <string name="layers_empty_state">Empty Layers</string>
+    <string name="layers_empty_subtitle">Add an image, text, shape, or sticker to create a layer.</string>
+    <string name="layers_count_format">(%1$d)</string>
+
+    <string name="bg_transparent">Transparent</string>
+    <string name="bg_custom_color">Custom Color</string>
+    <string name="bg_custom_gradient">Custom Gradient</string>
+    <string name="bg_gradient_start">Start Color</string>
+    <string name="bg_gradient_end">End Color</string>
+    <string name="bg_gradient_angle">Angle</string>
+
+    <string name="blur_studio_title">Blur Studio</string>
+    <string name="blur_no_selection_hint">Select a layer to apply non-destructive blur.</string>
+    <string name="blur_clear">Reset Blur</string>
+    <string name="blur_mode_label">Blur Type</string>
+
+    <string name="fx_no_selection_hint">Select a layer to apply effects.</string>
+    <string name="fx_target_none">No Layer</string>
+
+    <string name="export_scope_label">Export Scope</string>
+    <string name="export_scope_canvas">Entire Canvas</string>
+    <string name="export_scope_object">Selected Object</string>
+    <string name="export_jpg_bg_label">JPG Solid Background</string>
+    <string name="export_jpg_bg_white">White</string>
+    <string name="export_jpg_bg_custom">Pick Color</string>
+    <string name="export_no_object_selected">Select an object layer first to export it independently.</string>
 </resources>

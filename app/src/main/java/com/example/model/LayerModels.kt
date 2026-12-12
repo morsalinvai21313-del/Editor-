@@ -43,7 +43,13 @@ data class ImageOverlayLayer(
     val aspectLocked: Boolean = true,
     val isVisible: Boolean = true,
     val lockMode: LayerLockMode = LayerLockMode.NONE,
-    val parentGroupId: String? = null
+    val parentGroupId: String? = null,
+    val adjustments: AdjustmentState = AdjustmentState(),
+    val filter: FilterState = FilterState(),
+    val cropRect: NormalizedRect = NormalizedRect(),
+    val straightenDegrees: Float = 0f,
+    val flipHorizontal: Boolean = false,
+    val flipVertical: Boolean = false
 ) {
     val isLocked: Boolean get() = lockMode.isLocked()
 }

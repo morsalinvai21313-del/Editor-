@@ -60,6 +60,8 @@ enum class AdjustmentType(
     HIGHLIGHTS(R.string.adj_highlights, -100f, 100f),
     SHADOWS(R.string.adj_shadows, -100f, 100f),
     SHARPNESS(R.string.adj_sharpness, 0f, 100f),
+    CLARITY(R.string.adj_clarity, -100f, 100f),
+    VIBRANCE(R.string.adj_vibrance, -100f, 100f),
     VIGNETTE(R.string.adj_vignette, 0f, 100f)
 }
 
@@ -73,6 +75,8 @@ data class AdjustmentState(
     val highlights: Float = 0f,
     val shadows: Float = 0f,
     val sharpness: Float = 0f,
+    val clarity: Float = 0f,
+    val vibrance: Float = 0f,
     val vignette: Float = 0f
 ) {
     fun getValue(type: AdjustmentType): Float = when (type) {
@@ -85,6 +89,8 @@ data class AdjustmentState(
         AdjustmentType.HIGHLIGHTS -> highlights
         AdjustmentType.SHADOWS -> shadows
         AdjustmentType.SHARPNESS -> sharpness
+        AdjustmentType.CLARITY -> clarity
+        AdjustmentType.VIBRANCE -> vibrance
         AdjustmentType.VIGNETTE -> vignette
     }
 
@@ -100,6 +106,8 @@ data class AdjustmentState(
             AdjustmentType.HIGHLIGHTS -> copy(highlights = clamped)
             AdjustmentType.SHADOWS -> copy(shadows = clamped)
             AdjustmentType.SHARPNESS -> copy(sharpness = clamped)
+            AdjustmentType.CLARITY -> copy(clarity = clamped)
+            AdjustmentType.VIBRANCE -> copy(vibrance = clamped)
             AdjustmentType.VIGNETTE -> copy(vignette = clamped)
         }
     }
@@ -114,6 +122,8 @@ data class AdjustmentState(
             highlights == 0f &&
             shadows == 0f &&
             sharpness == 0f &&
+            clarity == 0f &&
+            vibrance == 0f &&
             vignette == 0f
 }
 
@@ -125,15 +135,28 @@ enum class FilterPreset(@StringRes val labelRes: Int) {
     VINTAGE(R.string.filter_vintage),
     CINEMATIC(R.string.filter_cinematic),
     BW(R.string.filter_bw),
+    DRAMATIC(R.string.filter_dramatic),
     SOFT(R.string.filter_soft),
-    PORTRAIT(R.string.filter_portrait)
+    PORTRAIT(R.string.filter_portrait),
+    CUSTOM(R.string.filter_custom)
 }
+
+data class CustomFilterPreset(
+    val id: String,
+    val name: String,
+    val matrixValues: List<Float>
+)
 
 data class FilterState(
     val preset: FilterPreset = FilterPreset.ORIGINAL,
-    val intensity: Float = 100f
+    val intensity: Float = 100f,
+    val customPresetId: String? = null,
+    val customMatrix: List<Float>? = null
 ) {
-    fun isDefault(): Boolean = preset == FilterPreset.ORIGINAL || intensity <= 0f
+    fun isDefault(): Boolean =
+        intensity <= 0f ||
+            (preset == FilterPreset.ORIGINAL && customMatrix == null) ||
+            (preset == FilterPreset.CUSTOM && customMatrix == null)
 }
 
 enum class EffectType(@StringRes val labelRes: Int) {
@@ -219,14 +242,20 @@ data class MergedOverlayLayer(
     val isVisible: Boolean = true,
     val isLocked: Boolean = false,
     val lockMode: LayerLockMode = LayerLockMode.NONE,
-    val parentGroupId: String? = null
+    val parentGroupId: String? = null,
+    val adjustments: AdjustmentState = AdjustmentState(),
+    val filter: FilterState = FilterState(),
+    val cropRect: NormalizedRect = NormalizedRect(),
+    val straightenDegrees: Float = 0f,
+    val flipHorizontal: Boolean = false,
+    val flipVertical: Boolean = false
 ) {
     val effectiveLockMode: LayerLockMode
         get() = if (lockMode != LayerLockMode.NONE) lockMode else if (isLocked) LayerLockMode.ALL else LayerLockMode.NONE
 }
 
 enum class BackgroundMode {
-    NONE, SOLID, GRADIENT, IMAGE
+    TRANSPARENT, NONE, SOLID, CUSTOM_COLOR, GRADIENT, IMAGE
 }
 
 enum class BackgroundGradientPreset(
@@ -242,15 +271,28 @@ enum class BackgroundGradientPreset(
 }
 
 data class BackgroundState(
-    val mode: BackgroundMode = BackgroundMode.NONE,
-    val solidColor: Int = Color.BLACK,
+    val mode: BackgroundMode = BackgroundMode.TRANSPARENT,
+    val solidColor: Int = Color.TRANSPARENT,
     val gradientPreset: BackgroundGradientPreset = BackgroundGradientPreset.CORAL_SUNSET,
+    val useCustomGradient: Boolean = false,
+    val customGradientStartColor: Int = 0xFFFF5E4D.toInt(),
+    val customGradientEndColor: Int = 0xFF8B5CF6.toInt(),
+    val customGradientAngle: Float = 45f,
     val imageUriString: String? = null,
     val cachedImagePath: String? = null,
     val paddingPercent: Float = 0f,
     val isVisible: Boolean = true
 ) {
-    fun isDefault(): Boolean = mode == BackgroundMode.NONE && paddingPercent <= 0.1f
+    fun isTransparent(): Boolean =
+        !isVisible ||
+            mode == BackgroundMode.TRANSPARENT ||
+            mode == BackgroundMode.NONE ||
+            ((mode == BackgroundMode.SOLID || mode == BackgroundMode.CUSTOM_COLOR) && Color.alpha(solidColor) == 0)
+
+    fun isDefault(): Boolean =
+        (mode == BackgroundMode.NONE || mode == BackgroundMode.TRANSPARENT) &&
+            paddingPercent <= 0.1f &&
+            !useCustomGradient
 }
 
 sealed interface EditorLayerItem {
@@ -396,7 +438,6 @@ data class EditorSnapshot(
 
     fun getLayerBlendMode(layerId: String?): LayerBlendMode {
         if (layerId == null) return LayerBlendMode.NORMAL
-        if (layerId == EditorLayerItem.LAYER_MAIN_IMAGE_ID) return imageLayerBlendMode
         return findTextLayer(layerId)?.blendMode
             ?: findShapeLayer(layerId)?.blendMode
             ?: findStickerLayer(layerId)?.blendMode
@@ -414,9 +455,7 @@ data class EditorSnapshot(
 
     fun hasOverlayOrGroupId(id: String?): Boolean {
         if (id == null) return false
-        return id == EditorLayerItem.LAYER_MAIN_IMAGE_ID ||
-            id == EditorLayerItem.LAYER_BACKGROUND_ID ||
-            findTextLayer(id) != null ||
+        return findTextLayer(id) != null ||
             findShapeLayer(id) != null ||
             findStickerLayer(id) != null ||
             findImageOverlay(id) != null ||
@@ -446,7 +485,7 @@ data class EditorSnapshot(
             ?: findStickerLayer(id)?.effectiveLockMode
             ?: findImageOverlay(id)?.lockMode
             ?: findMergedLayer(id)?.effectiveLockMode
-            ?: if (id == EditorLayerItem.LAYER_MAIN_IMAGE_ID) imageLayerLockMode else LayerLockMode.NONE
+            ?: LayerLockMode.NONE
         return if (parentMode == LayerLockMode.ALL) LayerLockMode.ALL
         else if (ownMode != LayerLockMode.NONE) ownMode
         else parentMode
@@ -516,24 +555,6 @@ data class EditorSnapshot(
                 imgMap[layerId]?.let { result.add(EditorLayerItem.ImageOverlayItem(it)) }
                 mergedMap[layerId]?.let { result.add(EditorLayerItem.MergedLayer(it)) }
             }
-        }
-        result.add(
-            EditorLayerItem.ImageLayer(
-                width = width,
-                height = height,
-                isVisible = imageLayerVisible,
-                lockMode = imageLayerLockMode,
-                isFlattened = flattenedImagePath != null
-            )
-        )
-        if (background.mode != BackgroundMode.NONE) {
-            result.add(
-                EditorLayerItem.BackgroundLayer(
-                    mode = background.mode,
-                    isVisible = background.isVisible,
-                    lockMode = backgroundLockMode
-                )
-            )
         }
         return result
     }

@@ -95,7 +95,8 @@ object ImageExportManager {
                 format = format,
                 quality = quality,
                 fileName = rawFileName,
-                preserveTransparency = format != ExportFormat.JPG && isBlankProject && android.graphics.Color.alpha(blankBackgroundColor) == 0
+                preserveTransparency = format != ExportFormat.JPG &&
+                    (snapshot.background.isTransparent() || (isBlankProject && android.graphics.Color.alpha(blankBackgroundColor) == 0))
             ),
             targetSafUri = null,
             isBlankProject = isBlankProject,
@@ -136,8 +137,8 @@ object ImageExportManager {
             try {
                 val safeBaseName = sanitizeFileName(settings.fileName).ifBlank { defaultFileName() }
                 val finalFileName = "$safeBaseName.${settings.format.extension}"
-                val compressFormat = resolveCompressFormat(settings.format)
                 val effectiveQuality = if (settings.format == ExportFormat.PNG) 100 else settings.quality.coerceIn(10, 100)
+                val compressFormat = resolveCompressFormat(settings.format, effectiveQuality)
 
                 // Stage into temp file first so we can write accurate DPI metadata and obtain exact byte size
                 val tempDir = File(context.cacheDir, "export_stage").apply { if (!exists()) mkdirs() }
@@ -198,36 +199,69 @@ object ImageExportManager {
         context: Context,
         snapshot: EditorSnapshot,
         layerId: String,
-        rawFileName: String
+        rawFileName: String,
+        format: ExportFormat = ExportFormat.PNG,
+        quality: Int = 100,
+        solidFallbackColor: Int = android.graphics.Color.WHITE,
+        targetSafUri: Uri? = null
     ): Result<ExportResult> = withContext(Dispatchers.IO) {
         runCatching {
-            val bmp = ImageOverlayRenderer.renderSingleLayerToBitmap(
+            val rawBmp = ImageOverlayRenderer.renderSingleLayerToBitmap(
                 context = context,
                 snapshot = snapshot,
                 layerId = layerId,
                 canvasShortSide = 1440
             ) ?: throw IllegalStateException("Layer has no visible pixels to export")
 
+            val exportBmp = if (format == ExportFormat.JPG) {
+                val opaque = Bitmap.createBitmap(rawBmp.width, rawBmp.height, Bitmap.Config.ARGB_8888)
+                val c = android.graphics.Canvas(opaque)
+                c.drawColor(
+                    android.graphics.Color.rgb(
+                        android.graphics.Color.red(solidFallbackColor),
+                        android.graphics.Color.green(solidFallbackColor),
+                        android.graphics.Color.blue(solidFallbackColor)
+                    )
+                )
+                c.drawBitmap(rawBmp, 0f, 0f, null)
+                rawBmp.recycle()
+                opaque
+            } else {
+                rawBmp
+            }
+
             try {
                 val safeBase = sanitizeFileName(rawFileName).ifBlank { "${defaultFileName()}_layer" }
-                val finalFileName = "$safeBase.png"
+                val finalFileName = "$safeBase.${format.extension}"
+                val effQuality = if (format == ExportFormat.PNG) 100 else quality.coerceIn(10, 100)
+                val compressFormat = resolveCompressFormat(format, effQuality)
                 val tempDir = File(context.cacheDir, "export_stage").apply { if (!exists()) mkdirs() }
                 val tempFile = File(tempDir, finalFileName)
                 try {
                     FileOutputStream(tempFile).use { out ->
-                        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                        if (!exportBmp.compress(compressFormat, effQuality, out)) {
+                            throw IllegalStateException("Layer bitmap compression failed")
+                        }
+                        out.flush()
                     }
-                    writePngPhysDpi(tempFile, 300)
-                    val outUri = saveFileToMediaStoreOrAppPictures(
-                        context = context,
-                        sourceFile = tempFile,
-                        fileName = finalFileName,
-                        mimeType = ExportFormat.PNG.mimeType
-                    )
+                    writeDpiMetadata(tempFile, format, 300)
+                    val outUri = if (targetSafUri != null) {
+                        context.contentResolver.openOutputStream(targetSafUri, "wt")?.use { out ->
+                            tempFile.inputStream().use { input -> input.copyTo(out); out.flush() }
+                        } ?: throw IllegalStateException("Unable to open destination URI")
+                        targetSafUri
+                    } else {
+                        saveFileToMediaStoreOrAppPictures(
+                            context = context,
+                            sourceFile = tempFile,
+                            fileName = finalFileName,
+                            mimeType = format.mimeType
+                        )
+                    }
                     ExportResult(
                         fileName = finalFileName,
-                        width = bmp.width,
-                        height = bmp.height,
+                        width = exportBmp.width,
+                        height = exportBmp.height,
                         outputUriString = outUri.toString(),
                         fileSizeBytes = tempFile.length()
                     )
@@ -235,17 +269,17 @@ object ImageExportManager {
                     tempFile.delete()
                 }
             } finally {
-                if (!bmp.isRecycled) bmp.recycle()
+                if (!exportBmp.isRecycled) exportBmp.recycle()
             }
         }
     }
 
-    private fun resolveCompressFormat(format: ExportFormat): Bitmap.CompressFormat = when (format) {
+    private fun resolveCompressFormat(format: ExportFormat, quality: Int = 92): Bitmap.CompressFormat = when (format) {
         ExportFormat.PNG -> Bitmap.CompressFormat.PNG
         ExportFormat.JPG -> Bitmap.CompressFormat.JPEG
         ExportFormat.WEBP -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                Bitmap.CompressFormat.WEBP_LOSSY
+                if (quality >= 100) Bitmap.CompressFormat.WEBP_LOSSLESS else Bitmap.CompressFormat.WEBP_LOSSY
             } else {
                 @Suppress("DEPRECATION")
                 Bitmap.CompressFormat.WEBP

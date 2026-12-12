@@ -104,7 +104,6 @@ enum class VisualEffectType(
         category = VisualEffectCategory.BLUR,
         labelRes = R.string.fx_background_blur,
         descriptionRes = R.string.fx_desc_background_blur,
-        supportsOverlayTargets = false,
         supportsPositioning = true,
         controls = listOf(EffectParamKind.STRENGTH, EffectParamKind.FEATHER, EffectParamKind.MASK_REFINEMENT, EffectParamKind.RADIUS, EffectParamKind.OPACITY)
     ),
@@ -112,7 +111,6 @@ enum class VisualEffectType(
         category = VisualEffectCategory.BLUR,
         labelRes = R.string.fx_tilt_shift,
         descriptionRes = R.string.fx_desc_tilt_shift,
-        supportsOverlayTargets = false,
         supportsPositioning = true,
         controls = listOf(EffectParamKind.STRENGTH, EffectParamKind.RADIUS, EffectParamKind.FEATHER, EffectParamKind.ANGLE, EffectParamKind.CENTER_Y, EffectParamKind.OPACITY)
     ),
@@ -132,7 +130,6 @@ enum class VisualEffectType(
         category = VisualEffectCategory.BLUR,
         labelRes = R.string.fx_surface_blur,
         descriptionRes = R.string.fx_desc_surface_blur,
-        supportsOverlayTargets = false,
         controls = listOf(EffectParamKind.RADIUS, EffectParamKind.THRESHOLD, EffectParamKind.STRENGTH, EffectParamKind.OPACITY)
     ),
 
@@ -472,7 +469,7 @@ data class AppliedEffectNode(
     val type: VisualEffectType,
     val enabled: Boolean = true,
     val blendMode: LayerBlendMode = type.defaultBlendMode,
-    val targetLayerId: String = EditorLayerItem.LAYER_MAIN_IMAGE_ID,
+    val targetLayerId: String = "",
     val params: EffectParams = type.defaultParams(),
     val mask: EffectMaskConfig = EffectMaskConfig()
 ) {

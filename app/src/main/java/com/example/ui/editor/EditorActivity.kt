@@ -8,9 +8,11 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
@@ -34,12 +36,16 @@ import com.example.engine.FontManager
 import com.example.engine.ImageExportManager
 import com.example.engine.PixoraProjectRepository
 import com.example.engine.ProjectRecoveryManager
+import com.example.model.AdjustmentState
 import com.example.model.AdjustmentType
 import com.example.model.BackgroundGradientPreset
 import com.example.model.BackgroundMode
 import com.example.model.CropAspectRatio
+import com.example.model.CustomFilterPreset
 import com.example.model.EditorToolType
 import com.example.model.FilterPreset
+import com.example.model.FilterState
+import com.example.model.NormalizedRect
 import com.example.model.PixoraCanvasPreset
 import com.example.model.PixoraProjectConfig
 import com.example.model.PixoraProjectConstants
@@ -51,6 +57,7 @@ import com.example.ui.editor.adapters.CropRatioAdapter
 import com.example.ui.editor.adapters.EditorToolAdapter
 import com.example.ui.editor.adapters.FilterAdapter
 import com.example.ui.editor.adapters.SwatchOption
+import com.example.ui.editor.panels.BlurStudioPanelController
 import com.example.ui.editor.panels.EffectsStudioPanelController
 import com.example.ui.editor.panels.LayersPanelController
 import com.example.ui.editor.panels.ShapeStudioPanelController
@@ -81,6 +88,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
     private lateinit var shapeStudioController: ShapeStudioPanelController
     private lateinit var stickerStudioController: StickerStudioPanelController
     private lateinit var effectsStudioController: EffectsStudioPanelController
+    private lateinit var blurStudioController: BlurStudioPanelController
     private lateinit var transformPanelController: TransformPanelController
     private lateinit var layersPanelController: LayersPanelController
 
@@ -281,6 +289,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         setupRotateFlipPanel()
         setupFiltersPanel()
         setupEffectsPanel()
+        setupBlurPanel()
         setupTextPanel()
         setupShapePanel()
         setupStickersPanel()
@@ -458,7 +467,8 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
 
         binding.editorCanvas.onImageBoundsUpdated = { bounds ->
             if (viewModel.uiState.value.activeTool == EditorToolType.CROP) {
-                val cropRect = viewModel.uiState.value.workingSnapshot.transform.cropRect
+                val cropRect = viewModel.uiState.value.selectedImageOrMergedCropAndStraighten()?.first
+                    ?: NormalizedRect()
                 binding.cropOverlay.setImageBounds(bounds, cropRect)
             }
             binding.overlayCanvas.updateImageBounds(bounds)
@@ -641,9 +651,71 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
             }
         }
 
+        p.btnFilterSaveCustom.setOnClickListener { showSaveCustomFilterDialog() }
         p.btnFilterReset.setOnClickListener { viewModel.resetFilters() }
         p.btnFiltersCancel.setOnClickListener { viewModel.closeActiveToolPanel(commit = false) }
         p.btnFiltersApply.setOnClickListener { viewModel.closeActiveToolPanel(commit = true) }
+    }
+
+    private fun showSaveCustomFilterDialog() {
+        if (!viewModel.uiState.value.hasEditableRasterSelection()) {
+            Snackbar.make(binding.root, R.string.filter_no_selection_hint, Snackbar.LENGTH_SHORT).show()
+            return
+        }
+        val editText = TextInputEditText(this).apply {
+            setHint(R.string.filter_custom_name_hint)
+            setTextColor(ContextCompat.getColor(this@EditorActivity, R.color.text_primary))
+        }
+        val pad = resources.getDimensionPixelSize(R.dimen.space_base)
+        val container = android.widget.FrameLayout(this).apply {
+            setPadding(pad, pad / 2, pad, 0)
+            addView(editText)
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.filter_save_custom)
+            .setView(container)
+            .setPositiveButton(R.string.action_apply) { _, _ ->
+                val name = editText.text?.toString()?.trim().orEmpty().ifBlank { getString(R.string.filter_custom) }
+                val saved = viewModel.saveCustomFilterPreset(this, name)
+                Snackbar.make(
+                    binding.root,
+                    getString(R.string.filter_custom_saved, saved.name),
+                    Snackbar.LENGTH_SHORT
+                ).show()
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun renderCustomFilterPills(presets: List<CustomFilterPreset>, activeCustomId: String?) {
+        val p = binding.panelFilters
+        p.layoutCustomFilterPresets.removeAllViews()
+        if (presets.isEmpty()) {
+            p.scrollCustomFilterPresets.visibility = View.GONE
+            return
+        }
+        p.scrollCustomFilterPresets.visibility = View.VISIBLE
+        val dp = resources.displayMetrics.density
+        presets.forEach { preset ->
+            val tv = TextView(this).apply {
+                text = preset.name
+                gravity = Gravity.CENTER
+                textSize = 11f
+                maxLines = 1
+                setPadding((11 * dp).toInt(), (5 * dp).toInt(), (11 * dp).toInt(), (5 * dp).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    (30 * dp).toInt()
+                ).apply { marginEnd = (6 * dp).toInt() }
+                styleTogglePill(this, preset.id == activeCustomId)
+                setOnClickListener { viewModel.applyCustomFilterPreset(preset) }
+                setOnLongClickListener {
+                    viewModel.deleteCustomFilterPreset(this@EditorActivity, preset.id)
+                    true
+                }
+            }
+            p.layoutCustomFilterPresets.addView(tv)
+        }
     }
 
     private fun setupEffectsPanel() {
@@ -653,6 +725,15 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
             viewModel = viewModel
         )
         effectsStudioController.setup()
+    }
+
+    private fun setupBlurPanel() {
+        blurStudioController = BlurStudioPanelController(
+            activity = this,
+            binding = binding.panelBlur,
+            viewModel = viewModel
+        )
+        blurStudioController.setup()
     }
 
     private fun setupTextPanel() {
@@ -718,7 +799,53 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
             LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         p.rvBackgroundSwatches.adapter = bgSwatchAdapter
 
-        p.btnBgNone.setOnClickListener { viewModel.setBackgroundNone() }
+        p.btnBgTransparent.setOnClickListener { viewModel.setBackgroundTransparent() }
+        p.btnBgCustomColor.setOnClickListener {
+            val cur = viewModel.uiState.value.workingSnapshot.background
+            val initial = if (Color.alpha(cur.solidColor) == 0) 0xFF1F2430.toInt() else cur.solidColor
+            ColorPickerDialogHelper.show(
+                context = this,
+                initialColor = initial,
+                titleRes = R.string.bg_custom_color
+            ) { chosen ->
+                viewModel.setBackgroundCustomColor(chosen)
+            }
+        }
+        p.btnBgCustomGradient.setOnClickListener {
+            val cur = viewModel.uiState.value.workingSnapshot.background
+            viewModel.setBackgroundCustomGradient(
+                startColor = cur.customGradientStartColor,
+                endColor = cur.customGradientEndColor,
+                angleDegrees = cur.customGradientAngle
+            )
+        }
+        p.btnBgGradStart.setOnClickListener {
+            val cur = viewModel.uiState.value.workingSnapshot.background
+            ColorPickerDialogHelper.show(
+                context = this,
+                initialColor = cur.customGradientStartColor,
+                titleRes = R.string.bg_gradient_start
+            ) { chosen ->
+                viewModel.setBackgroundCustomGradient(chosen, cur.customGradientEndColor, cur.customGradientAngle)
+            }
+        }
+        p.btnBgGradEnd.setOnClickListener {
+            val cur = viewModel.uiState.value.workingSnapshot.background
+            ColorPickerDialogHelper.show(
+                context = this,
+                initialColor = cur.customGradientEndColor,
+                titleRes = R.string.bg_gradient_end
+            ) { chosen ->
+                viewModel.setBackgroundCustomGradient(cur.customGradientStartColor, chosen, cur.customGradientAngle)
+            }
+        }
+        p.sliderBgGradAngle.addOnChangeListener { _, value, fromUser ->
+            if (fromUser && !suppressSliderCallbacks) {
+                val cur = viewModel.uiState.value.workingSnapshot.background
+                p.tvBgGradAngleVal.text = "${value.roundToInt()}°"
+                viewModel.setBackgroundCustomGradient(cur.customGradientStartColor, cur.customGradientEndColor, value)
+            }
+        }
         p.btnBgReplaceImage.setOnClickListener {
             pickBackgroundImageLauncher.launch(
                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
@@ -789,8 +916,11 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
     }
 
     override fun onChooseSaveToGallery() {
-        if (!viewModel.uiState.value.hasImage) return
-        exportStudioLauncher.launch(Intent(this, ExportActivity::class.java))
+        val state = viewModel.uiState.value
+        if (!state.hasImage) return
+        exportStudioLauncher.launch(
+            ExportActivity.createIntent(this, state.selectedOverlayLayerId)
+        )
     }
 
     private fun launchMultiImageOverlayPicker() {
@@ -1035,7 +1165,8 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         if (isCropMode && state.hasImage) {
             binding.cropOverlay.visibility = View.VISIBLE
             if (bounds.width() > 0f) {
-                binding.cropOverlay.setImageBounds(bounds, state.workingSnapshot.transform.cropRect)
+                val cropRect = state.selectedImageOrMergedCropAndStraighten()?.first ?: NormalizedRect()
+                binding.cropOverlay.setImageBounds(bounds, cropRect)
             }
         } else {
             binding.cropOverlay.visibility = View.GONE
@@ -1076,8 +1207,8 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         binding.panelRotateFlip.root.visibility =
             if (active == EditorToolType.ROTATE || active == EditorToolType.FLIP) View.VISIBLE else View.GONE
         binding.panelFilters.root.visibility = if (active == EditorToolType.FILTERS) View.VISIBLE else View.GONE
-        binding.panelEffects.root.visibility =
-            if (active == EditorToolType.EFFECTS || active == EditorToolType.BLUR) View.VISIBLE else View.GONE
+        binding.panelEffects.root.visibility = if (active == EditorToolType.EFFECTS) View.VISIBLE else View.GONE
+        binding.panelBlur.root.visibility = if (active == EditorToolType.BLUR) View.VISIBLE else View.GONE
         binding.panelText.root.visibility = if (active == EditorToolType.TEXT) View.VISIBLE else View.GONE
         binding.panelShapeStudio.root.visibility = if (active == EditorToolType.SHAPE) View.VISIBLE else View.GONE
         binding.panelStickers.root.visibility = if (active == EditorToolType.STICKERS) View.VISIBLE else View.GONE
@@ -1090,51 +1221,87 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         try {
             when (active) {
                 EditorToolType.ADJUST -> {
-                    val sel = state.selectedAdjustment
-                    val value = state.workingSnapshot.adjustments.getValue(sel)
-                    binding.panelAdjust.tvAdjustmentName.setText(sel.labelRes)
-                    binding.panelAdjust.tvAdjustmentValue.text = value.roundToInt().toString()
-                    binding.panelAdjust.sliderAdjustment.valueFrom = sel.min
-                    binding.panelAdjust.sliderAdjustment.valueTo = sel.max
-                    binding.panelAdjust.sliderAdjustment.setSnappedValue(value)
-                    adjustmentAdapter.updateSelection(sel, state.workingSnapshot.adjustments)
+                    val adj = state.selectedImageOrMergedAdjustments()
+                    val canAdjust = state.hasEditableRasterSelection() && adj != null
+                    binding.panelAdjust.tvAdjustNoSelectionHint.visibility = if (canAdjust) View.GONE else View.VISIBLE
+                    binding.panelAdjust.layoutAdjustControls.visibility = if (canAdjust) View.VISIBLE else View.GONE
+                    if (canAdjust && adj != null) {
+                        val sel = state.selectedAdjustment
+                        val value = adj.getValue(sel)
+                        binding.panelAdjust.tvAdjustmentName.setText(sel.labelRes)
+                        binding.panelAdjust.tvAdjustmentValue.text = value.roundToInt().toString()
+                        binding.panelAdjust.sliderAdjustment.valueFrom = sel.min
+                        binding.panelAdjust.sliderAdjustment.valueTo = sel.max
+                        binding.panelAdjust.sliderAdjustment.setSnappedValue(value)
+                        adjustmentAdapter.updateSelection(sel, adj)
+                    }
                 }
 
                 EditorToolType.CROP -> {
-                    val deg = state.workingSnapshot.transform.straightenDegrees.roundToInt()
-                    binding.panelCrop.tvStraightenDegrees.text =
-                        getString(R.string.crop_degrees_format, deg)
-                    binding.panelCrop.sliderStraighten.setSnappedValue(deg.toFloat())
-                    cropRatioAdapter.setSelected(state.workingSnapshot.transform.aspectRatio)
+                    val cropPair = state.selectedImageOrMergedCropAndStraighten()
+                    val canCrop = state.hasEditableRasterSelection() && cropPair != null
+                    binding.panelCrop.tvCropNoSelectionHint.visibility = if (canCrop) View.GONE else View.VISIBLE
+                    binding.panelCrop.layoutCropControls.visibility = if (canCrop) View.VISIBLE else View.GONE
+                    if (canCrop && cropPair != null) {
+                        val deg = cropPair.second.roundToInt()
+                        binding.panelCrop.tvStraightenDegrees.text =
+                            getString(R.string.crop_degrees_format, deg)
+                        binding.panelCrop.sliderStraighten.setSnappedValue(deg.toFloat())
+                        cropRatioAdapter.setSelected(state.workingSnapshot.transform.aspectRatio)
+                    }
                 }
 
                 EditorToolType.ROTATE, EditorToolType.FLIP -> {
-                    val t = state.workingSnapshot.transform
-                    val accent = ContextCompat.getColor(this, R.color.accent_coral)
-                    val white = ContextCompat.getColor(this, R.color.text_primary)
-                    binding.panelRotateFlip.ivFlipHorizontalIcon.imageTintList =
-                        ColorStateList.valueOf(if (t.flipHorizontal) accent else white)
-                    binding.panelRotateFlip.ivFlipVerticalIcon.imageTintList =
-                        ColorStateList.valueOf(if (t.flipVertical) accent else white)
-                    val rot = ((t.rotationDegrees % 360) + 360) % 360
-                    binding.panelRotateFlip.tvRotateFlipStatus.text =
-                        if (rot == 0) getString(R.string.ed_tool_rotate) else "${getString(R.string.ed_tool_rotate)} ($rot°)"
+                    val rotInfo = state.selectedRotateFlipInfo()
+                    val targetId = state.selectedOverlayLayerId
+                    val isUnlocked = targetId != null && !state.workingSnapshot.getOverlayLockMode(targetId).blocksTransform()
+                    val canTransform = rotInfo != null && isUnlocked
+                    binding.panelRotateFlip.tvRotateFlipNoSelectionHint.visibility =
+                        if (canTransform) View.GONE else View.VISIBLE
+                    binding.panelRotateFlip.layoutRotateFlipControls.visibility =
+                        if (canTransform) View.VISIBLE else View.GONE
+                    if (canTransform && rotInfo != null) {
+                        val accent = ContextCompat.getColor(this, R.color.accent_coral)
+                        val white = ContextCompat.getColor(this, R.color.text_primary)
+                        binding.panelRotateFlip.ivFlipHorizontalIcon.imageTintList =
+                            ColorStateList.valueOf(if (rotInfo.second) accent else white)
+                        binding.panelRotateFlip.ivFlipVerticalIcon.imageTintList =
+                            ColorStateList.valueOf(if (rotInfo.third) accent else white)
+                        val rot = ((rotInfo.first.roundToInt() % 360) + 360) % 360
+                        binding.panelRotateFlip.tvRotateFlipStatus.text =
+                            if (rot == 0) getString(R.string.ed_tool_rotate) else "${getString(R.string.ed_tool_rotate)} ($rot°)"
+                    }
                 }
 
                 EditorToolType.FILTERS -> {
-                    if (state.filterThumbnails.isNotEmpty()) {
-                        filterAdapter.submitThumbnails(state.filterThumbnails)
+                    val filter = state.selectedImageOrMergedFilter()
+                    val canFilter = state.hasEditableRasterSelection() && filter != null
+                    binding.panelFilters.tvFilterNoSelectionHint.visibility = if (canFilter) View.GONE else View.VISIBLE
+                    binding.panelFilters.layoutFilterControls.visibility = if (canFilter) View.VISIBLE else View.GONE
+                    if (canFilter && filter != null) {
+                        if (state.filterThumbnails.isNotEmpty()) {
+                            filterAdapter.submitThumbnails(state.filterThumbnails)
+                        }
+                        filterAdapter.setSelected(filter.preset)
+                        val customMatch = if (filter.preset == FilterPreset.CUSTOM) {
+                            state.customFilterPresets.firstOrNull { it.id == filter.customPresetId }
+                        } else null
+                        if (customMatch != null) {
+                            binding.panelFilters.tvSelectedFilterName.text = customMatch.name
+                        } else {
+                            binding.panelFilters.tvSelectedFilterName.setText(filter.preset.labelRes)
+                        }
+                        binding.panelFilters.tvFilterIntensityValue.text =
+                            getString(R.string.percent_format, filter.intensity.roundToInt())
+                        binding.panelFilters.sliderFilterIntensity.isEnabled = !filter.isDefault()
+                        binding.panelFilters.sliderFilterIntensity.setSnappedValue(filter.intensity)
+                        renderCustomFilterPills(state.customFilterPresets, filter.customPresetId)
                     }
-                    val filter = state.workingSnapshot.filter
-                    filterAdapter.setSelected(filter.preset)
-                    binding.panelFilters.tvSelectedFilterName.setText(filter.preset.labelRes)
-                    binding.panelFilters.tvFilterIntensityValue.text =
-                        getString(R.string.percent_format, filter.intensity.roundToInt())
-                    binding.panelFilters.sliderFilterIntensity.isEnabled = filter.preset != FilterPreset.ORIGINAL
-                    binding.panelFilters.sliderFilterIntensity.setSnappedValue(filter.intensity)
                 }
 
-                EditorToolType.EFFECTS, EditorToolType.BLUR -> effectsStudioController.render(state)
+                EditorToolType.EFFECTS -> effectsStudioController.render(state)
+
+                EditorToolType.BLUR -> blurStudioController.render(state)
 
                 EditorToolType.TEXT -> textStudioController.render(state)
 
@@ -1147,10 +1314,18 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                     val p = binding.panelBackground
                     p.sliderBgPadding.setSnappedValue(bg.paddingPercent)
                     p.tvBgPaddingValue.text = getString(R.string.percent_format, bg.paddingPercent.roundToInt())
-                    styleTogglePill(p.btnBgNone, bg.mode == BackgroundMode.NONE)
-                    val swatchSel = when (bg.mode) {
-                        BackgroundMode.SOLID -> SwatchOption.SolidColor(bg.solidColor)
-                        BackgroundMode.GRADIENT -> SwatchOption.GradientOption(bg.gradientPreset)
+                    styleTogglePill(p.btnBgTransparent, bg.isTransparent())
+                    styleTogglePill(p.btnBgCustomColor, bg.mode == BackgroundMode.CUSTOM_COLOR)
+                    val isCustomGrad = bg.mode == BackgroundMode.GRADIENT && bg.useCustomGradient
+                    styleTogglePill(p.btnBgCustomGradient, isCustomGrad)
+                    p.layoutBgCustomGradient.visibility = if (isCustomGrad) View.VISIBLE else View.GONE
+                    if (isCustomGrad) {
+                        p.sliderBgGradAngle.setSnappedValue(bg.customGradientAngle.coerceIn(0f, 360f))
+                        p.tvBgGradAngleVal.text = "${bg.customGradientAngle.roundToInt()}°"
+                    }
+                    val swatchSel = when {
+                        bg.mode == BackgroundMode.SOLID -> SwatchOption.SolidColor(bg.solidColor)
+                        bg.mode == BackgroundMode.GRADIENT && !bg.useCustomGradient -> SwatchOption.GradientOption(bg.gradientPreset)
                         else -> null
                     }
                     bgSwatchAdapter.setSelected(swatchSel)

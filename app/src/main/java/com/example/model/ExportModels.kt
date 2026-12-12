@@ -38,6 +38,11 @@ enum class ExportColorSpaceOption(@StringRes val labelRes: Int) {
     DISPLAY_P3(R.string.export_cs_p3)
 }
 
+enum class ExportScope {
+    CANVAS,
+    SELECTED_OBJECT
+}
+
 data class ExportSettings(
     val format: ExportFormat = ExportFormat.PNG,
     val resolutionPreset: ExportResolutionPreset = ExportResolutionPreset.ORIGINAL,
@@ -51,5 +56,8 @@ data class ExportSettings(
     val preserveTransparency: Boolean = true,
     val dpi: Int = 300,
     val colorSpace: ExportColorSpaceOption = ExportColorSpaceOption.SRGB,
-    val fileName: String = ""
+    val fileName: String = "",
+    val scope: ExportScope = ExportScope.CANVAS,
+    val selectedLayerId: String? = null,
+    val solidBackgroundFallbackColor: Int = android.graphics.Color.WHITE
 )

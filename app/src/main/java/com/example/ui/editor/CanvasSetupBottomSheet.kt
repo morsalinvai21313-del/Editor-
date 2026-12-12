@@ -202,6 +202,22 @@ class CanvasSetupBottomSheet : BottomSheetDialogFragment() {
             customSwatchViews.add(colorInt to swatch)
             binding.layoutSetupCustomSwatches.addView(swatch)
         }
+        val pickerBtn = createPill(getString(R.string.bg_custom_color), dp).apply {
+            setBackgroundResource(R.drawable.bg_pill_dark)
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.accent_violet_soft))
+            setOnClickListener {
+                ColorPickerDialogHelper.show(
+                    context = requireContext(),
+                    initialColor = customBgColor,
+                    titleRes = R.string.bg_custom_color
+                ) { picked ->
+                    customBgColor = picked or (0xFF shl 24)
+                    selectedBgOption = PixoraCanvasBgOption.CUSTOM
+                    renderBgOptions()
+                }
+            }
+        }
+        binding.layoutSetupCustomSwatches.addView(pickerBtn)
     }
 
     private fun renderState() {

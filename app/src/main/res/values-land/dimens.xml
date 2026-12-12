@@ -6,11 +6,13 @@
     <dimen name="bottom_nav_height">58dp</dimen>
     <dimen name="create_fab_size">40dp</dimen>
     <dimen name="editor_dock_height">68dp</dimen>
-    <dimen name="editor_panel_max_height">210dp</dimen>
-    <dimen name="editor_section_scroll_height">108dp</dimen>
-    <dimen name="editor_shape_scroll_height">112dp</dimen>
-    <dimen name="editor_layers_list_height">112dp</dimen>
-    <dimen name="editor_stickers_grid_height">108dp</dimen>
+    <dimen name="editor_panel_max_height">256dp</dimen>
+    <dimen name="editor_section_scroll_height">102dp</dimen>
+    <dimen name="editor_shape_scroll_height">102dp</dimen>
+    <dimen name="editor_effects_body_height">118dp</dimen>
+    <dimen name="editor_bg_scroll_height">100dp</dimen>
+    <dimen name="editor_layers_list_height">96dp</dimen>
+    <dimen name="editor_stickers_grid_height">96dp</dimen>
     <dimen name="color_picker_square_height">124dp</dimen>
     <dimen name="export_preview_height">136dp</dimen>
 </resources>

@@ -115,6 +115,16 @@ object ImageAdjustmentManager {
             applyHighlightsAndShadows(output, adj.highlights, adj.shadows)
         }
 
+        // Vibrance selective chroma pass
+        if (abs(adj.vibrance) > 0.5f) {
+            applyVibrance(output, adj.vibrance / 100f)
+        }
+
+        // Clarity local midtone contrast pass
+        if (abs(adj.clarity) > 0.5f) {
+            applyClarity(output, adj.clarity / 100f)
+        }
+
         // Sharpness 3x3 convolution pass
         if (adj.sharpness > 0.5f) {
             applySharpness(output, adj.sharpness / 100f)
@@ -126,6 +136,88 @@ object ImageAdjustmentManager {
         }
 
         return output
+    }
+
+    private fun applyVibrance(bitmap: Bitmap, amount: Float) {
+        val w = bitmap.width
+        val h = bitmap.height
+        val pixels = IntArray(w * h)
+        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        val strength = amount.coerceIn(-1f, 1f) * 0.85f
+        for (i in pixels.indices) {
+            val p = pixels[i]
+            val a = (p ushr 24) and 0xFF
+            if (a == 0) continue
+            val r = (p ushr 16) and 0xFF
+            val g = (p ushr 8) and 0xFF
+            val b = p and 0xFF
+            val maxC = max(r, max(g, b))
+            val minC = minOf(r, g, b)
+            val sat = if (maxC == 0) 0f else (maxC - minC) / 255f
+            val avg = (r + g + b) / 3f
+            val amt = strength * (1f - sat)
+            val nr = (r + (r - avg) * amt).toInt().coerceIn(0, 255)
+            val ng = (g + (g - avg) * amt).toInt().coerceIn(0, 255)
+            val nb = (b + (b - avg) * amt).toInt().coerceIn(0, 255)
+            pixels[i] = (a shl 24) or (nr shl 16) or (ng shl 8) or nb
+        }
+        bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
+    }
+
+    private fun applyClarity(bitmap: Bitmap, amount: Float) {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w < 3 || h < 3) return
+        val src = IntArray(w * h)
+        val dst = IntArray(w * h)
+        bitmap.getPixels(src, 0, w, 0, 0, w, h)
+        src.copyInto(dst)
+        val k = amount.coerceIn(-1f, 1f) * 0.75f
+        for (y in 1 until h - 1) {
+            val rowOffset = y * w
+            for (x in 1 until w - 1) {
+                val idx = rowOffset + x
+                val c = src[idx]
+                val a = (c ushr 24) and 0xFF
+                if (a == 0) continue
+                val cr = (c ushr 16) and 0xFF
+                val cg = (c ushr 8) and 0xFF
+                val cb = c and 0xFF
+
+                val lum = (0.299f * cr + 0.587f * cg + 0.114f * cb) / 255f
+                val midWeight = 1f - abs(lum - 0.5f) * 1.6f
+                if (midWeight <= 0.05f) continue
+
+                val up = src[idx - w]
+                val down = src[idx + w]
+                val left = src[idx - 1]
+                val right = src[idx + 1]
+                val ul = src[idx - w - 1]
+                val ur = src[idx - w + 1]
+                val dl = src[idx + w - 1]
+                val dr = src[idx + w + 1]
+
+                val avgR = (((up ushr 16) and 0xFF) + ((down ushr 16) and 0xFF) +
+                    ((left ushr 16) and 0xFF) + ((right ushr 16) and 0xFF) +
+                    ((ul ushr 16) and 0xFF) + ((ur ushr 16) and 0xFF) +
+                    ((dl ushr 16) and 0xFF) + ((dr ushr 16) and 0xFF)) / 8f
+                val avgG = (((up ushr 8) and 0xFF) + ((down ushr 8) and 0xFF) +
+                    ((left ushr 8) and 0xFF) + ((right ushr 8) and 0xFF) +
+                    ((ul ushr 8) and 0xFF) + ((ur ushr 8) and 0xFF) +
+                    ((dl ushr 8) and 0xFF) + ((dr ushr 8) and 0xFF)) / 8f
+                val avgB = ((up and 0xFF) + (down and 0xFF) +
+                    (left and 0xFF) + (right and 0xFF) +
+                    (ul and 0xFF) + (ur and 0xFF) +
+                    (dl and 0xFF) + (dr and 0xFF)) / 8f
+
+                val gain = k * midWeight
+                val nr = (cr + (cr - avgR) * gain).toInt().coerceIn(0, 255)
+                val ng = (cg + (cg - avgG) * gain).toInt().coerceIn(0, 255)
+                val nb = (cb + (cb - avgB) * gain).toInt().coerceIn(0, 255)
+                dst[idx] = (a shl 24) or (nr shl 16) or (ng shl 8) or nb
+            }
+        }
+        bitmap.setPixels(dst, 0, w, 0, 0, w, h)
     }
 
     fun drawVignette(canvas: Canvas, width: Int, height: Int, strengthPercent: Float) {

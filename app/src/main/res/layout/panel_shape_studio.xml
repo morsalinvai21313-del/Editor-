@@ -70,7 +70,7 @@
     <!-- Scrollable Section Container -->
     <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="182dp"
+        android:layout_height="@dimen/editor_shape_scroll_height"
         android:layout_marginTop="6dp"
         android:fillViewport="true"
         android:overScrollMode="never"

@@ -9,72 +9,92 @@
     android:paddingEnd="16dp"
     android:paddingBottom="10dp">
 
-    <!-- Straighten Readout + Reset -->
+    <TextView
+        android:id="@+id/tvCropNoSelectionHint"
+        android:layout_width="match_parent"
+        android:layout_height="112dp"
+        android:fontFamily="@font/inter"
+        android:gravity="center"
+        android:padding="12dp"
+        android:text="@string/crop_no_selection_hint"
+        android:textColor="@color/text_secondary"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
     <LinearLayout
+        android:id="@+id/layoutCropControls"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="vertical">
 
-        <TextView
-            android:layout_width="wrap_content"
+        <!-- Straighten Readout + Reset -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:fontFamily="@font/plus_jakarta_sans"
-            android:text="@string/crop_straighten"
-            android:textColor="@color/text_primary"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/tvStraightenDegrees"
-            android:layout_width="0dp"
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/plus_jakarta_sans"
+                android:text="@string/crop_straighten"
+                android:textColor="@color/text_primary"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvStraightenDegrees"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:fontFamily="@font/inter"
+                android:textColor="@color/accent_coral"
+                android:textSize="13sp" />
+
+            <TextView
+                android:id="@+id/btnCropReset"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:fontFamily="@font/inter"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="4dp"
+                android:text="@string/action_reset"
+                android:textColor="@color/accent_coral"
+                android:textSize="12sp" />
+
+        </LinearLayout>
+
+        <!-- Straighten Slider -45..+45 -->
+        <com.google.android.material.slider.Slider
+            android:id="@+id/sliderStraighten"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:fontFamily="@font/inter"
-            android:textColor="@color/accent_coral"
-            android:textSize="13sp" />
+            android:layout_marginTop="2dp"
+            android:stepSize="1.0"
+            android:value="0.0"
+            android:valueFrom="-45.0"
+            android:valueTo="45.0"
+            app:haloColor="@color/ripple_coral"
+            app:labelBehavior="gone"
+            app:thumbColor="@color/text_primary"
+            app:thumbRadius="8dp"
+            app:trackColorActive="@color/accent_coral"
+            app:trackColorInactive="@color/border_hairline"
+            app:trackHeight="3dp" />
 
-        <TextView
-            android:id="@+id/btnCropReset"
-            android:layout_width="wrap_content"
-            android:layout_height="36dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:fontFamily="@font/inter"
-            android:gravity="center"
-            android:paddingStart="10dp"
-            android:paddingEnd="4dp"
-            android:text="@string/action_reset"
-            android:textColor="@color/accent_coral"
-            android:textSize="12sp" />
+        <!-- Aspect Ratio Chips -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvCropRatios"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:clipToPadding="false"
+            android:overScrollMode="never" />
 
     </LinearLayout>
-
-    <!-- Straighten Slider -45..+45 -->
-    <com.google.android.material.slider.Slider
-        android:id="@+id/sliderStraighten"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
-        android:stepSize="1.0"
-        android:value="0.0"
-        android:valueFrom="-45.0"
-        android:valueTo="45.0"
-        app:haloColor="@color/ripple_coral"
-        app:labelBehavior="gone"
-        app:thumbColor="@color/text_primary"
-        app:thumbRadius="8dp"
-        app:trackColorActive="@color/accent_coral"
-        app:trackColorInactive="@color/border_hairline"
-        app:trackHeight="3dp" />
-
-    <!-- Aspect Ratio Chips -->
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rvCropRatios"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:clipToPadding="false"
-        android:overScrollMode="never" />
 
     <!-- Cancel / Apply Action Row -->
     <LinearLayout

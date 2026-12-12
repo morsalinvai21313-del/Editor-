@@ -460,6 +460,11 @@
             android:visibility="gone" />
 
         <include
+            android:id="@+id/panelBlur"
+            layout="@layout/panel_blur"
+            android:visibility="gone" />
+
+        <include
             android:id="@+id/panelText"
             layout="@layout/panel_text"
             android:visibility="gone" />

@@ -111,10 +111,13 @@ class Phase07TypographyResponsiveVectorTest {
     fun part1_textSelectionWorkflow_preventsDuplicateAndIsolatesIndependentLayers() {
         val vm = newProjectVm()
 
-        // Tapping Text when no text layer is selected creates a single initial layer
+        // Tapping Text when no text layer exists must NOT auto-create a layer; only explicit creation adds one
         vm.selectTool(EditorToolType.TEXT)
+        assertEquals(0, vm.uiState.value.workingSnapshot.textLayers.size)
+        val first = vm.createNewTextLayer("First Headline")!!
         assertEquals(1, vm.uiState.value.workingSnapshot.textLayers.size)
         val firstId = vm.uiState.value.selectedOverlayLayerId!!
+        assertEquals(first.id, firstId)
         vm.updateSelectedTextContent("First Headline")
         vm.updateSelectedTextColor(context, Color.YELLOW, recordRecent = false)
         vm.updateSelectedTextFont(context, "sys_serif")
@@ -289,6 +292,7 @@ class Phase07TypographyResponsiveVectorTest {
 
         val vm = newProjectVm()
         vm.selectTool(EditorToolType.TEXT)
+        vm.createNewTextLayer("বাংলা কাস্টম ফন্ট")
         vm.updateSelectedTextContent("বাংলা কাস্টম ফন্ট")
         vm.updateSelectedTextFont(context, descA.id)
         vm.updateSelectedTextTransformMode(TextTransformMode.PATH)

@@ -110,12 +110,9 @@ class Phase071EffectsRegressionRobolectricTest {
         val (activity, vm, pumpFrame) = launchEditorWithSample(EditorToolType.BLUR)
         val editorCanvas = activity.findViewById<EditorCanvasView>(R.id.editorCanvas)
         val maskCanvas = activity.findViewById<MaskCanvasView>(R.id.maskCanvas)
-        val tabs = activity.findViewById<LinearLayout>(R.id.layoutFxStudioTabs)
 
         vm.addEffectNode(activity, VisualEffectType.RADIAL_BLUR)
         repeat(5) { pumpFrame() }
-        tabs.getChildAt(2).performClick() // ADJUST tab
-        pumpFrame()
 
         val initialBounds = editorCanvas.getImageDisplayRect()
         assertFalse("Image bounds should be non-empty", initialBounds.isEmpty)
@@ -178,8 +175,8 @@ class Phase071EffectsRegressionRobolectricTest {
         assertEquals(0.6342f, afterUp1.params.centerX, 0.015f)
         assertEquals(0.3718f, afterUp1.params.centerY, 0.015f)
 
-        // Verify Center X and Center Y sliders updated cleanly without crash
-        val paramsContainer = activity.findViewById<LinearLayout>(R.id.layoutFxParamsContainer)
+        // Verify Center X and Center Y sliders updated cleanly in Blur Studio without crash
+        val paramsContainer = activity.findViewById<LinearLayout>(R.id.layoutBlurParamsContainer)
         val sliders = (0 until paramsContainer.childCount).mapNotNull { idx ->
             val row = paramsContainer.getChildAt(idx) as? LinearLayout
             (0 until (row?.childCount ?: 0)).firstNotNullOfOrNull { c -> row?.getChildAt(c) as? Slider }
@@ -217,7 +214,7 @@ class Phase071EffectsRegressionRobolectricTest {
         assertEquals(0.7845f, afterZoomedDrag.params.centerY, 0.015f)
 
         // 6. Apply, close panel, reopen Blur tool, and confirm saved center position is preserved
-        activity.findViewById<View>(R.id.btnEffectsApply).performClick()
+        activity.findViewById<View>(R.id.btnBlurApply).performClick()
         pumpFrame()
         assertEquals(null, vm.uiState.value.activeTool)
 

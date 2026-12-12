@@ -1,7 +1,15 @@
 package com.example.ui.editor
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Shader
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.text.Editable
@@ -26,6 +34,7 @@ import com.example.model.ExportColorSpaceOption
 import com.example.model.ExportFormat
 import com.example.model.ExportQualityPreset
 import com.example.model.ExportResolutionPreset
+import com.example.model.ExportScope
 import com.example.model.ExportSettings
 import com.example.utils.InsetsHelper
 import com.google.android.material.snackbar.Snackbar
@@ -45,6 +54,8 @@ class ExportActivity : AppCompatActivity() {
     private var suppressUiCallbacks = false
     private var previewJob: Job? = null
     private var isExporting = false
+    private var validSelectedLayerId: String? = null
+    private var checkerboardDrawable: BitmapDrawable? = null
 
     private val resPresetViews = mutableMapOf<ExportResolutionPreset, TextView>()
     private val qualityPresetViews = mutableMapOf<ExportQualityPreset, TextView>()
@@ -66,6 +77,8 @@ class ExportActivity : AppCompatActivity() {
             return
         }
         document = activeDoc
+        val requestedLayerId = intent.getStringExtra(EXTRA_SELECTED_LAYER_ID)
+        validSelectedLayerId = requestedLayerId?.takeIf { document.snapshot.hasOverlayOrGroupId(it) }
 
         enableEdgeToEdge()
         binding = ActivityExportBinding.inflate(layoutInflater)
@@ -80,9 +93,12 @@ class ExportActivity : AppCompatActivity() {
             customWidth = document.originalWidth.coerceAtLeast(1080),
             customHeight = document.originalHeight.coerceAtLeast(1080),
             isLandscapeVariant = document.originalWidth > document.originalHeight,
-            preserveTransparency = document.isTransparentCanvas
+            preserveTransparency = document.isTransparentCanvas || document.snapshot.background.isTransparent(),
+            selectedLayerId = validSelectedLayerId,
+            solidBackgroundFallbackColor = Color.WHITE
         )
 
+        buildCheckerboardDrawable()
         buildResolutionPresets()
         buildQualityPresets()
         setupListeners()
@@ -135,19 +151,68 @@ class ExportActivity : AppCompatActivity() {
         }
     }
 
+    private fun buildCheckerboardDrawable() {
+        val dp = resources.displayMetrics.density
+        val cellPx = (10f * dp).roundToInt().coerceIn(8, 28)
+        val tile = Bitmap.createBitmap(cellPx * 2, cellPx * 2, Bitmap.Config.ARGB_8888)
+        val c = Canvas(tile)
+        val light = Paint().apply { color = 0xFF282830.toInt() }
+        val dark = Paint().apply { color = 0xFF1B1B22.toInt() }
+        c.drawRect(0f, 0f, (cellPx * 2).toFloat(), (cellPx * 2).toFloat(), dark)
+        c.drawRect(0f, 0f, cellPx.toFloat(), cellPx.toFloat(), light)
+        c.drawRect(cellPx.toFloat(), cellPx.toFloat(), (cellPx * 2).toFloat(), (cellPx * 2).toFloat(), light)
+        checkerboardDrawable = BitmapDrawable(resources, tile).apply {
+            setTileModeXY(Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
+        }
+    }
+
     private fun setupListeners() {
         binding.btnExportBack.setOnClickListener { finish() }
+
+        // Export Scope
+        binding.btnScopeCanvas.setOnClickListener {
+            updateSettings {
+                it.copy(
+                    scope = ExportScope.CANVAS,
+                    preserveTransparency = if (it.format == ExportFormat.JPG) false else (document.isTransparentCanvas || document.snapshot.background.isTransparent() || it.preserveTransparency)
+                )
+            }
+        }
+        binding.btnScopeObject.setOnClickListener {
+            val targetId = validSelectedLayerId
+            if (targetId.isNullOrBlank()) {
+                Snackbar.make(binding.root, R.string.export_no_object_selected, Snackbar.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            updateSettings {
+                it.copy(
+                    scope = ExportScope.SELECTED_OBJECT,
+                    selectedLayerId = targetId,
+                    preserveTransparency = it.format != ExportFormat.JPG
+                )
+            }
+        }
 
         // Format
         val fmt = binding.panelExportFormat
         fmt.btnExportFormatPng.setOnClickListener {
-            updateSettings { it.copy(format = ExportFormat.PNG) }
+            updateSettings {
+                it.copy(
+                    format = ExportFormat.PNG,
+                    preserveTransparency = it.scope == ExportScope.SELECTED_OBJECT || document.isTransparentCanvas || document.snapshot.background.isTransparent() || it.preserveTransparency
+                )
+            }
         }
         fmt.btnExportFormatJpg.setOnClickListener {
             updateSettings { it.copy(format = ExportFormat.JPG, preserveTransparency = false) }
         }
         fmt.btnExportFormatWebp.setOnClickListener {
-            updateSettings { it.copy(format = ExportFormat.WEBP) }
+            updateSettings {
+                it.copy(
+                    format = ExportFormat.WEBP,
+                    preserveTransparency = it.scope == ExportScope.SELECTED_OBJECT || document.isTransparentCanvas || document.snapshot.background.isTransparent() || it.preserveTransparency
+                )
+            }
         }
 
         // Resolution Variant, Custom Dimensions & Framing
@@ -245,6 +310,19 @@ class ExportActivity : AppCompatActivity() {
             }
         }
 
+        binding.btnJpgBgWhite.setOnClickListener {
+            updateSettings { it.copy(solidBackgroundFallbackColor = Color.WHITE) }
+        }
+        binding.btnJpgBgCustom.setOnClickListener {
+            ColorPickerDialogHelper.show(
+                context = this,
+                initialColor = settings.solidBackgroundFallbackColor,
+                titleRes = R.string.export_jpg_bg_label
+            ) { picked ->
+                updateSettings { it.copy(solidBackgroundFallbackColor = picked or (0xFF shl 24)) }
+            }
+        }
+
         binding.btnDpi72.setOnClickListener { updateSettings { it.copy(dpi = 72) } }
         binding.btnDpi150.setOnClickListener { updateSettings { it.copy(dpi = 150) } }
         binding.btnDpi300.setOnClickListener { updateSettings { it.copy(dpi = 300) } }
@@ -319,6 +397,22 @@ class ExportActivity : AppCompatActivity() {
             )
             binding.tvExportEstSize.text = getString(R.string.export_est_size_label, ExportPresetManager.formatByteSize(est))
 
+            // Export Scope & Preview backdrop
+            val isObjectScope = settings.scope == ExportScope.SELECTED_OBJECT && !validSelectedLayerId.isNullOrBlank()
+            stylePill(binding.btnScopeCanvas, !isObjectScope)
+            stylePill(binding.btnScopeObject, isObjectScope)
+            binding.btnScopeObject.alpha = if (validSelectedLayerId != null) 1f else 0.5f
+            val objLabel = validSelectedLayerId?.let { resolveLayerDisplayName(it) }
+            binding.tvExportScopeObjectName.visibility = if (!objLabel.isNullOrBlank()) View.VISIBLE else View.GONE
+            binding.tvExportScopeObjectName.text = objLabel.orEmpty()
+
+            val showChecker = settings.format != ExportFormat.JPG && settings.preserveTransparency
+            if (showChecker && checkerboardDrawable != null) {
+                binding.frameExportPreview.background = checkerboardDrawable
+            } else {
+                binding.frameExportPreview.setBackgroundColor(ContextCompat.getColor(this, R.color.bg_canvas))
+            }
+
             // Format
             val fmt = binding.panelExportFormat
             stylePill(fmt.btnExportFormatPng, settings.format == ExportFormat.PNG)
@@ -326,8 +420,8 @@ class ExportActivity : AppCompatActivity() {
             stylePill(fmt.btnExportFormatWebp, settings.format == ExportFormat.WEBP)
             fmt.tvExportFormatDesc.text = when (settings.format) {
                 ExportFormat.PNG -> getString(R.string.export_png_lossless_note)
-                ExportFormat.JPG -> "High-efficiency photographic JPEG (opaque canvas)."
-                ExportFormat.WEBP -> "Modern WebP supporting alpha transparency & small files."
+                ExportFormat.JPG -> getString(R.string.export_format_jpg)
+                ExportFormat.WEBP -> getString(R.string.export_format_webp)
             }
 
             // Resolution
@@ -373,10 +467,26 @@ class ExportActivity : AppCompatActivity() {
                 qualityPresetViews.forEach { (p, tv) -> stylePill(tv, settings.qualityPreset == p) }
             }
 
-            // Metadata & Transparency
-            binding.switchExportTransparency.isEnabled = settings.format != ExportFormat.JPG
-            binding.switchExportTransparency.isChecked =
-                settings.format != ExportFormat.JPG && settings.preserveTransparency
+            // Metadata & Transparency / JPG Fallback Color
+            val isJpg = settings.format == ExportFormat.JPG
+            binding.rowExportTransparency.visibility = if (isJpg) View.GONE else View.VISIBLE
+            binding.switchExportTransparency.isEnabled = !isJpg
+            binding.switchExportTransparency.isChecked = !isJpg && settings.preserveTransparency
+
+            binding.layoutJpgSolidBg.visibility = if (isJpg) View.VISIBLE else View.GONE
+            if (isJpg) {
+                val isWhite = (settings.solidBackgroundFallbackColor and 0x00FFFFFF) == (Color.WHITE and 0x00FFFFFF)
+                stylePill(binding.btnJpgBgWhite, isWhite)
+                stylePill(binding.btnJpgBgCustom, !isWhite)
+                binding.viewJpgBgSwatch.background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(settings.solidBackgroundFallbackColor or (0xFF shl 24))
+                    setStroke(
+                        (1.5f * resources.displayMetrics.density).roundToInt(),
+                        ContextCompat.getColor(this@ExportActivity, R.color.border_hairline)
+                    )
+                }
+            }
 
             stylePill(binding.btnDpi72, settings.dpi == 72)
             stylePill(binding.btnDpi150, settings.dpi == 150)
@@ -494,7 +604,34 @@ class ExportActivity : AppCompatActivity() {
         )
     }
 
+    private fun resolveLayerDisplayName(layerId: String): String {
+        val s = document.snapshot
+        s.findTextLayer(layerId)?.let { return it.text.take(18).ifBlank { "Text" } }
+        s.findShapeLayer(layerId)?.let {
+            return it.customName?.takeIf { n -> n.isNotBlank() } ?: getString(it.type.labelRes)
+        }
+        s.findStickerLayer(layerId)?.let {
+            return it.customName?.takeIf { n -> n.isNotBlank() }
+                ?: if (it.labelRes != 0) getString(it.labelRes) else "Sticker"
+        }
+        s.findImageOverlay(layerId)?.let {
+            return it.customName?.takeIf { n -> n.isNotBlank() } ?: "Image"
+        }
+        s.findMergedLayer(layerId)?.let { return it.customName.ifBlank { "Merged" } }
+        s.findGroup(layerId)?.let { return it.name }
+        return ""
+    }
+
     companion object {
         const val EXTRA_EXPORT_MESSAGE = "extra_export_result_message"
+        const val EXTRA_SELECTED_LAYER_ID = "extra_export_selected_layer_id"
+
+        fun createIntent(context: Context, selectedLayerId: String?): Intent {
+            return Intent(context, ExportActivity::class.java).apply {
+                if (!selectedLayerId.isNullOrBlank()) {
+                    putExtra(EXTRA_SELECTED_LAYER_ID, selectedLayerId)
+                }
+            }
+        }
     }
 }

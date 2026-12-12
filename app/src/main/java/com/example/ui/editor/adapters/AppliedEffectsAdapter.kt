@@ -100,9 +100,9 @@ class AppliedEffectsAdapter(
     }
 
     companion object {
-        fun resolveTargetName(ctx: Context, snap: EditorSnapshot, targetLayerId: String): String {
-            if (targetLayerId == EditorLayerItem.LAYER_MAIN_IMAGE_ID) {
-                return ctx.getString(R.string.fx_target_main)
+        fun resolveTargetName(ctx: Context, snap: EditorSnapshot, targetLayerId: String?): String {
+            if (targetLayerId.isNullOrBlank()) {
+                return ctx.getString(R.string.fx_target_none)
             }
             snap.findTextLayer(targetLayerId)?.let { return it.customName ?: it.text }
             snap.findShapeLayer(targetLayerId)?.let { return it.customName ?: ctx.getString(it.type.labelRes) }
@@ -110,9 +110,10 @@ class AppliedEffectsAdapter(
                 return it.customName?.takeIf { n -> n.isNotBlank() }
                     ?: if (it.labelRes != 0) ctx.getString(it.labelRes) else "Sticker"
             }
-            snap.findImageOverlay(targetLayerId)?.let { return it.customName ?: "Image Overlay" }
+            snap.findImageOverlay(targetLayerId)?.let { return it.customName ?: "Image Layer" }
             snap.findMergedLayer(targetLayerId)?.let { return it.customName }
-            return ctx.getString(R.string.fx_target_main)
+            snap.findGroup(targetLayerId)?.let { return it.name }
+            return ctx.getString(R.string.fx_target_none)
         }
     }
 }

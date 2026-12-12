@@ -39,9 +39,11 @@
     <!-- Responsive Editor & Dialog Dimensions -->
     <dimen name="editor_tool_tile_width">72dp</dimen>
     <dimen name="editor_dock_height">76dp</dimen>
-    <dimen name="editor_panel_max_height">350dp</dimen>
+    <dimen name="editor_panel_max_height">384dp</dimen>
     <dimen name="editor_section_scroll_height">172dp</dimen>
     <dimen name="editor_shape_scroll_height">182dp</dimen>
+    <dimen name="editor_effects_body_height">220dp</dimen>
+    <dimen name="editor_bg_scroll_height">124dp</dimen>
     <dimen name="editor_layers_list_height">176dp</dimen>
     <dimen name="editor_stickers_grid_height">168dp</dimen>
     <dimen name="color_picker_square_height">185dp</dimen>

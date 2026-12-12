@@ -104,6 +104,20 @@ object ImageLoaderHelper {
         }
     }
 
+    fun cacheBitmapAsOverlayPng(context: Context, bitmap: Bitmap): String? {
+        if (bitmap.isRecycled) return null
+        return runCatching {
+            val dir = File(context.cacheDir, "pixora_images").apply { if (!exists()) mkdirs() }
+            val outFile = File(dir, "img_${UUID.randomUUID()}.png")
+            FileOutputStream(outFile).use { out ->
+                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                    throw ImageDecodeException("Failed to cache overlay image")
+                }
+            }
+            outFile.absolutePath
+        }.getOrNull()
+    }
+
     private fun resolveDisplayName(context: Context, uri: Uri): String {
         val raw = runCatching {
             context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->

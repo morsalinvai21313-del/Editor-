@@ -152,9 +152,9 @@ class LayerMergeRobolectricTest {
         assertTrue(hasRenderedPixels)
         decoded.recycle()
 
-        // Verify buildOrderedLayers shows Image + Background(none->omitted) + 3 overlays
+        // Verify buildOrderedLayers shows only the 3 remaining user layers (L5, L2, Merged)
         val orderedUi = merged.buildOrderedLayers(1920, 1080)
-        assertEquals(4, orderedUi.size) // L5, L2, Merged, Main Image
+        assertEquals(3, orderedUi.size)
         assertTrue(orderedUi[2] is EditorLayerItem.MergedLayer)
     }
 
@@ -318,14 +318,14 @@ class LayerMergeRobolectricTest {
         )
 
         val flattened = LayerOperationsManager.flattenProjectSnapshot(context, snap, source)!!
-        assertNotNull(flattened.flattenedImagePath)
-        assertTrue(File(flattened.flattenedImagePath!!).exists())
-        assertFalse(flattened.hasOverlays())
+        assertEquals(1, flattened.mergedLayers.size)
+        val flattenedLayer = flattened.mergedLayers.single()
+        assertTrue(File(flattenedLayer.bakedPngPath).exists())
         assertTrue(flattened.adjustments.isDefault())
         assertTrue(flattened.filter.isDefault())
         assertTrue(flattened.background.isDefault())
         assertEquals(1, flattened.buildOrderedLayers(640, 480).size)
-        assertTrue((flattened.buildOrderedLayers(640, 480).first() as EditorLayerItem.ImageLayer).isFlattened)
+        assertTrue(flattened.buildOrderedLayers(640, 480).first() is EditorLayerItem.MergedLayer)
 
         // Render & Export from flattened snapshot
         val rendered = ImageRenderPipeline.render(source, flattened, includeCrop = true, context = context, includeOverlays = true)

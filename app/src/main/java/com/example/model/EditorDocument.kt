@@ -26,12 +26,16 @@ data class EditorDocument(
     val isTransparentCanvas: Boolean = false,
     val projectVersion: Int = PixoraProjectConstants.CURRENT_PROJECT_VERSION,
     val createdAtMillis: Long = System.currentTimeMillis(),
-    var updatedAtMillis: Long = System.currentTimeMillis()
+    var updatedAtMillis: Long = System.currentTimeMillis(),
+    val openedOriginUri: Uri? = null,
+    @DrawableRes val openedOriginDrawableRes: Int? = null
 ) {
     fun matchesSource(uri: Uri?, @DrawableRes drawableRes: Int?): Boolean {
+        val cmpUri = openedOriginUri ?: sourceUri
+        val cmpRes = openedOriginDrawableRes ?: sourceDrawableRes
         return when {
-            uri != null -> sourceUri?.toString() == uri.toString()
-            drawableRes != null && drawableRes != 0 -> sourceUri == null && sourceDrawableRes == drawableRes
+            uri != null -> cmpUri?.toString() == uri.toString()
+            drawableRes != null && drawableRes != 0 -> cmpUri == null && cmpRes == drawableRes
             else -> false
         }
     }

@@ -194,14 +194,12 @@ class EditorEngineUnitTest {
         assertFalse(snapshot.isOverlayLocked("shape_1"))
 
         val layers = snapshot.buildOrderedLayers(width = 1920, height = 1080)
-        assertEquals(6, layers.size)
-        // Top-most overlay first, down to Main Image, then Background at bottom
+        assertEquals(4, layers.size)
+        // Top-most user layer first; canvas/background are NOT layers
         assertTrue(layers[0] is EditorLayerItem.StickerLayer)
         assertTrue(layers[1] is EditorLayerItem.ShapeLayer)
         assertTrue(layers[2] is EditorLayerItem.TextLayer)
         assertTrue(layers[3] is EditorLayerItem.MergedLayer)
-        assertTrue(layers[4] is EditorLayerItem.ImageLayer)
-        assertTrue(layers[5] is EditorLayerItem.BackgroundLayer)
         assertTrue(layers[2].isLocked)
         assertFalse(layers[1].isLocked)
     }

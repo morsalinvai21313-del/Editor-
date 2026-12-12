@@ -24,6 +24,7 @@ class ExportBottomSheet(
 
     private var selectedFormat: ExportFormat = ExportFormat.PNG
     private var selectedQuality: Int = 92
+    private var exportSelectedObjectOnly: Boolean = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -38,10 +39,21 @@ class ExportBottomSheet(
         super.onViewCreated(view, savedInstanceState)
         InsetsHelper.applyBottomSheetInsets(binding.root)
 
-        val (outW, outH) = viewModel.uiState.value.outputDimensions()
+        val state = viewModel.uiState.value
+        val (outW, outH) = state.outputDimensions()
         binding.tvExportDimensions.text = getString(R.string.export_resolution_info, outW, outH)
         binding.etExportFileName.setText(ImageExportManager.defaultFileName())
         binding.tvExportQualityValue.text = getString(R.string.percent_format, selectedQuality)
+
+        val validLayerId = state.selectedOverlayLayerId?.takeIf {
+            state.workingSnapshot.hasOverlayOrGroupId(it)
+        }
+        binding.rbScopeObject.isEnabled = !validLayerId.isNullOrBlank()
+        binding.rbScopeObject.alpha = if (!validLayerId.isNullOrBlank()) 1f else 0.5f
+
+        binding.rgExportScope.setOnCheckedChangeListener { _, checkedId ->
+            exportSelectedObjectOnly = checkedId == R.id.rbScopeObject && !validLayerId.isNullOrBlank()
+        }
 
         binding.rgExportFormat.setOnCheckedChangeListener { _, checkedId ->
             selectedFormat = when (checkedId) {
@@ -61,12 +73,24 @@ class ExportBottomSheet(
 
         binding.btnConfirmExport.setOnClickListener {
             val fileName = binding.etExportFileName.text?.toString().orEmpty()
-            viewModel.exportFullResolution(
-                context = requireContext(),
-                format = selectedFormat,
-                quality = selectedQuality,
-                fileName = fileName
-            )
+            val targetId = viewModel.uiState.value.selectedOverlayLayerId
+            if (exportSelectedObjectOnly && !targetId.isNullOrBlank()) {
+                viewModel.exportSingleSelectedLayer(
+                    context = requireContext(),
+                    layerId = targetId,
+                    fileName = fileName,
+                    format = selectedFormat,
+                    quality = selectedQuality,
+                    solidFallbackColor = android.graphics.Color.WHITE
+                )
+            } else {
+                viewModel.exportFullResolution(
+                    context = requireContext(),
+                    format = selectedFormat,
+                    quality = selectedQuality,
+                    fileName = fileName
+                )
+            }
         }
 
         updateFormatUi()

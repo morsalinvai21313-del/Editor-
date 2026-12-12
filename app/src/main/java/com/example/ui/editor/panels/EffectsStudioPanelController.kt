@@ -427,6 +427,18 @@ class EffectsStudioPanelController(
     }
 
     private fun handleAddEffect(type: VisualEffectType) {
+        val state = viewModel.uiState.value
+        val snap = state.workingSnapshot
+        val targetId = state.fxTargetLayerId?.takeIf { snap.hasOverlayOrGroupId(it) }
+            ?: state.selectedOverlayLayerId?.takeIf { snap.hasOverlayOrGroupId(it) }
+        if (targetId == null) {
+            Snackbar.make(binding.root, R.string.fx_no_selection_hint, Snackbar.LENGTH_SHORT).show()
+            return
+        }
+        if (snap.getOverlayLockMode(targetId).blocksEdit()) {
+            Snackbar.make(binding.root, R.string.layer_edit_locked_toast, Snackbar.LENGTH_SHORT).show()
+            return
+        }
         val ok = viewModel.addEffectNode(activity, type)
         if (!ok) {
             Snackbar.make(binding.root, R.string.fx_incompatible_layer, Snackbar.LENGTH_SHORT).show()
@@ -586,9 +598,7 @@ class EffectsStudioPanelController(
     private fun showTargetLayerDialog() {
         val state = viewModel.uiState.value
         val snap = state.workingSnapshot
-        val candidates = mutableListOf(
-            EditorLayerItem.LAYER_MAIN_IMAGE_ID to activity.getString(R.string.fx_target_main)
-        )
+        val candidates = mutableListOf<Pair<String, String>>()
         snap.effectiveOverlayOrder().asReversed().forEach { id ->
             val label = when {
                 snap.findTextLayer(id) != null ->
@@ -611,6 +621,11 @@ class EffectsStudioPanelController(
             if (label != null) {
                 candidates.add(id to label)
             }
+        }
+
+        if (candidates.isEmpty()) {
+            Snackbar.make(binding.root, R.string.fx_no_selection_hint, Snackbar.LENGTH_SHORT).show()
+            return
         }
 
         val labels = candidates.map { it.second }.toTypedArray()

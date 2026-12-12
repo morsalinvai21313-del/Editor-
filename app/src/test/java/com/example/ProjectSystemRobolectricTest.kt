@@ -412,7 +412,7 @@ class ProjectSystemRobolectricTest {
         val listed = PixoraProjectRepository.listWorkspaceProjects(context)
         assertEquals(1, listed.size)
         assertEquals("Campaign Poster", listed.single().projectName)
-        assertEquals(5, listed.single().layerCount) // 4 overlays + base layer
+        assertEquals(4, listed.single().layerCount) // 4 actual user layers (no uneditable base layer)
 
         val restoredRes = PixoraProjectRepository.loadProjectFromFile(context, savedFile)
         assertTrue(restoredRes.isSuccess)

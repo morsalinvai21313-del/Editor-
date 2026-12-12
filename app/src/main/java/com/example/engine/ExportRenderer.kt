@@ -16,6 +16,7 @@ import com.example.model.ExportAspectPolicy
 import com.example.model.ExportColorSpaceOption
 import com.example.model.ExportFormat
 import com.example.model.ExportResolutionPreset
+import com.example.model.ExportScope
 import com.example.model.ExportSettings
 import kotlin.math.max
 import kotlin.math.min
@@ -38,16 +39,42 @@ object ExportRenderer {
         fullCanvasH: Int,
         isPreviewOnly: Boolean
     ): RenderedExportFrame {
-        val composed = ImageRenderPipeline.render(
-            source = sourceBitmap,
-            snapshot = snapshot,
-            includeCrop = true,
-            context = context,
-            includeOverlays = true
-        )
+        val selectedId = settings.selectedLayerId
+        val composed = if (settings.scope == ExportScope.SELECTED_OBJECT && !selectedId.isNullOrBlank()) {
+            ImageOverlayRenderer.renderSingleLayerToBitmap(
+                context = context,
+                snapshot = snapshot,
+                layerId = selectedId,
+                canvasShortSide = if (isPreviewOnly) 720 else max(fullCanvasW, fullCanvasH).coerceIn(720, 2048)
+            ) ?: Bitmap.createBitmap(
+                fullCanvasW.coerceAtLeast(64),
+                fullCanvasH.coerceAtLeast(64),
+                Bitmap.Config.ARGB_8888
+            )
+        } else {
+            ImageRenderPipeline.render(
+                source = sourceBitmap,
+                snapshot = snapshot,
+                includeCrop = true,
+                context = context,
+                includeOverlays = true
+            )
+        }
 
-        val actualFullW = if (fullCanvasW > 0) fullCanvasW else composed.width
-        val actualFullH = if (fullCanvasH > 0) fullCanvasH else composed.height
+        val actualFullW = if (settings.scope == ExportScope.SELECTED_OBJECT) {
+            composed.width
+        } else if (fullCanvasW > 0) {
+            fullCanvasW
+        } else {
+            composed.width
+        }
+        val actualFullH = if (settings.scope == ExportScope.SELECTED_OBJECT) {
+            composed.height
+        } else if (fullCanvasH > 0) {
+            fullCanvasH
+        } else {
+            composed.height
+        }
 
         val (targetW, targetH) = ExportPresetManager.resolveOutputDimensions(
             canvasW = actualFullW,
@@ -89,7 +116,12 @@ object ExportRenderer {
 
         val canvas = Canvas(outBitmap)
         if (!allowAlpha) {
-            canvas.drawColor(Color.BLACK)
+            val fallbackOpaque = Color.rgb(
+                Color.red(settings.solidBackgroundFallbackColor),
+                Color.green(settings.solidBackgroundFallbackColor),
+                Color.blue(settings.solidBackgroundFallbackColor)
+            )
+            canvas.drawColor(fallbackOpaque)
         }
 
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -151,12 +183,35 @@ object ExportRenderer {
         blankHeight: Int = 1080,
         blankBackgroundColor: Int = Color.TRANSPARENT
     ): Result<RenderedExportFrame> = runCatching {
+        if (settings.scope == ExportScope.SELECTED_OBJECT && !settings.selectedLayerId.isNullOrBlank()) {
+            val dummy = Bitmap.createBitmap(
+                blankWidth.coerceIn(64, 4096),
+                blankHeight.coerceIn(64, 4096),
+                Bitmap.Config.ARGB_8888
+            )
+            return@runCatching try {
+                renderFromSourceBitmap(
+                    context = context,
+                    sourceBitmap = dummy,
+                    snapshot = snapshot,
+                    settings = settings,
+                    fullCanvasW = blankWidth,
+                    fullCanvasH = blankHeight,
+                    isPreviewOnly = false
+                )
+            } finally {
+                if (!dummy.isRecycled) dummy.recycle()
+            }
+        }
+
         val fullSource = if (sourceUri == null && (sourceDrawableRes == null || sourceDrawableRes == 0) && cachedSourceFilePath.isNullOrBlank()) {
-            if (!isBlankProject) throw ImageDecodeException("No image source specified")
+            if (!isBlankProject && !snapshot.hasOverlays() && snapshot.background.isTransparent()) {
+                throw ImageDecodeException("No image source specified")
+            }
             ImageLoaderHelper.createBlankCanvasBitmap(
-                targetWidth = blankWidth,
-                targetHeight = blankHeight,
-                backgroundColor = blankBackgroundColor,
+                targetWidth = blankWidth.coerceIn(64, 4096),
+                targetHeight = blankHeight.coerceIn(64, 4096),
+                backgroundColor = Color.TRANSPARENT,
                 maxDimCap = 4096
             )
         } else {
@@ -175,12 +230,12 @@ object ExportRenderer {
                 android.graphics.BitmapFactory.decodeFile(flattenedPath, opts)
                 if (opts.outWidth > 0 && opts.outHeight > 0) {
                     opts.outWidth to opts.outHeight
-                } else if (isBlankProject && blankWidth > 0 && blankHeight > 0) {
+                } else if (blankWidth > 0 && blankHeight > 0) {
                     blankWidth to blankHeight
                 } else {
                     fullSource.width to fullSource.height
                 }
-            } else if (isBlankProject && blankWidth > 0 && blankHeight > 0) {
+            } else if ((isBlankProject || (sourceUri == null && cachedSourceFilePath.isNullOrBlank() && (sourceDrawableRes == null || sourceDrawableRes == 0))) && blankWidth > 0 && blankHeight > 0) {
                 blankWidth to blankHeight
             } else {
                 fullSource.width to fullSource.height

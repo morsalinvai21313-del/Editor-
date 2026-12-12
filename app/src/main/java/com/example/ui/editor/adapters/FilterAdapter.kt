@@ -18,11 +18,12 @@ class FilterAdapter(
     private val onSelect: (FilterPreset) -> Unit
 ) : RecyclerView.Adapter<FilterAdapter.FilterViewHolder>() {
 
-    private var items: List<FilterPreviewItem> = FilterPreset.entries.map { FilterPreviewItem(it, null) }
+    private var items: List<FilterPreviewItem> =
+        FilterPreset.entries.filter { it != FilterPreset.CUSTOM }.map { FilterPreviewItem(it, null) }
     private var selectedPreset: FilterPreset = FilterPreset.ORIGINAL
 
     fun submitThumbnails(newItems: List<FilterPreviewItem>) {
-        items = newItems
+        items = newItems.filter { it.preset != FilterPreset.CUSTOM }
         notifyDataSetChanged()
     }
 

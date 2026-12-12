@@ -40,7 +40,7 @@
             android:maxLines="1"
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
-            android:text="@string/fx_target_main"
+            android:text="@string/fx_target_none"
             android:textColor="@color/accent_violet_soft"
             android:textSize="10sp" />
 
@@ -81,6 +81,17 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:orientation="horizontal" />
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/editor_effects_body_height"
+        android:layout_marginTop="4dp"
+        android:fillViewport="true"
+        android:overScrollMode="never">
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
 
     <!-- 1. BROWSE EFFECTS SECTION -->
     <LinearLayout
@@ -498,6 +509,9 @@
 
     </LinearLayout>
 
+        </FrameLayout>
+    </ScrollView>
+
     <!-- Cancel / Apply Action Row -->
     <LinearLayout
         android:layout_width="match_parent"
@@ -513,7 +527,7 @@
             android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"
             android:layout_weight="1"
-            android:minHeight="44dp"
+            android:minHeight="48dp"
             android:text="@string/action_cancel" />
 
         <com.google.android.material.button.MaterialButton
@@ -523,7 +537,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:minHeight="44dp"
+            android:minHeight="48dp"
             android:text="@string/action_apply" />
 
     </LinearLayout>

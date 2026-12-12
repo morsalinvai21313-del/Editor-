@@ -396,12 +396,20 @@ class EffectsStudioRobolectricTest {
             imageLayerBlendMode = LayerBlendMode.NORMAL
         )
 
-        // Verify effect compatibility rules on ViewModel
-        assertTrue(vm.isEffectCompatibleWithTarget(VisualEffectType.NEON_GLOW, textId))
-        assertTrue(vm.isEffectCompatibleWithTarget(VisualEffectType.GAUSSIAN_BLUR, shapeId))
-        assertFalse(vm.isEffectCompatibleWithTarget(VisualEffectType.BACKGROUND_BLUR, textId))
-        assertFalse(vm.isEffectCompatibleWithTarget(VisualEffectType.TILT_SHIFT, shapeId))
-        assertTrue(vm.isEffectCompatibleWithTarget(VisualEffectType.BACKGROUND_BLUR, EditorLayerItem.LAYER_MAIN_IMAGE_ID))
+        // Verify effect compatibility rules on ViewModel using actual user layers (no LAYER_MAIN_IMAGE_ID fallback)
+        vm.startBlankProject(context, com.example.model.PixoraProjectConfig(canvasWidth = 320, canvasHeight = 240))
+        vm.addTextLayer("PIXORA")
+        val addedTextId = vm.uiState.value.selectedOverlayLayerId!!
+        vm.addShapeLayer(ShapeType.CIRCLE)
+        val addedShapeId = vm.uiState.value.selectedOverlayLayerId!!
+        assertTrue(vm.isEffectCompatibleWithTarget(VisualEffectType.NEON_GLOW, addedTextId))
+        assertTrue(vm.isEffectCompatibleWithTarget(VisualEffectType.GAUSSIAN_BLUR, addedShapeId))
+        assertTrue(vm.isEffectCompatibleWithTarget(VisualEffectType.BACKGROUND_BLUR, addedTextId))
+        assertTrue(vm.isEffectCompatibleWithTarget(VisualEffectType.TILT_SHIFT, addedShapeId))
+        vm.setLayerLockMode(addedTextId, com.example.model.LayerLockMode.EDIT)
+        assertFalse(vm.isEffectCompatibleWithTarget(VisualEffectType.BACKGROUND_BLUR, addedTextId))
+        assertFalse(vm.isEffectCompatibleWithTarget(VisualEffectType.BACKGROUND_BLUR, EditorLayerItem.LAYER_MAIN_IMAGE_ID))
+        assertFalse(vm.isEffectCompatibleWithTarget(VisualEffectType.NEON_GLOW, "nonexistent_layer"))
 
         // History manager records & restores FX stack + layer blend modes cleanly
         val history = EditorHistoryManager()

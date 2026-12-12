@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import androidx.annotation.DrawableRes
+import com.example.model.BackgroundMode
+import com.example.model.BackgroundState
 import com.example.model.EditorDocument
 import com.example.model.EditorSnapshot
 import com.example.model.PixoraProjectConfig
@@ -49,7 +51,13 @@ object EditorSessionManager {
         originalHeight: Int,
         hasAlpha: Boolean,
         previewBitmap: Bitmap,
-        projectName: String = "Photo Project"
+        projectName: String = "Photo Project",
+        initialSnapshot: EditorSnapshot = EditorSnapshot(),
+        isBlankProject: Boolean = false,
+        canvasBackgroundColor: Int = Color.TRANSPARENT,
+        isTransparentCanvas: Boolean = hasAlpha,
+        openedOriginUri: Uri? = sourceUri,
+        @DrawableRes openedOriginDrawableRes: Int? = sourceDrawableRes
     ): EditorDocument {
         recyclePreviousIfDifferent(previewBitmap)
         val doc = EditorDocument(
@@ -60,13 +68,15 @@ object EditorSessionManager {
             originalHeight = originalHeight,
             hasAlpha = hasAlpha,
             originalPreviewBitmap = previewBitmap,
-            snapshot = EditorSnapshot(),
+            snapshot = initialSnapshot,
             historyManager = EditorHistoryManager(),
             isExportedClean = true,
             projectName = projectName,
-            isBlankProject = false,
-            canvasBackgroundColor = Color.TRANSPARENT,
-            isTransparentCanvas = hasAlpha
+            isBlankProject = isBlankProject,
+            canvasBackgroundColor = canvasBackgroundColor,
+            isTransparentCanvas = isTransparentCanvas,
+            openedOriginUri = openedOriginUri,
+            openedOriginDrawableRes = openedOriginDrawableRes
         )
         currentDocument = doc
         return doc
@@ -77,6 +87,19 @@ object EditorSessionManager {
         previewBitmap: Bitmap
     ): EditorDocument {
         recyclePreviousIfDifferent(previewBitmap)
+        val initialBg = if (config.isTransparentBackground || Color.alpha(config.backgroundColor) == 0) {
+            BackgroundState(
+                mode = BackgroundMode.TRANSPARENT,
+                solidColor = Color.TRANSPARENT,
+                isVisible = true
+            )
+        } else {
+            BackgroundState(
+                mode = BackgroundMode.SOLID,
+                solidColor = config.backgroundColor,
+                isVisible = true
+            )
+        }
         val doc = EditorDocument(
             sourceUri = null,
             sourceDrawableRes = null,
@@ -85,7 +108,7 @@ object EditorSessionManager {
             originalHeight = config.canvasHeight.coerceIn(64, 8192),
             hasAlpha = config.isTransparentBackground,
             originalPreviewBitmap = previewBitmap,
-            snapshot = EditorSnapshot(),
+            snapshot = EditorSnapshot(background = initialBg),
             historyManager = EditorHistoryManager(),
             isExportedClean = true,
             projectId = config.projectId,
@@ -142,11 +165,30 @@ object EditorSessionManager {
             val prev = current.originalPreviewBitmap
             if (prev != null && !prev.isRecycled) prev.recycle()
         }
+        val bgChanged = isTransparent != current.isTransparentCanvas || backgroundColor != current.canvasBackgroundColor
+        val nextBgState = if (bgChanged) {
+            if (isTransparent || Color.alpha(backgroundColor) == 0) {
+                current.snapshot.background.copy(
+                    mode = BackgroundMode.TRANSPARENT,
+                    solidColor = Color.TRANSPARENT,
+                    isVisible = true
+                )
+            } else {
+                current.snapshot.background.copy(
+                    mode = BackgroundMode.SOLID,
+                    solidColor = backgroundColor,
+                    isVisible = true
+                )
+            }
+        } else {
+            current.snapshot.background
+        }
         val updated = current.copy(
             originalWidth = canvasWidth.coerceIn(64, 8192),
             originalHeight = canvasHeight.coerceIn(64, 8192),
             hasAlpha = isTransparent,
             originalPreviewBitmap = newPreviewBitmap,
+            snapshot = current.snapshot.copy(background = nextBgState),
             projectName = projectName?.takeIf { it.isNotBlank() } ?: current.projectName,
             canvasBackgroundColor = backgroundColor,
             isTransparentCanvas = isTransparent,

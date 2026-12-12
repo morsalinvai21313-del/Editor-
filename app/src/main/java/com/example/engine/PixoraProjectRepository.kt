@@ -571,7 +571,7 @@ object PixoraProjectRepository {
             put("canvasHeight", project.canvasHeight)
             put("canvasBackgroundColor", project.canvasBackgroundColor)
             put("isTransparentCanvas", project.isTransparentCanvas)
-            put("layerCount", overlayCount + 1)
+            put("layerCount", overlayCount)
             put("createdAtMillis", project.createdAtMillis)
             put("updatedAtMillis", project.updatedAtMillis)
             put("hasThumbnail", thumbBytes != null && thumbBytes.isNotEmpty())
@@ -803,7 +803,8 @@ object PixoraProjectRepository {
             root = root,
             restoredPathMap = restoredPathMap,
             resolvedFonts = resolvedFonts,
-            warningsOut = warnings
+            warningsOut = warnings,
+            context = context
         )
 
         // Persist extracted thumbnail in workspace thumb cache if this project lives in workspace
@@ -923,7 +924,7 @@ object PixoraProjectRepository {
                     (snapObj?.optJSONArray("stickerLayers")?.length() ?: 0) +
                     (snapObj?.optJSONArray("mergedLayers")?.length() ?: 0)
                 )
-        return overlayCount + 1
+        return overlayCount
     }
 
     private fun writeZipTextEntry(zos: ZipOutputStream, entryName: String, content: String) {
@@ -1152,13 +1153,17 @@ object PixoraProjectRepository {
         root: JSONObject,
         restoredPathMap: Map<String, String>,
         resolvedFonts: List<PixoraFontRecord>,
-        warningsOut: MutableList<String>
+        warningsOut: MutableList<String>,
+        context: Context? = null
     ): PixoraProjectDocument {
         val cachedSource = root.optString("cachedSourceFilePath", "").ifBlank { null }?.let {
             restoredPathMap[it] ?: it
         }
+        val sourceUriString = root.optString("sourceUriString", "").ifBlank { null }
+        val sourceDrawableRes = if (root.has("sourceDrawableRes")) root.optInt("sourceDrawableRes") else null
         val snapJson = root.optJSONObject("snapshot") ?: root
         val rawSnapshot = deserializeSnapshot(snapJson, restoredPathMap, warningsOut)
+        val rawIsBlankCanvas = root.optBoolean("isBlankCanvas", true)
         val resolvedWidth = if (root.has("canvasWidth")) root.optInt("canvasWidth") else root.optInt("width")
         val resolvedHeight = if (root.has("canvasHeight")) root.optInt("canvasHeight") else root.optInt("height")
         val resolvedVersion = when {
@@ -1178,11 +1183,92 @@ object PixoraProjectRepository {
         }
         val extraRoot = extractExtraFieldsJson(root, KNOWN_ROOT_KEYS)
 
+        // V6 migration: convert legacy photo-base projects into a canvas + editable ImageOverlayLayer.
+        val hasLegacyPhotoSource = !rawIsBlankCanvas &&
+            rawSnapshot.imageOverlays.isEmpty() &&
+            rawSnapshot.mergedLayers.isEmpty() &&
+            ((cachedSource != null && File(cachedSource).exists()) ||
+                (context != null && ((sourceDrawableRes != null && sourceDrawableRes != 0) || !sourceUriString.isNullOrBlank())))
+
+        var finalSnapshot = rawSnapshot
+        var finalIsBlank = rawIsBlankCanvas
+        var finalSourceUri = sourceUriString
+        var finalSourceDrawable = sourceDrawableRes
+        var finalCachedSource = cachedSource
+
+        if (hasLegacyPhotoSource) {
+            val resolvedLegacyPath = cachedSource?.takeIf { File(it).exists() } ?: if (context != null) {
+                runCatching {
+                    val uri = sourceUriString?.let { Uri.parse(it) }
+                    val loaded = ImageLoaderHelper.loadPreviewSync(
+                        context = context,
+                        uri = uri,
+                        drawableRes = sourceDrawableRes,
+                        cachedFilePath = null
+                    ).getOrNull()
+                    loaded?.previewBitmap?.let { bmp ->
+                        try {
+                            ImageLoaderHelper.cacheBitmapAsOverlayPng(context, bmp)
+                        } finally {
+                            if (!bmp.isRecycled) bmp.recycle()
+                        }
+                    }
+                }.getOrNull()
+            } else {
+                null
+            }
+
+            if (!resolvedLegacyPath.isNullOrBlank()) {
+                val migratedId = "img_migrated_${UUID.randomUUID().toString().take(8)}"
+                val migratedOverlay = ImageOverlayLayer(
+                    id = migratedId,
+                    customName = "Photo",
+                    cachedImagePath = resolvedLegacyPath,
+                    x = 0.5f,
+                    y = 0.5f,
+                    widthRatio = 1f,
+                    heightRatio = 1f,
+                    rotationDegrees = rawSnapshot.transform.rotationDegrees.toFloat(),
+                    opacity = 1f,
+                    blendMode = rawSnapshot.imageLayerBlendMode,
+                    aspectLocked = true,
+                    isVisible = rawSnapshot.imageLayerVisible,
+                    lockMode = LayerLockMode.NONE,
+                    adjustments = rawSnapshot.adjustments,
+                    filter = rawSnapshot.filter,
+                    cropRect = rawSnapshot.transform.cropRect,
+                    straightenDegrees = rawSnapshot.transform.straightenDegrees,
+                    flipHorizontal = rawSnapshot.transform.flipHorizontal,
+                    flipVertical = rawSnapshot.transform.flipVertical
+                )
+                val migratedEffects = rawSnapshot.effectStack.map { node ->
+                    if (node.targetLayerId == com.example.model.EditorLayerItem.LAYER_MAIN_IMAGE_ID || node.targetLayerId.isBlank()) {
+                        node.copy(targetLayerId = migratedId)
+                    } else {
+                        node
+                    }
+                }
+                val baseOrder = rawSnapshot.effectiveOverlayOrder()
+                finalSnapshot = rawSnapshot.copy(
+                    transform = TransformState(),
+                    adjustments = AdjustmentState(),
+                    filter = FilterState(),
+                    effectStack = migratedEffects,
+                    imageOverlays = listOf(migratedOverlay) + rawSnapshot.imageOverlays,
+                    overlayOrder = listOf(migratedId) + baseOrder
+                )
+                finalIsBlank = true
+                finalSourceUri = null
+                finalSourceDrawable = null
+                finalCachedSource = null
+            }
+        }
+
         return PixoraProjectDocument(
             projectId = root.optString("projectId", "").ifBlank { "proj_${UUID.randomUUID()}" },
             projectName = root.optString("projectName", "").ifBlank { "Imported Project" },
             projectVersion = resolvedVersion,
-            isBlankCanvas = root.optBoolean("isBlankCanvas", true),
+            isBlankCanvas = finalIsBlank,
             canvasWidth = resolvedWidth.coerceIn(
                 PixoraProjectConstants.MIN_CANVAS_DIMENSION,
                 PixoraProjectConstants.MAX_CANVAS_DIMENSION
@@ -1193,10 +1279,10 @@ object PixoraProjectRepository {
             ),
             canvasBackgroundColor = bgColor,
             isTransparentCanvas = isTransparent,
-            sourceUriString = root.optString("sourceUriString", "").ifBlank { null },
-            sourceDrawableRes = if (root.has("sourceDrawableRes")) root.optInt("sourceDrawableRes") else null,
-            cachedSourceFilePath = cachedSource,
-            snapshot = rawSnapshot,
+            sourceUriString = finalSourceUri,
+            sourceDrawableRes = finalSourceDrawable,
+            cachedSourceFilePath = finalCachedSource,
+            snapshot = finalSnapshot,
             fontsUsed = resolvedFonts,
             createdAtMillis = root.optLong("createdAtMillis", System.currentTimeMillis()),
             updatedAtMillis = root.optLong("updatedAtMillis", System.currentTimeMillis()),
@@ -1294,10 +1380,7 @@ object PixoraProjectRepository {
         mergeExtraFields(this, s.extraFieldsJson, excludedKeys = KNOWN_SNAPSHOT_KEYS)
         put("transform", serializeTransform(s.transform))
         put("adjustments", serializeAdjustments(s.adjustments))
-        put("filter", JSONObject().apply {
-            put("preset", s.filter.preset.name)
-            put("intensity", s.filter.intensity.toDouble())
-        })
+        put("filter", serializeFilter(s.filter))
         put("effects", JSONObject().apply {
             put("blur", s.effects.blur.toDouble())
             put("vignette", s.effects.vignette.toDouble())
@@ -1311,6 +1394,10 @@ object PixoraProjectRepository {
             put("mode", s.background.mode.name)
             put("solidColor", s.background.solidColor)
             put("gradientPreset", s.background.gradientPreset.name)
+            put("useCustomGradient", s.background.useCustomGradient)
+            put("customGradientStartColor", s.background.customGradientStartColor)
+            put("customGradientEndColor", s.background.customGradientEndColor)
+            put("customGradientAngle", s.background.customGradientAngle.toDouble())
             if (s.background.imageUriString != null) put("imageUriString", s.background.imageUriString)
             if (s.background.cachedImagePath != null) put("cachedImagePath", s.background.cachedImagePath)
             put("paddingPercent", s.background.paddingPercent.toDouble())
@@ -1360,12 +1447,7 @@ object PixoraProjectRepository {
         return EditorSnapshot(
             transform = deserializeTransform(o.optJSONObject("transform")),
             adjustments = deserializeAdjustments(o.optJSONObject("adjustments")),
-            filter = o.optJSONObject("filter")?.let { f ->
-                FilterState(
-                    preset = enumOrDefault(f.optString("preset"), FilterPreset.ORIGINAL),
-                    intensity = f.optDouble("intensity", 100.0).toFloat()
-                )
-            } ?: FilterState(),
+            filter = deserializeFilter(o.optJSONObject("filter")),
             effects = o.optJSONObject("effects")?.let { ef ->
                 EffectsState(
                     blur = ef.optDouble("blur", 0.0).toFloat(),
@@ -1376,9 +1458,13 @@ object PixoraProjectRepository {
             } ?: EffectsState(),
             effectStack = readLayerArray("effectStack") { deserializeEffectNode(it) },
             background = BackgroundState(
-                mode = enumOrDefault(bgObj.optString("mode"), BackgroundMode.NONE),
-                solidColor = bgObj.optInt("solidColor", Color.BLACK),
+                mode = enumOrDefault(bgObj.optString("mode"), BackgroundMode.TRANSPARENT),
+                solidColor = bgObj.optInt("solidColor", Color.TRANSPARENT),
                 gradientPreset = enumOrDefault(bgObj.optString("gradientPreset"), BackgroundGradientPreset.CORAL_SUNSET),
+                useCustomGradient = bgObj.optBoolean("useCustomGradient", false),
+                customGradientStartColor = bgObj.optInt("customGradientStartColor", 0xFFFF5E4D.toInt()),
+                customGradientEndColor = bgObj.optInt("customGradientEndColor", 0xFF8B5CF6.toInt()),
+                customGradientAngle = bgObj.optDouble("customGradientAngle", 45.0).toFloat(),
                 imageUriString = bgObj.optString("imageUriString", "").ifBlank { null },
                 cachedImagePath = bgCached,
                 paddingPercent = bgObj.optDouble("paddingPercent", 0.0).toFloat(),
@@ -1445,6 +1531,8 @@ object PixoraProjectRepository {
         put("highlights", a.highlights.toDouble())
         put("shadows", a.shadows.toDouble())
         put("sharpness", a.sharpness.toDouble())
+        put("clarity", a.clarity.toDouble())
+        put("vibrance", a.vibrance.toDouble())
         put("vignette", a.vignette.toDouble())
     }
 
@@ -1460,7 +1548,35 @@ object PixoraProjectRepository {
             highlights = o.optDouble("highlights", 0.0).toFloat(),
             shadows = o.optDouble("shadows", 0.0).toFloat(),
             sharpness = o.optDouble("sharpness", 0.0).toFloat(),
+            clarity = o.optDouble("clarity", 0.0).toFloat(),
+            vibrance = o.optDouble("vibrance", 0.0).toFloat(),
             vignette = o.optDouble("vignette", 0.0).toFloat()
+        )
+    }
+
+    private fun serializeFilter(f: FilterState): JSONObject = JSONObject().apply {
+        put("preset", f.preset.name)
+        put("intensity", f.intensity.toDouble())
+        if (f.customPresetId != null) put("customPresetId", f.customPresetId)
+        f.customMatrix?.let { matrix ->
+            put("customMatrix", JSONArray().apply { matrix.forEach { put(it.toDouble()) } })
+        }
+    }
+
+    private fun deserializeFilter(o: JSONObject?): FilterState {
+        if (o == null) return FilterState()
+        val matrix = o.optJSONArray("customMatrix")?.let { arr ->
+            if (arr.length() == 20) {
+                buildList<Float> {
+                    for (i in 0 until arr.length()) add(arr.optDouble(i, 0.0).toFloat())
+                }
+            } else null
+        }
+        return FilterState(
+            preset = enumOrDefault(o.optString("preset"), FilterPreset.ORIGINAL),
+            intensity = o.optDouble("intensity", 100.0).toFloat(),
+            customPresetId = o.optString("customPresetId", "").ifBlank { null },
+            customMatrix = matrix
         )
     }
 
@@ -1605,7 +1721,7 @@ object PixoraProjectRepository {
             type = fxType,
             enabled = o.optBoolean("enabled", true),
             blendMode = enumOrDefault(o.optString("blendMode"), fxType.defaultBlendMode),
-            targetLayerId = o.optString("targetLayerId", com.example.model.EditorLayerItem.LAYER_MAIN_IMAGE_ID),
+            targetLayerId = o.optString("targetLayerId", ""),
             params = params,
             mask = mask
         )
@@ -1626,6 +1742,15 @@ object PixoraProjectRepository {
         put("isVisible", l.isVisible)
         put("lockMode", l.lockMode.name)
         if (l.parentGroupId != null) put("parentGroupId", l.parentGroupId)
+        put("adjustments", serializeAdjustments(l.adjustments))
+        put("filter", serializeFilter(l.filter))
+        put("cropLeft", l.cropRect.left.toDouble())
+        put("cropTop", l.cropRect.top.toDouble())
+        put("cropRight", l.cropRect.right.toDouble())
+        put("cropBottom", l.cropRect.bottom.toDouble())
+        put("straightenDegrees", l.straightenDegrees.toDouble())
+        put("flipHorizontal", l.flipHorizontal)
+        put("flipVertical", l.flipVertical)
     }
 
     private fun deserializeImageOverlay(o: JSONObject, restoredMap: Map<String, String>): ImageOverlayLayer {
@@ -1652,7 +1777,18 @@ object PixoraProjectRepository {
             aspectLocked = o.optBoolean("aspectLocked", true),
             isVisible = o.optBoolean("isVisible", true),
             lockMode = enumOrDefault(o.optString("lockMode"), LayerLockMode.NONE),
-            parentGroupId = o.optString("parentGroupId", "").ifBlank { null }
+            parentGroupId = o.optString("parentGroupId", "").ifBlank { null },
+            adjustments = deserializeAdjustments(o.optJSONObject("adjustments")),
+            filter = deserializeFilter(o.optJSONObject("filter")),
+            cropRect = NormalizedRect(
+                left = o.optDouble("cropLeft", 0.0).toFloat(),
+                top = o.optDouble("cropTop", 0.0).toFloat(),
+                right = o.optDouble("cropRight", 1.0).toFloat(),
+                bottom = o.optDouble("cropBottom", 1.0).toFloat()
+            ),
+            straightenDegrees = o.optDouble("straightenDegrees", 0.0).toFloat(),
+            flipHorizontal = o.optBoolean("flipHorizontal", false),
+            flipVertical = o.optBoolean("flipVertical", false)
         )
     }
 
@@ -1672,6 +1808,15 @@ object PixoraProjectRepository {
         put("isLocked", l.isLocked)
         put("lockMode", l.lockMode.name)
         if (l.parentGroupId != null) put("parentGroupId", l.parentGroupId)
+        put("adjustments", serializeAdjustments(l.adjustments))
+        put("filter", serializeFilter(l.filter))
+        put("cropLeft", l.cropRect.left.toDouble())
+        put("cropTop", l.cropRect.top.toDouble())
+        put("cropRight", l.cropRect.right.toDouble())
+        put("cropBottom", l.cropRect.bottom.toDouble())
+        put("straightenDegrees", l.straightenDegrees.toDouble())
+        put("flipHorizontal", l.flipHorizontal)
+        put("flipVertical", l.flipVertical)
     }
 
     private fun deserializeMergedLayer(o: JSONObject, restoredMap: Map<String, String>): MergedOverlayLayer {
@@ -1691,7 +1836,18 @@ object PixoraProjectRepository {
             isVisible = o.optBoolean("isVisible", true),
             isLocked = o.optBoolean("isLocked", false),
             lockMode = enumOrDefault(o.optString("lockMode"), LayerLockMode.NONE),
-            parentGroupId = o.optString("parentGroupId", "").ifBlank { null }
+            parentGroupId = o.optString("parentGroupId", "").ifBlank { null },
+            adjustments = deserializeAdjustments(o.optJSONObject("adjustments")),
+            filter = deserializeFilter(o.optJSONObject("filter")),
+            cropRect = NormalizedRect(
+                left = o.optDouble("cropLeft", 0.0).toFloat(),
+                top = o.optDouble("cropTop", 0.0).toFloat(),
+                right = o.optDouble("cropRight", 1.0).toFloat(),
+                bottom = o.optDouble("cropBottom", 1.0).toFloat()
+            ),
+            straightenDegrees = o.optDouble("straightenDegrees", 0.0).toFloat(),
+            flipHorizontal = o.optBoolean("flipHorizontal", false),
+            flipVertical = o.optBoolean("flipVertical", false)
         )
     }
 
