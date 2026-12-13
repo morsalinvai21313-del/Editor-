@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Pixora.Splash" parent="Theme.Pixora">
+        <item name="android:windowBackground">@drawable/bg_splash_window</item>
+        <item name="android:windowSplashScreenBackground">@color/bg_primary</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_pixora_logo</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/surface_card</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
+</resources>

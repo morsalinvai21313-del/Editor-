@@ -1434,4 +1434,6 @@
     <string name="export_jpg_bg_charcoal">Charcoal</string>
     <string name="photo_replace_bg_applied">Subject isolated — choose or customize your new background</string>
     <string name="action_save">Save</string>
+    <string name="splash_subtitle">Photo &amp; Design Studio</string>
+    <string name="splash_loading_cd">Preparing studio workspace</string>
 </resources>

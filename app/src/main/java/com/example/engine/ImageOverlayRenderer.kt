@@ -49,15 +49,22 @@ object ImageOverlayRenderer {
         val isLocalContentOnly: Boolean = false
     )
 
-    private val bitmapLayerCache = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
+    private val heapCacheBudgetBytes: Int = run {
+        val maxMem = Runtime.getRuntime().maxMemory().coerceAtLeast(128L * 1024L * 1024L)
+        (maxMem / 12L).toInt().coerceIn(16 * 1024 * 1024, 36 * 1024 * 1024)
+    }
+
+    private val maxCachedEntryBytes: Int = (heapCacheBudgetBytes / 2).coerceAtLeast(12 * 1024 * 1024)
+
+    private val bitmapLayerCache = object : LruCache<String, Bitmap>(heapCacheBudgetBytes) {
         override fun sizeOf(key: String, value: Bitmap): Int = if (value.isRecycled) 0 else value.byteCount
     }
 
-    private val processedBitmapCache = object : LruCache<String, Bitmap>(12 * 1024 * 1024) {
+    private val processedBitmapCache = object : LruCache<String, Bitmap>(heapCacheBudgetBytes) {
         override fun sizeOf(key: String, value: Bitmap): Int = if (value.isRecycled) 0 else value.byteCount
     }
 
-    private val overlayFxCache = object : LruCache<String, CachedFxOverlay>(12 * 1024 * 1024) {
+    private val overlayFxCache = object : LruCache<String, CachedFxOverlay>(heapCacheBudgetBytes) {
         override fun sizeOf(key: String, value: CachedFxOverlay): Int =
             if (value.bitmap.isRecycled) 0 else value.bitmap.byteCount
     }
@@ -176,10 +183,10 @@ object ImageOverlayRenderer {
                 }
 
                 if (usePreviewCache && !usesCanvasCoordsFx) {
-                    val maxSideCap = 720f
+                    val maxSideCap = 2048f
                     val fxScale = min(1f, maxSideCap / max(imageRect.width(), imageRect.height()).coerceAtLeast(1f))
-                    val offW = (imageRect.width() * fxScale).roundToInt().coerceIn(32, 720)
-                    val offH = (imageRect.height() * fxScale).roundToInt().coerceIn(32, 720)
+                    val offW = (imageRect.width() * fxScale).roundToInt().coerceIn(32, 2048)
+                    val offH = (imageRect.height() * fxScale).roundToInt().coerceIn(32, 2048)
 
                     var layerNormX = 0.5f
                     var layerNormY = 0.5f
@@ -309,8 +316,8 @@ object ImageOverlayRenderer {
                         }
                     } else {
                         val padPx = (max(offW, offH) * 0.14f).roundToInt().coerceIn(24, 96)
-                        val workW = (offW + padPx * 2).coerceIn(32, 920)
-                        val workH = (offH + padPx * 2).coerceIn(32, 920)
+                        val workW = (offW + padPx * 2).coerceIn(32, 2400)
+                        val workH = (offH + padPx * 2).coerceIn(32, 2400)
                         val workBmp = runCatching { Bitmap.createBitmap(workW, workH, Bitmap.Config.ARGB_8888) }.getOrNull()
                         if (workBmp == null) {
                             val box = drawDirect(canvas, imageRect)
@@ -361,7 +368,7 @@ object ImageOverlayRenderer {
                                     bitmapNormH = effected.height / offH.toFloat(),
                                     isLocalContentOnly = true
                                 )
-                                if (!effected.isRecycled && effected.byteCount <= 6 * 1024 * 1024) {
+                                if (!effected.isRecycled && effected.byteCount <= maxCachedEntryBytes) {
                                     overlayFxCache.put(fxKey, entry)
                                 }
                                 val actualCx = imageRect.left + layerNormX * imageRect.width()
@@ -383,10 +390,10 @@ object ImageOverlayRenderer {
                         }
                     }
                 } else {
-                    val maxSideCap = if (usePreviewCache) 960f else 2048f
+                    val maxSideCap = if (usePreviewCache) 2048f else 4096f
                     val fxScale = min(1f, maxSideCap / max(imageRect.width(), imageRect.height()).coerceAtLeast(1f))
-                    val offW = (imageRect.width() * fxScale).roundToInt().coerceIn(32, 2048)
-                    val offH = (imageRect.height() * fxScale).roundToInt().coerceIn(32, 2048)
+                    val offW = (imageRect.width() * fxScale).roundToInt().coerceIn(32, 4096)
+                    val offH = (imageRect.height() * fxScale).roundToInt().coerceIn(32, 4096)
                     val layerHash = textMap[layerId]?.hashCode()
                         ?: shapeMap[layerId]?.hashCode()
                         ?: stickerMap[layerId]?.hashCode()
@@ -436,7 +443,7 @@ object ImageOverlayRenderer {
                                 )
                             } else RectF()
 
-                            if (fxKey != null && !effected.isRecycled && effected.byteCount <= 6 * 1024 * 1024) {
+                            if (fxKey != null && !effected.isRecycled && effected.byteCount <= maxCachedEntryBytes) {
                                 overlayFxCache.put(fxKey, CachedFxOverlay(effected, normBox))
                             } else if (!usePreviewCache && !effected.isRecycled) {
                                 effected.recycle()
@@ -564,7 +571,7 @@ object ImageOverlayRenderer {
             overlayOrder = snapshot.effectiveOverlayOrder().filter { it in targetIds }
         )
 
-        val side = canvasShortSide.coerceIn(512, 2048)
+        val side = canvasShortSide.coerceIn(512, 4096)
         val bmp = runCatching { Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
         val canvas = Canvas(bmp)
         val boxes = drawOverlays(
@@ -606,8 +613,8 @@ object ImageOverlayRenderer {
             .toSet()
         if (visibleIds.isEmpty()) return null
 
-        val w = outputWidth.coerceIn(128, 2048)
-        val h = outputHeight.coerceIn(128, 2048)
+        val w = outputWidth.coerceIn(128, 4096)
+        val h = outputHeight.coerceIn(128, 4096)
         val bmp = runCatching { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
         val canvas = Canvas(bmp)
         val boxes = drawOverlays(
@@ -806,7 +813,7 @@ object ImageOverlayRenderer {
             transformed
         }
 
-        if (cacheKey != null && !finalBmp.isRecycled && finalBmp !== raw && finalBmp.byteCount <= 6 * 1024 * 1024) {
+        if (cacheKey != null && !finalBmp.isRecycled && finalBmp !== raw && finalBmp.byteCount <= maxCachedEntryBytes) {
             processedBitmapCache.put(cacheKey, finalBmp)
         }
         return finalBmp
@@ -824,13 +831,16 @@ object ImageOverlayRenderer {
         BitmapFactory.decodeFile(path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
-        val maxSideCap = if (usePreviewCache) 960 else 4096
+        val maxRawSide = max(bounds.outWidth, bounds.outHeight)
+        val previewMaxSide = 2560
         var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / sample > maxSideCap) {
-            sample *= 2
+        if (usePreviewCache && maxRawSide > previewMaxSide) {
+            while (maxRawSide / (sample * 2) >= previewMaxSide) {
+                sample *= 2
+            }
         }
         var decoded: Bitmap? = null
-        repeat(3) {
+        repeat(4) { attempt ->
             try {
                 val opts = BitmapFactory.Options().apply {
                     inSampleSize = sample
@@ -839,13 +849,33 @@ object ImageOverlayRenderer {
                 decoded = BitmapFactory.decodeFile(path, opts)
                 if (decoded != null) return@repeat
             } catch (_: OutOfMemoryError) {
-                sample *= 2
+                if (attempt == 0 && !usePreviewCache) {
+                    bitmapLayerCache.evictAll()
+                    processedBitmapCache.evictAll()
+                    overlayFxCache.evictAll()
+                } else {
+                    sample *= 2
+                }
             }
         }
-        return decoded?.also {
-            if (usePreviewCache && !it.isRecycled) {
-                bitmapLayerCache.put(path, it)
+        val base = decoded ?: return null
+        val finalBitmap = if (usePreviewCache && max(base.width, base.height) > 2880) {
+            val scale = previewMaxSide.toFloat() / max(base.width, base.height).toFloat()
+            val targetW = (base.width * scale).roundToInt().coerceAtLeast(1)
+            val targetH = (base.height * scale).roundToInt().coerceAtLeast(1)
+            val scaled = runCatching { Bitmap.createScaledBitmap(base, targetW, targetH, true) }.getOrNull()
+            if (scaled != null && scaled !== base) {
+                if (!base.isRecycled) base.recycle()
+                scaled
+            } else {
+                base
             }
+        } else {
+            base
         }
+        if (usePreviewCache && !finalBitmap.isRecycled && finalBitmap.byteCount <= maxCachedEntryBytes) {
+            bitmapLayerCache.put(path, finalBitmap)
+        }
+        return finalBitmap
     }
 }

@@ -410,7 +410,7 @@ class EditorViewModel : ViewModel() {
 
         viewModelScope.launch {
             val appCtx = context.applicationContext
-            val result = ImageLoaderHelper.loadPreview(appCtx, uri, drawableRes)
+            val result = ImageLoaderHelper.loadOriginalResolutionData(appCtx, uri, drawableRes)
             result.onSuccess { loaded ->
                 val imgPath = withContext(Dispatchers.IO) {
                     val path = ImageLoaderHelper.cacheBitmapAsOverlayPng(appCtx, loaded.previewBitmap)
@@ -5605,7 +5605,7 @@ class EditorViewModel : ViewModel() {
                     recoverLayerPathFromSessionOrigin()?.also { newlyRecoveredPath = it } ?: return@withContext null
                 }
                 val freshRaw = if (cachedRaw == null || cachedRaw.isRecycled) {
-                    decodeSampledBitmapFromFile(resolvedPath, maxSide = 960)
+                    decodeSampledBitmapFromFile(resolvedPath, maxSide = 2560)
                 } else null
                 val raw = cachedRaw?.takeIf { !it.isRecycled } ?: freshRaw ?: return@withContext null
                 val transformed = if (!transform.isDefault()) {
@@ -5671,7 +5671,7 @@ class EditorViewModel : ViewModel() {
     private fun recoverLayerPathFromSessionOrigin(): String? {
         val ctx = appContextRef ?: return null
         val doc = EditorSessionManager.getActiveDocument() ?: return null
-        val loaded = ImageLoaderHelper.loadPreviewSync(
+        val loaded = ImageLoaderHelper.loadOriginalResolutionDataSync(
             context = ctx,
             uri = doc.openedOriginUri,
             drawableRes = doc.openedOriginDrawableRes,
@@ -5689,8 +5689,9 @@ class EditorViewModel : ViewModel() {
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, opts)
         if (opts.outWidth <= 0 || opts.outHeight <= 0) return null
+        val largest = max(opts.outWidth, opts.outHeight)
         var sample = 1
-        while (max(opts.outWidth, opts.outHeight) / sample > maxSide) {
+        while (largest / (sample * 2) >= maxSide) {
             sample *= 2
         }
         var decoded: Bitmap? = null

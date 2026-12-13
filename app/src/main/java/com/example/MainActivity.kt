@@ -145,42 +145,46 @@ class MainActivity : AppCompatActivity(), ProjectEntryBottomSheet.Listener {
     }
 
     private fun checkRecoverableDraft() {
-        val summary: RecoverableDraftSummary = ProjectRecoveryManager.peekDraftSummary(this) ?: return
-        val formattedTime = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-            .format(Date(summary.savedAtMillis))
-        MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.recovery_dialog_title)
-            .setMessage(
-                getString(
-                    R.string.recovery_dialog_message,
-                    summary.projectName,
-                    summary.canvasWidth,
-                    summary.canvasHeight,
-                    summary.layerCount,
-                    formattedTime
+        lifecycleScope.launch {
+            val summary: RecoverableDraftSummary =
+                com.example.engine.AppStartupWarmup.getRecoverableDraftSummary(this@MainActivity) ?: return@launch
+            if (isFinishing || isDestroyed) return@launch
+            val formattedTime = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                .format(Date(summary.savedAtMillis))
+            MaterialAlertDialogBuilder(this@MainActivity)
+                .setTitle(R.string.recovery_dialog_title)
+                .setMessage(
+                    getString(
+                        R.string.recovery_dialog_message,
+                        summary.projectName,
+                        summary.canvasWidth,
+                        summary.canvasHeight,
+                        summary.layerCount,
+                        formattedTime
+                    )
                 )
-            )
-            .setCancelable(false)
-            .setPositiveButton(R.string.recovery_action_restore) { _, _ ->
-                lifecycleScope.launch {
-                    val res = ProjectRecoveryManager.loadRecoverableDraft(this@MainActivity)
-                    res.onSuccess { report ->
-                        EditorSessionManager.setPendingProjectLaunch(report.document, report.warnings)
-                        startActivity(EditorActivity.createPendingProjectIntent(this@MainActivity))
-                    }.onFailure { err ->
-                        Snackbar.make(
-                            binding.root,
-                            getString(R.string.project_import_failed, err.message ?: "Draft corrupted"),
-                            Snackbar.LENGTH_LONG
-                        ).show()
-                        ProjectRecoveryManager.clearDraft(this@MainActivity)
+                .setCancelable(false)
+                .setPositiveButton(R.string.recovery_action_restore) { _, _ ->
+                    lifecycleScope.launch {
+                        val res = ProjectRecoveryManager.loadRecoverableDraft(this@MainActivity)
+                        res.onSuccess { report ->
+                            EditorSessionManager.setPendingProjectLaunch(report.document, report.warnings)
+                            startActivity(EditorActivity.createPendingProjectIntent(this@MainActivity))
+                        }.onFailure { err ->
+                            Snackbar.make(
+                                binding.root,
+                                getString(R.string.project_import_failed, err.message ?: "Draft corrupted"),
+                                Snackbar.LENGTH_LONG
+                            ).show()
+                            ProjectRecoveryManager.clearDraft(this@MainActivity)
+                        }
                     }
                 }
-            }
-            .setNegativeButton(R.string.recovery_action_discard) { _, _ ->
-                ProjectRecoveryManager.clearDraft(this)
-            }
-            .show()
+                .setNegativeButton(R.string.recovery_action_discard) { _, _ ->
+                    ProjectRecoveryManager.clearDraft(this@MainActivity)
+                }
+                .show()
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

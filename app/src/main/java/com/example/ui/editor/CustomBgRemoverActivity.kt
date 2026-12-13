@@ -704,7 +704,7 @@ class CustomBgRemoverActivity : AppCompatActivity() {
         binding.progressBgRemover.visibility = View.VISIBLE
         lifecycleScope.launch {
             val prepared = withContext(Dispatchers.IO) {
-                val loadedBmp = decodeWorkingBitmap(sourceImagePath, maxDim = 1280)
+                val loadedBmp = decodeWorkingBitmap(sourceImagePath, maxDim = 2048)
                 if (loadedBmp == null || loadedBmp.isRecycled) return@withContext null
                 try {
                     val newEngine = BgRemoverEngine(loadedBmp)
@@ -897,7 +897,7 @@ class CustomBgRemoverActivity : AppCompatActivity() {
         BitmapFactory.decodeFile(path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / sample > maxDim) {
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxDim) {
             sample *= 2
         }
         var decoded: Bitmap? = null

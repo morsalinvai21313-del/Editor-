@@ -42,9 +42,8 @@ data class ImportedOverlayImage(
 
 object ImageLoaderHelper {
 
-    private const val PREVIEW_MAX_DIM = 1600
-    private const val OVERLAY_MAX_DIM = 2048
-    private const val FULL_RES_MAX_DIM = 4096
+    private const val PREVIEW_MAX_DIM = 2560
+    private const val FULL_RES_FALLBACK_CAPS = 4096
 
     fun createBlankCanvasBitmap(
         targetWidth: Int,
@@ -64,8 +63,6 @@ object ImageLoaderHelper {
         val bitmap = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
         if (Color.alpha(backgroundColor) > 0) {
             Canvas(bitmap).drawColor(backgroundColor)
-        } else {
-            bitmap.eraseColor(Color.TRANSPARENT)
         }
         return bitmap
     }
@@ -75,12 +72,12 @@ object ImageLoaderHelper {
         uri: Uri
     ): Result<ImportedOverlayImage> = withContext(Dispatchers.IO) {
         runCatching {
-            val loaded = loadFromUriWithCache(
+            val loaded = loadOriginalResolutionDataSync(
                 context = context,
                 uri = uri,
-                existingCachePath = null,
-                maxDimension = OVERLAY_MAX_DIM
-            )
+                drawableRes = null,
+                cachedFilePath = null
+            ).getOrThrow()
             val bmp = loaded.previewBitmap
             try {
                 val dir = File(context.cacheDir, "pixora_images").apply { if (!exists()) mkdirs() }
@@ -154,37 +151,56 @@ object ImageLoaderHelper {
         loadPreviewSync(context, uri, drawableRes, cachedFilePath)
     }
 
+    suspend fun loadOriginalResolutionData(
+        context: Context,
+        uri: Uri?,
+        @DrawableRes drawableRes: Int?,
+        cachedFilePath: String? = null
+    ): Result<LoadedImageData> = withContext(Dispatchers.IO) {
+        loadOriginalResolutionDataSync(context, uri, drawableRes, cachedFilePath)
+    }
+
+    fun loadOriginalResolutionDataSync(
+        context: Context,
+        uri: Uri?,
+        @DrawableRes drawableRes: Int?,
+        cachedFilePath: String? = null
+    ): Result<LoadedImageData> = runCatching {
+        val caps: Array<Int?> = arrayOf(null, FULL_RES_FALLBACK_CAPS, 3072, 2048)
+        var lastErr: Throwable? = null
+        var resolvedCachePath: String? = cachedFilePath
+        for (maxDim in caps) {
+            try {
+                return@runCatching when {
+                    uri != null -> loadFromUriWithCache(context, uri, resolvedCachePath, maxDimension = maxDim).also {
+                        if (resolvedCachePath == null) resolvedCachePath = it.cachedSourceFilePath
+                    }
+                    resolvedCachePath != null && File(resolvedCachePath!!).exists() ->
+                        loadFromFile(File(resolvedCachePath!!), maxDimension = maxDim)
+                    drawableRes != null && drawableRes != 0 ->
+                        loadFromDrawable(context, drawableRes, maxDimension = maxDim)
+                    else -> throw ImageDecodeException("No image source specified")
+                }
+            } catch (oom: OutOfMemoryError) {
+                lastErr = oom
+            } catch (e: ImageDecodeException) {
+                if (e.cause is OutOfMemoryError) {
+                    lastErr = e
+                } else {
+                    throw e
+                }
+            }
+        }
+        throw ImageDecodeException("Image exceeds available memory", lastErr)
+    }
+
     suspend fun loadFullResolution(
         context: Context,
         uri: Uri?,
         @DrawableRes drawableRes: Int?,
         cachedFilePath: String? = null
     ): Result<Bitmap> = withContext(Dispatchers.IO) {
-        runCatching {
-            val caps = intArrayOf(FULL_RES_MAX_DIM, 3072, 2048)
-            var lastErr: Throwable? = null
-            for (maxDim in caps) {
-                try {
-                    return@runCatching when {
-                        uri != null -> loadFromUriWithCache(context, uri, cachedFilePath, maxDimension = maxDim).previewBitmap
-                        cachedFilePath != null && File(cachedFilePath).exists() ->
-                            loadFromFile(File(cachedFilePath), maxDimension = maxDim).previewBitmap
-                        drawableRes != null && drawableRes != 0 ->
-                            loadFromDrawable(context, drawableRes, maxDimension = maxDim).previewBitmap
-                        else -> throw ImageDecodeException("No image source specified")
-                    }
-                } catch (oom: OutOfMemoryError) {
-                    lastErr = oom
-                } catch (e: ImageDecodeException) {
-                    if (e.cause is OutOfMemoryError) {
-                        lastErr = e
-                    } else {
-                        throw e
-                    }
-                }
-            }
-            throw ImageDecodeException("Image exceeds available memory", lastErr)
-        }
+        loadOriginalResolutionDataSync(context, uri, drawableRes, cachedFilePath).map { it.previewBitmap }
     }
 
     suspend fun cacheBackgroundUri(
@@ -257,7 +273,7 @@ object ImageLoaderHelper {
     private fun copyUriToCacheFile(context: Context, uri: Uri, prefix: String): File? {
         return try {
             val dir = File(context.cacheDir, "pixora_sources").apply { if (!exists()) mkdirs() }
-            val safeName = "${prefix}_${uri.toString().hashCode().toUInt()}.img"
+            val safeName = "${prefix}_${uri.toString().hashCode().toUInt()}_${UUID.randomUUID().toString().take(8)}.img"
             val outFile = File(dir, safeName)
             context.contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(outFile).use { output ->

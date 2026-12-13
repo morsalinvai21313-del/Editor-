@@ -483,8 +483,8 @@ object ImageRenderPipeline {
         android.graphics.BitmapFactory.decodeFile(path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         var sample = 1
-        val cap = maxTargetSide.coerceIn(720, 4096)
-        while (max(bounds.outWidth, bounds.outHeight) / sample > cap) {
+        val cap = maxTargetSide.coerceIn(720, 8192)
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= cap) {
             sample *= 2
         }
         val opts = android.graphics.BitmapFactory.Options().apply {

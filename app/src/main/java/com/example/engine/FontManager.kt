@@ -55,11 +55,13 @@ object FontManager {
     private val recentFontIds = mutableListOf<String>()
     private val favoriteFontIds = linkedSetOf("bundled_plus_jakarta", "sys_serif")
     private val typefaceCache = mutableMapOf<String, Typeface>()
+    @Volatile
     private var loaded = false
 
+    @Synchronized
     fun ensureLoaded(context: Context) {
         if (loaded) return
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.getString(KEY_CUSTOM_FONTS, null)?.let { json ->
             runCatching {
                 val arr = JSONArray(json)

@@ -568,9 +568,9 @@ object LayerOperationsManager {
         val rawH = canvasHeight.coerceAtLeast(256)
         // Scale canvas cleanly for crisp vector/text bake while capping max side at 2048px for mid-range memory safety
         val maxRaw = max(rawW, rawH).toFloat()
-        val scaleToOptimal = if (maxRaw < 1280f) (1280f / maxRaw) else if (maxRaw > 2048f) (2048f / maxRaw) else 1f
-        val w = (rawW * scaleToOptimal).roundToInt().coerceIn(256, 2048)
-        val h = (rawH * scaleToOptimal).roundToInt().coerceIn(256, 2048)
+        val scaleToOptimal = if (maxRaw < 1280f) (1280f / maxRaw) else if (maxRaw > 4096f) (4096f / maxRaw) else 1f
+        val w = (rawW * scaleToOptimal).roundToInt().coerceIn(256, 4096)
+        val h = (rawH * scaleToOptimal).roundToInt().coerceIn(256, 4096)
 
         val fullBmp = runCatching { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
         var croppedBmp: Bitmap? = null

@@ -45,7 +45,7 @@ object ExportRenderer {
                 context = context,
                 snapshot = snapshot,
                 layerId = selectedId,
-                canvasShortSide = if (isPreviewOnly) 720 else max(fullCanvasW, fullCanvasH).coerceIn(720, 2048)
+                canvasShortSide = if (isPreviewOnly) 1280 else max(fullCanvasW, fullCanvasH).coerceIn(720, 4096)
             ) ?: Bitmap.createBitmap(
                 fullCanvasW.coerceAtLeast(64),
                 fullCanvasH.coerceAtLeast(64),
@@ -83,7 +83,7 @@ object ExportRenderer {
         )
 
         val (renderW, renderH) = if (isPreviewOnly) {
-            val maxPrev = 960f
+            val maxPrev = 1440f
             val scale = min(1f, min(maxPrev / targetW.toFloat(), maxPrev / targetH.toFloat()))
             (targetW * scale).roundToInt().coerceAtLeast(64) to
                 (targetH * scale).roundToInt().coerceAtLeast(64)
@@ -209,10 +209,10 @@ object ExportRenderer {
                 throw ImageDecodeException("No image source specified")
             }
             ImageLoaderHelper.createBlankCanvasBitmap(
-                targetWidth = blankWidth.coerceIn(64, 4096),
-                targetHeight = blankHeight.coerceIn(64, 4096),
+                targetWidth = blankWidth.coerceIn(64, 8192),
+                targetHeight = blankHeight.coerceIn(64, 8192),
                 backgroundColor = Color.TRANSPARENT,
-                maxDimCap = 4096
+                maxDimCap = 8192
             )
         } else {
             ImageLoaderHelper.loadFullResolution(

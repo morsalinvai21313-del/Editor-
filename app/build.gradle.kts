@@ -64,7 +64,15 @@ android {
     viewBinding = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        it.maxHeapSize = "1536m"
+        it.forkEvery = 8
+      }
+    }
+  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true

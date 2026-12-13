@@ -56,11 +56,13 @@ object ColorStudioManager {
     private val favoriteColors = linkedSetOf<Int>()
     private val savedGradients = mutableListOf<TextGradientConfig>().apply { addAll(defaultGradients) }
     private val savedBackgrounds = mutableListOf<com.example.model.SavedBackgroundPreset>()
+    @Volatile
     private var initialized = false
 
+    @Synchronized
     fun ensureLoaded(context: Context) {
         if (initialized) return
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         loadFromPrefs(prefs)
         initialized = true
     }

@@ -473,7 +473,7 @@ class ProjectSystemRobolectricTest {
         drainMainLooper()
 
         val emptyCard = editorAct.findViewById<View>(R.id.emptyBlankCanvasOverlay)
-        assertEquals(View.VISIBLE, emptyCard.visibility)
+        assertEquals(View.GONE, emptyCard.visibility)
 
         val vm = ViewModelProvider(editorAct)[EditorViewModel::class.java]
         vm.selectTool(EditorToolType.TEXT)

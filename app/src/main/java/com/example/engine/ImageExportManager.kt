@@ -212,7 +212,7 @@ object ImageExportManager {
                 context = context,
                 snapshot = snapshot,
                 layerId = layerId,
-                canvasShortSide = 2048
+                canvasShortSide = 4096
             ) ?: throw IllegalStateException("Layer has no visible pixels to export")
 
             val exportBmp = if (format == ExportFormat.JPG) {

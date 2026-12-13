@@ -100,8 +100,13 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
     private var pendingInitialTool: EditorToolType? = null
     private var suppressSliderCallbacks = false
     private var lastLoadedCropToolState = false
-    private var blankEmptyDismissed = false
+    private var blankEmptyDismissed = true
     private var pendingSafProjectName: String? = null
+    private var adjustPanelInitialized = false
+    private var cropPanelInitialized = false
+    private var rotateFlipPanelInitialized = false
+    private var imageShadowPanelInitialized = false
+    private var filtersPanelInitialized = false
     private var pendingExportPackId: String? = null
     private var activeToolbarMode: ToolbarContextMode? = null
     private var activeContextualActionId: ContextualToolActionId? = null
@@ -152,6 +157,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
             if (uris.isEmpty()) return@registerForActivityResult
             uris.forEach { takeBestEffortPersistablePermission(it) }
+            ensureStickersPanelInitialized()
             stickerStudioController.setImportingLoading(true)
             lifecycleScope.launch {
                 val results = withContext(Dispatchers.IO) {
@@ -197,6 +203,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                     StickerLibraryRepository.importPackFromUri(this@EditorActivity, uri)
                 }
                 res.onSuccess { pack ->
+                    ensureStickersPanelInitialized()
                     stickerStudioController.refreshAfterExternalChange()
                     Snackbar.make(
                         binding.root,
@@ -374,22 +381,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         setupTopToolbar()
         setupCanvas()
         setupBottomTools()
-        setupAdjustPanel()
-        setupCropPanel()
-        setupRotateFlipPanel()
-        setupImageShadowPanel()
-        setupFiltersPanel()
-        setupEffectsPanel()
-        setupBlurPanel()
-        setupTextPanel()
-        setupShapePanel()
-        setupStickersPanel()
-        setupTransformPanel()
-        setupAlignDistributePanel()
-        setupCanvasGuidesPanel()
         setupQuickCanvasTools()
-        setupBackgroundPanel()
-        setupLayersPanel()
         setupMoreToolsPanel()
         viewModel.attachContext(this)
         setupBackHandling()
@@ -414,7 +406,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
     }
 
     private fun handleLaunchIntent(intent: Intent) {
-        blankEmptyDismissed = false
+        blankEmptyDismissed = true
         val toolName = intent.getStringExtra(EXTRA_INITIAL_TOOL)
         val initialTool = toolName?.let { runCatching { EditorToolType.valueOf(it) }.getOrNull() }
         pendingInitialTool = initialTool
@@ -773,6 +765,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         if (viewModel.uiState.value.activeTool != targetTool) {
             viewModel.selectTool(targetTool)
         }
+        ensureToolPanelInitialized(targetTool)
         when (targetTool) {
             EditorToolType.TEXT -> textStudioController.openForAction(item.id)
             EditorToolType.SHAPE -> shapeStudioController.openForAction(item.id)
@@ -783,6 +776,48 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         val latest = viewModel.uiState.value
         val resolved = latest.resolvedContextualToolbar()
         toolAdapter.submitContext(resolved.items, activeContextualActionId, latest.activeTool)
+    }
+
+    private fun ensureToolPanelInitialized(tool: EditorToolType?) {
+        when (tool) {
+            EditorToolType.ADJUST -> if (!adjustPanelInitialized) {
+                adjustPanelInitialized = true
+                setupAdjustPanel()
+            }
+            EditorToolType.CROP -> if (!cropPanelInitialized) {
+                cropPanelInitialized = true
+                setupCropPanel()
+            }
+            EditorToolType.ROTATE, EditorToolType.FLIP -> if (!rotateFlipPanelInitialized) {
+                rotateFlipPanelInitialized = true
+                setupRotateFlipPanel()
+            }
+            EditorToolType.IMAGE_SHADOW -> if (!imageShadowPanelInitialized) {
+                imageShadowPanelInitialized = true
+                setupImageShadowPanel()
+            }
+            EditorToolType.FILTERS -> if (!filtersPanelInitialized) {
+                filtersPanelInitialized = true
+                setupFiltersPanel()
+            }
+            EditorToolType.EFFECTS -> if (!::effectsStudioController.isInitialized) setupEffectsPanel()
+            EditorToolType.BLUR -> if (!::blurStudioController.isInitialized) setupBlurPanel()
+            EditorToolType.TEXT -> if (!::textStudioController.isInitialized) setupTextPanel()
+            EditorToolType.SHAPE -> if (!::shapeStudioController.isInitialized) setupShapePanel()
+            EditorToolType.STICKERS -> ensureStickersPanelInitialized()
+            EditorToolType.BACKGROUND -> if (!::backgroundStudioController.isInitialized) setupBackgroundPanel()
+            EditorToolType.TRANSFORM -> if (!::transformPanelController.isInitialized) setupTransformPanel()
+            EditorToolType.ALIGN_DISTRIBUTE -> if (!::alignDistributeController.isInitialized) setupAlignDistributePanel()
+            EditorToolType.CANVAS_GUIDES -> if (!::canvasGuidesController.isInitialized) setupCanvasGuidesPanel()
+            EditorToolType.LAYERS -> if (!::layersPanelController.isInitialized) setupLayersPanel()
+            EditorToolType.MORE, EditorToolType.IMPORT_IMAGE, EditorToolType.CUSTOM_BG_REMOVER, null -> Unit
+        }
+    }
+
+    private fun ensureStickersPanelInitialized() {
+        if (!::stickerStudioController.isInitialized) {
+            setupStickersPanel()
+        }
     }
 
     private fun setupAdjustPanel() {
@@ -1339,25 +1374,8 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
             binding.emptyPhotoState.visibility = View.GONE
         }
 
-        val showBlankEmpty = state.isEmptyCanvas &&
-            !blankEmptyDismissed &&
-            state.activeTool == null &&
-            !state.isLoading &&
-            !state.isComparingBefore
-        binding.emptyBlankCanvasOverlay.visibility = if (showBlankEmpty) View.VISIBLE else View.GONE
-        if (showBlankEmpty) {
-            val bgLabel = if (state.isTransparentCanvas) {
-                getString(R.string.canvas_bg_transparent)
-            } else {
-                state.projectName
-            }
-            binding.tvEmptyCanvasSubtitle.text = getString(
-                R.string.empty_canvas_dims_format,
-                state.originalWidth,
-                state.originalHeight,
-                bgLabel
-            )
-        }
+        // Keep empty-canvas modal disabled so new project launches directly into ready-to-edit canvas
+        binding.emptyBlankCanvasOverlay.visibility = View.GONE
 
         // Toolbar controls
         updateToolbarIconState(binding.btnUndo, state.canUndo)
@@ -1590,6 +1608,9 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
 
     private fun renderActivePanel(state: EditorUiState) {
         val active = state.activeTool
+        if (active != null) {
+            ensureToolPanelInitialized(active)
+        }
         binding.panelContainer.visibility = if (active != null) View.VISIBLE else View.GONE
 
         binding.panelAdjust.root.visibility = if (active == EditorToolType.ADJUST) View.VISIBLE else View.GONE

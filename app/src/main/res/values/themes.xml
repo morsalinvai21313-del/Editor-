@@ -18,4 +18,9 @@
         <item name="android:fontFamily">@font/inter</item>
         <item name="fontFamily">@font/inter</item>
     </style>
+
+    <style name="Theme.Pixora.Splash" parent="Theme.Pixora">
+        <item name="android:windowBackground">@drawable/bg_splash_window</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+    </style>
 </resources>
