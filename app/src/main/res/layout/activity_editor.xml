@@ -429,10 +429,13 @@
         android:layout_height="wrap_content"
         android:background="@drawable/bg_editor_panel"
         android:visibility="gone"
+        app:layout_constrainedHeight="true"
         app:layout_constraintBottom_toTopOf="@id/bottomDockContainer"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintHeight_max="@dimen/editor_panel_max_height"
-        app:layout_constraintStart_toStartOf="parent">
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/editorTopToolbar"
+        app:layout_constraintVertical_bias="1.0">
 
         <include
             android:id="@+id/panelAdjust"
@@ -492,6 +495,11 @@
         <include
             android:id="@+id/panelLayers"
             layout="@layout/panel_layers"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/panelImageShadow"
+            layout="@layout/panel_image_shadow"
             android:visibility="gone" />
 
         <include

@@ -37,12 +37,14 @@ import com.example.model.AppliedEffectNode
 import com.example.model.BackgroundGradientPreset
 import com.example.model.BackgroundMode
 import com.example.model.BackgroundState
+import com.example.model.ContextualToolbarResolver
 import com.example.model.CropAspectRatio
 import com.example.model.CustomFilterPreset
 import com.example.model.EditorDocument
 import com.example.model.EditorLayerItem
 import com.example.model.EditorSnapshot
 import com.example.model.EditorToolType
+import com.example.model.ResolvedContextualToolbar
 import com.example.model.EffectMaskConfig
 import com.example.model.EffectParams
 import com.example.model.EffectType
@@ -213,6 +215,12 @@ data class EditorUiState(
         return null
     }
 
+    fun selectedImageOrMergedShadow(): TextShadowStyle? {
+        val id = selectedOverlayLayerId ?: return null
+        return workingSnapshot.findImageOverlay(id)?.shadow
+            ?: workingSnapshot.findMergedLayer(id)?.shadow
+    }
+
     fun selectedRotateFlipInfo(): Triple<Float, Boolean, Boolean>? {
         val id = selectedOverlayLayerId ?: return null
         workingSnapshot.findImageOverlay(id)?.let { return Triple(it.rotationDegrees, it.flipHorizontal, it.flipVertical) }
@@ -222,6 +230,9 @@ data class EditorUiState(
         workingSnapshot.findShapeLayer(id)?.let { return Triple(it.rotationDegrees, false, false) }
         return null
     }
+
+    fun resolvedContextualToolbar(): ResolvedContextualToolbar =
+        ContextualToolbarResolver.resolve(this)
 
     fun activeEffectNode(): AppliedEffectNode? =
         workingSnapshot.effectStack.firstOrNull { it.id == activeEffectNodeId }
@@ -767,9 +778,11 @@ class EditorViewModel : ViewModel() {
             EditorToolType.EFFECTS -> {
                 val resolvedTarget = resolveValidTargetLayerId(_uiState.value, currentCommitted)
                 val preserved = state.activeEffectNodeId
-                    ?.takeIf { id -> currentCommitted.effectStack.any { it.id == id } }
                     ?.let { id -> currentCommitted.effectStack.firstOrNull { it.id == id } }
-                    ?.takeIf { currentCommitted.hasOverlayOrGroupId(it.targetLayerId) }
+                    ?.takeIf {
+                        currentCommitted.hasOverlayOrGroupId(it.targetLayerId) &&
+                            (resolvedTarget == null || it.targetLayerId == resolvedTarget)
+                    }
                     ?: resolvedTarget?.let { tId -> currentCommitted.effectStack.lastOrNull { it.targetLayerId == tId } }
                 _uiState.update {
                     it.copy(
@@ -878,9 +891,15 @@ class EditorViewModel : ViewModel() {
                 historyManager.recordState(panelBaselineSnapshot, updated)
                 EditorSessionManager.updateActiveSnapshot(updated, markDirty = true)
             }
+            val nextTargetFxId = state.fxTargetLayerId?.takeIf { fid -> updated.hasOverlayOrGroupId(fid) }
+                ?: state.selectedOverlayLayerId?.takeIf { sid -> updated.hasOverlayOrGroupId(sid) }
             val preservedActiveId = state.activeEffectNodeId
-                ?.takeIf { id -> updated.effectStack.any { it.id == id } }
-                ?: updated.effectStack.lastOrNull()?.id
+                ?.takeIf { id ->
+                    updated.effectStack.any {
+                        it.id == id && (nextTargetFxId == null || it.targetLayerId == nextTargetFxId)
+                    }
+                }
+                ?: nextTargetFxId?.let { tid -> updated.effectStack.lastOrNull { it.targetLayerId == tid }?.id }
             val nextTransparent = updated.background.isTransparent()
             val nextBgColor = if (updated.background.mode == BackgroundMode.SOLID ||
                 updated.background.mode == BackgroundMode.CUSTOM_COLOR
@@ -899,8 +918,7 @@ class EditorViewModel : ViewModel() {
                     committedSnapshot = updated,
                     workingSnapshot = updated,
                     activeEffectNodeId = preservedActiveId,
-                    fxTargetLayerId = it.fxTargetLayerId?.takeIf { fid -> updated.hasOverlayOrGroupId(fid) }
-                        ?: it.selectedOverlayLayerId?.takeIf { sid -> updated.hasOverlayOrGroupId(sid) },
+                    fxTargetLayerId = nextTargetFxId,
                     isTransparentCanvas = nextTransparent,
                     canvasBackgroundColor = nextBgColor,
                     hasAlpha = nextTransparent,
@@ -913,9 +931,15 @@ class EditorViewModel : ViewModel() {
                 scheduleAutoSaveDraft()
             }
         } else {
+            val baseTargetFxId = state.fxTargetLayerId?.takeIf { fid -> panelBaselineSnapshot.hasOverlayOrGroupId(fid) }
+                ?: state.selectedOverlayLayerId?.takeIf { sid -> panelBaselineSnapshot.hasOverlayOrGroupId(sid) }
             val preservedActiveId = state.activeEffectNodeId
-                ?.takeIf { id -> panelBaselineSnapshot.effectStack.any { it.id == id } }
-                ?: panelBaselineSnapshot.effectStack.lastOrNull()?.id
+                ?.takeIf { id ->
+                    panelBaselineSnapshot.effectStack.any {
+                        it.id == id && (baseTargetFxId == null || it.targetLayerId == baseTargetFxId)
+                    }
+                }
+                ?: baseTargetFxId?.let { tid -> panelBaselineSnapshot.effectStack.lastOrNull { it.targetLayerId == tid }?.id }
             val baseBg = panelBaselineSnapshot.background
             val baseTransparent = baseBg.isTransparent()
             val baseBgColor = if (baseBg.mode == BackgroundMode.SOLID || baseBg.mode == BackgroundMode.CUSTOM_COLOR) {
@@ -933,8 +957,7 @@ class EditorViewModel : ViewModel() {
                     workingSnapshot = panelBaselineSnapshot,
                     committedSnapshot = panelBaselineSnapshot,
                     activeEffectNodeId = preservedActiveId,
-                    fxTargetLayerId = it.fxTargetLayerId?.takeIf { fid -> panelBaselineSnapshot.hasOverlayOrGroupId(fid) }
-                        ?: it.selectedOverlayLayerId?.takeIf { sid -> panelBaselineSnapshot.hasOverlayOrGroupId(sid) },
+                    fxTargetLayerId = baseTargetFxId,
                     isTransparentCanvas = baseTransparent,
                     canvasBackgroundColor = baseBgColor,
                     hasAlpha = baseTransparent
@@ -957,6 +980,8 @@ class EditorViewModel : ViewModel() {
             Color.TRANSPARENT
         }
         _uiState.update {
+            val baseTargetFxId = it.fxTargetLayerId?.takeIf { fid -> panelBaselineSnapshot.hasOverlayOrGroupId(fid) }
+                ?: it.selectedOverlayLayerId?.takeIf { sid -> panelBaselineSnapshot.hasOverlayOrGroupId(sid) }
             it.copy(
                 activeTool = null,
                 isEyedropperActive = false,
@@ -965,7 +990,10 @@ class EditorViewModel : ViewModel() {
                 selectedVectorPointIndex = null,
                 workingSnapshot = panelBaselineSnapshot,
                 committedSnapshot = panelBaselineSnapshot,
-                activeEffectNodeId = panelBaselineSnapshot.effectStack.lastOrNull()?.id,
+                fxTargetLayerId = baseTargetFxId,
+                activeEffectNodeId = baseTargetFxId?.let { tid ->
+                    panelBaselineSnapshot.effectStack.lastOrNull { fx -> fx.targetLayerId == tid }?.id
+                },
                 isTransparentCanvas = baseTransparent,
                 canvasBackgroundColor = baseBgColor,
                 hasAlpha = baseTransparent
@@ -1456,7 +1484,7 @@ class EditorViewModel : ViewModel() {
                 emptyList()
             }
             state.copy(
-                activeEffectNodeId = nextStack.lastOrNull()?.id,
+                activeEffectNodeId = null,
                 isMaskEditing = false,
                 workingSnapshot = state.workingSnapshot.copy(
                     effects = EffectsState(),
@@ -1549,6 +1577,7 @@ class EditorViewModel : ViewModel() {
                     studioRefreshTick = st.studioRefreshTick + 1
                 )
             }
+            commitWorkingIfIdle()
             return true
         }
 
@@ -1581,7 +1610,7 @@ class EditorViewModel : ViewModel() {
                 st.workingSnapshot.effectStack.filterNot { it.type.category == VisualEffectCategory.BLUR }
             }
             val nextActive = if (st.activeEffectNodeId != null && nextStack.none { it.id == st.activeEffectNodeId }) {
-                nextStack.lastOrNull()?.id
+                targetId?.let { tid -> nextStack.lastOrNull { it.targetLayerId == tid }?.id }
             } else {
                 st.activeEffectNodeId
             }
@@ -1674,8 +1703,13 @@ class EditorViewModel : ViewModel() {
 
     fun removeEffectNode(nodeId: String) {
         _uiState.update { st ->
+            val targetId = st.fxTargetLayerId ?: st.selectedOverlayLayerId
             val nextStack = st.workingSnapshot.effectStack.filterNot { it.id == nodeId }
-            val nextActive = if (st.activeEffectNodeId == nodeId) nextStack.lastOrNull()?.id else st.activeEffectNodeId
+            val nextActive = if (st.activeEffectNodeId == nodeId) {
+                targetId?.let { tid -> nextStack.lastOrNull { it.targetLayerId == tid }?.id }
+            } else {
+                st.activeEffectNodeId
+            }
             st.copy(
                 activeEffectNodeId = nextActive,
                 isMaskEditing = if (nextActive == null) false else st.isMaskEditing,
@@ -2069,17 +2103,18 @@ class EditorViewModel : ViewModel() {
     fun deleteSelectedText() {
         val targetId = _uiState.value.selectedOverlayLayerId ?: return
         _uiState.update { state ->
-            val nextTexts = state.workingSnapshot.textLayers.filterNot { it.id == targetId }
-            val nextOrder = state.workingSnapshot.overlayOrder.filterNot { it == targetId }
-            val nextSel = nextTexts.lastOrNull()?.id
+            val nextSnap = LayerOperationsManager.deleteByIds(state.workingSnapshot, setOf(targetId))
+            val nextSel = nextSnap.textLayers.lastOrNull()?.id
+            val nextFxTarget = if (state.fxTargetLayerId == targetId) nextSel else state.fxTargetLayerId
+            val nextActiveFx = state.activeEffectNodeId?.takeIf { id ->
+                nextSnap.effectStack.any { it.id == id }
+            }
             state.copy(
                 selectedOverlayLayerId = nextSel,
-                fxTargetLayerId = nextSel,
-                workingSnapshot = state.workingSnapshot.copy(
-                    textLayers = nextTexts,
-                    overlayOrder = nextOrder,
-                    effectStack = state.workingSnapshot.effectStack.filterNot { it.targetLayerId == targetId }
-                )
+                fxTargetLayerId = nextFxTarget,
+                selectedLayerIds = state.selectedLayerIds - targetId,
+                activeEffectNodeId = nextActiveFx,
+                workingSnapshot = nextSnap
             )
         }
     }
@@ -2506,15 +2541,19 @@ class EditorViewModel : ViewModel() {
     fun deleteSelectedShape() {
         val targetId = _uiState.value.selectedOverlayLayerId ?: return
         _uiState.update { state ->
-            val nextShapes = state.workingSnapshot.shapeLayers.filterNot { it.id == targetId }
-            val nextOrder = state.workingSnapshot.overlayOrder.filterNot { it == targetId }
+            val nextSnap = LayerOperationsManager.deleteByIds(state.workingSnapshot, setOf(targetId))
+            val nextSel = nextSnap.shapeLayers.lastOrNull()?.id
+            val nextFxTarget = if (state.fxTargetLayerId == targetId) nextSel else state.fxTargetLayerId
+            val nextActiveFx = state.activeEffectNodeId?.takeIf { id ->
+                nextSnap.effectStack.any { it.id == id }
+            }
             state.copy(
-                selectedOverlayLayerId = nextShapes.lastOrNull()?.id,
+                selectedOverlayLayerId = nextSel,
+                fxTargetLayerId = nextFxTarget,
+                selectedLayerIds = state.selectedLayerIds - targetId,
+                activeEffectNodeId = nextActiveFx,
                 selectedVectorPointIndex = null,
-                workingSnapshot = state.workingSnapshot.copy(
-                    shapeLayers = nextShapes,
-                    overlayOrder = nextOrder
-                )
+                workingSnapshot = nextSnap
             )
         }
     }
@@ -2627,9 +2666,159 @@ class EditorViewModel : ViewModel() {
             x = src.x + 0.05f,
             y = src.y + 0.05f,
             isLocked = false,
-            lockMode = LayerLockMode.NONE
+            lockMode = LayerLockMode.NONE,
+            parentGroupId = null
         )
         insertStickerLayer(copyLayer)
+    }
+
+    fun replaceSelectedStickerAsset(context: Context, asset: StickerLibraryAsset): Boolean {
+        val targetId = _uiState.value.selectedOverlayLayerId ?: return false
+        val existing = _uiState.value.workingSnapshot.findStickerLayer(targetId) ?: return false
+        if (_uiState.value.workingSnapshot.getOverlayLockMode(targetId).blocksEdit()) return false
+
+        StickerLibraryRepository.recordUsage(context, asset.id)
+        val baseSize = existing.scale.coerceIn(0.05f, 1.50f)
+        val aspect = if (asset.heightPx > 0) {
+            (asset.widthPx.toFloat() / asset.heightPx.toFloat()).coerceIn(0.35f, 2.8f)
+        } else 1f
+        val wRatio: Float
+        val hRatio: Float
+        if (aspect >= 1f) {
+            wRatio = baseSize
+            hRatio = (baseSize / aspect).coerceIn(0.05f, 2.0f)
+        } else {
+            hRatio = baseSize
+            wRatio = (baseSize * aspect).coerceIn(0.05f, 2.0f)
+        }
+
+        val hadDefaultName = existing.customName.isNullOrBlank() ||
+            existing.assetId != null ||
+            existing.labelRes != 0
+        val nextName = if (hadDefaultName) asset.name else existing.customName
+
+        _uiState.update { state ->
+            val nextStickers = state.workingSnapshot.stickerLayers.map { st ->
+                if (st.id == targetId) {
+                    st.copy(
+                        customName = nextName,
+                        assetId = asset.id,
+                        assetPath = asset.filePath,
+                        assetFormat = asset.format,
+                        drawableRes = asset.drawableRes,
+                        labelRes = 0,
+                        widthRatio = wRatio,
+                        heightRatio = hRatio
+                    )
+                } else st
+            }
+            val bounded = ObjectTransformManager.enforceCanvasBoundary(
+                state.workingSnapshot.copy(stickerLayers = nextStickers),
+                targetId,
+                effectiveDocWidth(state),
+                effectiveDocHeight(state)
+            )
+            state.copy(
+                workingSnapshot = bounded,
+                studioRefreshTick = state.studioRefreshTick + 1
+            )
+        }
+        commitWorkingIfIdle(selectedOverlayId = targetId)
+        return true
+    }
+
+    fun updateSelectedImageShadow(transform: (TextShadowStyle) -> TextShadowStyle) {
+        val targetId = _uiState.value.selectedOverlayLayerId ?: return
+        _uiState.update { state ->
+            if (state.workingSnapshot.getOverlayLockMode(targetId).blocksEdit()) return@update state
+            val snap = state.workingSnapshot
+            val nextSnap = when {
+                snap.findImageOverlay(targetId) != null -> snap.copy(
+                    imageOverlays = snap.imageOverlays.map {
+                        if (it.id == targetId) it.copy(shadow = transform(it.shadow)) else it
+                    }
+                )
+                snap.findMergedLayer(targetId) != null -> snap.copy(
+                    mergedLayers = snap.mergedLayers.map {
+                        if (it.id == targetId) it.copy(shadow = transform(it.shadow)) else it
+                    }
+                )
+                else -> snap
+            }
+            state.copy(workingSnapshot = nextSnap)
+        }
+        commitWorkingIfIdle(selectedOverlayId = targetId)
+    }
+
+    fun copySelectedObject(): String? {
+        val stateBefore = _uiState.value
+        val targetId = stateBefore.selectedOverlayLayerId ?: return null
+        if (stateBefore.activeTool != null && stateBefore.workingSnapshot != panelBaselineSnapshot) {
+            val committed = stateBefore.workingSnapshot
+            historyManager.recordState(panelBaselineSnapshot, committed)
+            EditorSessionManager.updateActiveSnapshot(committed, markDirty = true)
+            panelBaselineSnapshot = committed
+            _uiState.update {
+                it.copy(
+                    committedSnapshot = committed,
+                    canUndo = historyManager.canUndo(),
+                    canRedo = historyManager.canRedo()
+                )
+            }
+        }
+        val state = _uiState.value
+        val (nextSnap, newId) = LayerOperationsManager.duplicateById(
+            snapshot = state.workingSnapshot,
+            id = targetId,
+            canvasWidth = effectiveDocWidth(state),
+            canvasHeight = effectiveDocHeight(state)
+        )
+        if (newId == null) return null
+        commitLayerSnapshot(
+            nextSnap = nextSnap,
+            selectedOverlayId = newId,
+            needsBitmapRender = false
+        )
+        return newId
+    }
+
+    fun deleteSelectedObject(): Boolean {
+        val state = _uiState.value
+        val targetId = state.selectedOverlayLayerId ?: return false
+        if (!state.workingSnapshot.hasOverlayOrGroupId(targetId)) return false
+
+        val nextSnap = LayerOperationsManager.deleteByIds(state.workingSnapshot, setOf(targetId))
+        val base = state.committedSnapshot
+        if (nextSnap != base) {
+            historyManager.recordState(base, nextSnap)
+            EditorSessionManager.updateActiveSnapshot(nextSnap, markDirty = nextSnap.hasChanges())
+        }
+        panelBaselineSnapshot = nextSnap
+        val keepLayersOpen = state.activeTool == EditorToolType.LAYERS
+        _uiState.update { cur ->
+            cur.copy(
+                activeTool = if (keepLayersOpen) EditorToolType.LAYERS else null,
+                isEyedropperActive = false,
+                isMaskEditing = false,
+                vectorToolMode = VectorToolMode.NONE,
+                selectedVectorPointIndex = null,
+                workingSnapshot = nextSnap,
+                committedSnapshot = nextSnap,
+                selectedOverlayLayerId = null,
+                fxTargetLayerId = null,
+                selectedLayerIds = cur.selectedLayerIds - targetId,
+                activeEffectNodeId = cur.activeEffectNodeId?.takeIf { id ->
+                    nextSnap.effectStack.any { it.id == id }
+                },
+                canUndo = historyManager.canUndo(),
+                canRedo = historyManager.canRedo(),
+                isExportedClean = if (nextSnap != base) false else cur.isExportedClean
+            )
+        }
+        if (nextSnap != base) {
+            scheduleAutoSaveDraft()
+        }
+        return true
     }
 
     fun updateSelectedSticker(transform: (StickerOverlayLayer) -> StickerOverlayLayer) {
@@ -2789,14 +2978,18 @@ class EditorViewModel : ViewModel() {
     fun deleteSelectedSticker() {
         val targetId = _uiState.value.selectedOverlayLayerId ?: return
         _uiState.update { state ->
-            val nextStickers = state.workingSnapshot.stickerLayers.filterNot { it.id == targetId }
-            val nextOrder = state.workingSnapshot.overlayOrder.filterNot { it == targetId }
+            val nextSnap = LayerOperationsManager.deleteByIds(state.workingSnapshot, setOf(targetId))
+            val nextSel = nextSnap.stickerLayers.lastOrNull()?.id
+            val nextFxTarget = if (state.fxTargetLayerId == targetId) nextSel else state.fxTargetLayerId
+            val nextActiveFx = state.activeEffectNodeId?.takeIf { id ->
+                nextSnap.effectStack.any { it.id == id }
+            }
             state.copy(
-                selectedOverlayLayerId = nextStickers.lastOrNull()?.id,
-                workingSnapshot = state.workingSnapshot.copy(
-                    stickerLayers = nextStickers,
-                    overlayOrder = nextOrder
-                )
+                selectedOverlayLayerId = nextSel,
+                fxTargetLayerId = nextFxTarget,
+                selectedLayerIds = state.selectedLayerIds - targetId,
+                activeEffectNodeId = nextActiveFx,
+                workingSnapshot = nextSnap
             )
         }
     }
@@ -2822,7 +3015,23 @@ class EditorViewModel : ViewModel() {
     }
 
     fun selectOverlayLayer(layerId: String) {
-        if (_uiState.value.activeTool == null) {
+        val curState = _uiState.value
+        val active = curState.activeTool
+        val snap = curState.workingSnapshot
+        val incompatiblePanel = when (active) {
+            EditorToolType.TEXT -> snap.findTextLayer(layerId) == null
+            EditorToolType.SHAPE -> snap.findShapeLayer(layerId) == null
+            EditorToolType.STICKERS -> snap.findStickerLayer(layerId) == null
+            EditorToolType.ADJUST,
+            EditorToolType.CROP,
+            EditorToolType.FILTERS,
+            EditorToolType.IMAGE_SHADOW ->
+                snap.findImageOverlay(layerId) == null && snap.findMergedLayer(layerId) == null
+            else -> false
+        }
+        if (incompatiblePanel) {
+            closeActiveToolPanel(commit = true)
+        } else if (_uiState.value.activeTool == null) {
             directDragBaselineSnapshot = _uiState.value.committedSnapshot
         }
         _uiState.update {
@@ -2834,9 +3043,17 @@ class EditorViewModel : ViewModel() {
     }
 
     fun deselectOverlayLayer() {
-        _uiState.update { state ->
-            if (state.selectedOverlayLayerId == null && state.fxTargetLayerId == null) state
-            else state.copy(selectedOverlayLayerId = null, fxTargetLayerId = null)
+        val state = _uiState.value
+        if (state.isMaskEditing || state.isEyedropperActive || state.vectorToolMode != VectorToolMode.NONE) {
+            return
+        }
+        val active = state.activeTool
+        if (active != null && active !in setOf(EditorToolType.BACKGROUND, EditorToolType.LAYERS, EditorToolType.MORE)) {
+            closeActiveToolPanel(commit = true)
+        }
+        _uiState.update { cur ->
+            if (cur.selectedOverlayLayerId == null && cur.fxTargetLayerId == null) cur
+            else cur.copy(selectedOverlayLayerId = null, fxTargetLayerId = null)
         }
     }
 
@@ -3257,12 +3474,9 @@ class EditorViewModel : ViewModel() {
     }
 
     fun selectLayerFromPanel(item: EditorLayerItem) {
+        selectOverlayLayer(item.id)
         _uiState.update {
-            it.copy(
-                selectedOverlayLayerId = item.id,
-                fxTargetLayerId = item.id,
-                rangeAnchorLayerId = item.id
-            )
+            it.copy(rangeAnchorLayerId = item.id)
         }
     }
 
@@ -3770,7 +3984,13 @@ class EditorViewModel : ViewModel() {
 
     private fun generateFilterThumbnails(preview: Bitmap) {
         if (preview.isRecycled) return
-        val safeCopy = runCatching { Bitmap.createScaledBitmap(preview, 96, 96, true) }.getOrNull() ?: return
+        val safeCopy = runCatching {
+            if (EffectRenderer.isBlankOrUniform(preview)) {
+                EffectRenderer.createSamplePreviewBitmap(96, 96)
+            } else {
+                Bitmap.createScaledBitmap(preview, 96, 96, true)
+            }
+        }.getOrNull() ?: return
         filterThumbJob?.cancel()
         filterThumbJob = viewModelScope.launch(Dispatchers.Default) {
             try {
@@ -3789,7 +4009,13 @@ class EditorViewModel : ViewModel() {
 
     private fun generateEffectThumbnails(preview: Bitmap) {
         if (preview.isRecycled) return
-        val safeCopy = runCatching { Bitmap.createScaledBitmap(preview, 84, 84, true) }.getOrNull() ?: return
+        val safeCopy = runCatching {
+            if (EffectRenderer.isBlankOrUniform(preview)) {
+                EffectRenderer.createSamplePreviewBitmap(84, 84)
+            } else {
+                Bitmap.createScaledBitmap(preview, 84, 84, true)
+            }
+        }.getOrNull() ?: return
         effectThumbJob?.cancel()
         effectThumbJob = viewModelScope.launch(Dispatchers.Default) {
             try {

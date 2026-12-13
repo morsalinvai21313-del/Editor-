@@ -3,6 +3,7 @@ package com.example.engine
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -13,13 +14,17 @@ import com.example.model.FilterState
 import com.example.model.ImageOverlayLayer
 import com.example.model.MergedOverlayLayer
 import com.example.model.NormalizedRect
+import com.example.model.TextShadowStyle
 import com.example.model.TransformState
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 data class OverlayHitBox(
     val layerId: String,
@@ -373,6 +378,7 @@ object ImageOverlayRenderer {
         }
         canvas.save()
         canvas.rotate(layer.rotationDegrees, cx, cy)
+        drawBitmapShadowIfEnabled(canvas, processed, dst, layer.shadow, layer.opacity)
         canvas.drawBitmap(processed, null, dst, paint)
         canvas.restore()
         return dst
@@ -406,9 +412,43 @@ object ImageOverlayRenderer {
         }
         canvas.save()
         canvas.rotate(layer.rotationDegrees, cx, cy)
+        drawBitmapShadowIfEnabled(canvas, processed, dst, layer.shadow, layer.opacity)
         canvas.drawBitmap(processed, null, dst, paint)
         canvas.restore()
         return dst
+    }
+
+    private fun drawBitmapShadowIfEnabled(
+        canvas: Canvas,
+        bitmap: Bitmap,
+        dst: RectF,
+        shadow: TextShadowStyle,
+        layerOpacity: Float
+    ) {
+        if (!shadow.enabled || bitmap.isRecycled) return
+        val unitScale = (min(dst.width(), dst.height()) / 240f).coerceIn(0.45f, 3.2f)
+        val rad = shadow.angleDegrees * (PI / 180.0)
+        val distPx = shadow.distance * unitScale
+        val sx = cos(rad).toFloat() * distPx
+        val sy = sin(rad).toFloat() * distPx
+        val blurPx = max(shadow.blurRadius * unitScale, 0.8f)
+        val sDst = RectF(dst).apply { offset(sx, sy) }
+        val shadowAlpha = (215f * layerOpacity.coerceIn(0f, 1f)).roundToInt().coerceIn(0, 255)
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            color = shadow.colorInt
+            alpha = shadowAlpha
+            maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+        }
+        val alphaMask = runCatching { bitmap.extractAlpha() }.getOrNull()
+        if (alphaMask != null) {
+            try {
+                canvas.drawBitmap(alphaMask, null, sDst, shadowPaint)
+            } finally {
+                if (!alphaMask.isRecycled) alphaMask.recycle()
+            }
+        } else {
+            canvas.drawRect(sDst, shadowPaint)
+        }
     }
 
     private fun resolveProcessedLayerBitmap(

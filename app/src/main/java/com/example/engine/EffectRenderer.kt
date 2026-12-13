@@ -1,11 +1,17 @@
 package com.example.engine
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
 import android.util.LruCache
 import com.example.model.AppliedEffectNode
 import com.example.model.LayerBlendMode
 import com.example.model.VisualEffectCategory
 import com.example.model.VisualEffectType
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -144,7 +150,11 @@ object EffectRenderer {
             }
         }
 
-        if (preserveSourceAlpha && node.type.category == VisualEffectCategory.LIGHTING && node.type != VisualEffectType.NEON_GLOW) {
+        if (preserveSourceAlpha && (
+                (node.type.category == VisualEffectCategory.LIGHTING && node.type != VisualEffectType.NEON_GLOW) ||
+                node.type.category == VisualEffectCategory.CINEMATIC
+            )
+        ) {
             clipToSourceAlpha(out, source)
         }
         return out
@@ -178,6 +188,77 @@ object EffectRenderer {
         return out
     }
 
+    /**
+     * Returns true when [bitmap] is entirely transparent or visually uniform (such as an empty/solid canvas).
+     */
+    fun isBlankOrUniform(bitmap: Bitmap): Boolean {
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return true
+        val cols = 5
+        val rows = 5
+        var firstPixel: Int? = null
+        var hasVisibleDetail = false
+        for (ry in 0 until rows) {
+            val y = ((ry + 0.5f) / rows * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
+            for (rx in 0 until cols) {
+                val x = ((rx + 0.5f) / cols * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
+                val px = bitmap.getPixel(x, y)
+                val alpha = Color.alpha(px)
+                if (alpha > 8) {
+                    if (firstPixel == null) {
+                        firstPixel = px
+                    } else {
+                        val dr = abs(Color.red(px) - Color.red(firstPixel))
+                        val dg = abs(Color.green(px) - Color.green(firstPixel))
+                        val db = abs(Color.blue(px) - Color.blue(firstPixel))
+                        val da = abs(alpha - Color.alpha(firstPixel))
+                        if (dr > 10 || dg > 10 || db > 10 || da > 10) {
+                            hasVisibleDetail = true
+                            break
+                        }
+                    }
+                }
+            }
+            if (hasVisibleDetail) break
+        }
+        return !hasVisibleDetail
+    }
+
+    /**
+     * Creates a vibrant sample preview bitmap for filter/effect thumbnails and preview dialogs
+     * when the active canvas is blank/transparent. Never added as a document layer.
+     */
+    fun createSamplePreviewBitmap(width: Int = 128, height: Int = 128): Bitmap {
+        val w = width.coerceAtLeast(32)
+        val h = height.coerceAtLeast(32)
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, w.toFloat(), h.toFloat(),
+                intArrayOf(0xFF1D2B64.toInt(), 0xFF833AB4.toInt(), 0xFFFD1D1D.toInt(), 0xFFFCB045.toInt()),
+                floatArrayOf(0f, 0.38f, 0.72f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bgPaint)
+
+        val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xCCFFFFFF.toInt()
+        }
+        canvas.drawCircle(w * 0.34f, h * 0.38f, min(w, h) * 0.22f, circlePaint)
+
+        val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xE610B981.toInt()
+        }
+        canvas.drawCircle(w * 0.66f, h * 0.62f, min(w, h) * 0.20f, accentPaint)
+
+        val darkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x99111827.toInt()
+        }
+        canvas.drawRect(w * 0.14f, h * 0.68f, w * 0.86f, h * 0.84f, darkPaint)
+        return bmp
+    }
+
     private fun clipToSourceAlpha(target: Bitmap, alphaSource: Bitmap) {
         if (target.isRecycled || alphaSource.isRecycled) return
         val w = min(target.width, alphaSource.width)
@@ -199,8 +280,8 @@ object EffectRenderer {
                     dstPix[i] = 0
                 } else if (sa < 255) {
                     val da = (dstPix[i] ushr 24) and 0xFF
-                    val combinedA = ((da * sa) / 255).coerceIn(0, 255)
-                    dstPix[i] = (combinedA shl 24) or (dstPix[i] and 0x00FFFFFF)
+                    val clampedA = min(da, sa).coerceIn(0, 255)
+                    dstPix[i] = (clampedA shl 24) or (dstPix[i] and 0x00FFFFFF)
                 }
             }
             target.setPixels(dstPix, 0, w, 0, startY, w, rows)

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
     android:paddingStart="14dp"
     android:paddingTop="10dp"
     android:paddingEnd="14dp"
@@ -10,17 +10,20 @@
 
     <!-- Header Row: Add, Edit, Duplicate, Delete -->
     <LinearLayout
-        android:layout_width="match_parent"
+        android:id="@+id/headerTextPanel"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
 
         <TextView
             android:id="@+id/tvTextPanelTitle"
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginEnd="6dp"
-            android:layout_weight="1"
             android:ellipsize="end"
             android:fontFamily="@font/plus_jakarta_sans"
             android:maxLines="1"
@@ -29,70 +32,76 @@
             android:textSize="13sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/btnAddText"
-            android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:layout_marginEnd="4dp"
-            android:background="@drawable/bg_pill_coral"
-            android:fontFamily="@font/inter"
-            android:gravity="center"
-            android:paddingStart="9dp"
-            android:paddingEnd="9dp"
-            android:text="@string/text_new_layer_btn"
-            android:textColor="@color/text_primary"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+        <HorizontalScrollView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fillViewport="true"
+            android:overScrollMode="never"
+            android:scrollbars="none">
 
-        <TextView
-            android:id="@+id/btnEditText"
-            android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:layout_marginEnd="4dp"
-            android:background="@drawable/bg_pill_dark"
-            android:fontFamily="@font/inter"
-            android:gravity="center"
-            android:paddingStart="9dp"
-            android:paddingEnd="9dp"
-            android:text="@string/text_edit"
-            android:textColor="@color/text_primary"
-            android:textSize="11sp" />
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="end|center_vertical"
+                android:orientation="horizontal">
 
-        <TextView
-            android:id="@+id/btnDuplicateText"
-            android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:layout_marginEnd="4dp"
-            android:background="@drawable/bg_pill_dark"
-            android:fontFamily="@font/inter"
-            android:gravity="center"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:text="@string/text_duplicate"
-            android:textColor="@color/text_primary"
-            android:textSize="11sp" />
+                <TextView
+                    android:id="@+id/btnAddText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/bg_pill_coral"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/inter"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:minHeight="32dp"
+                    android:paddingStart="9dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="9dp"
+                    android:paddingBottom="4dp"
+                    android:text="@string/text_new_layer_btn"
+                    android:textColor="@color/text_primary"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/btnDeleteText"
-            android:layout_width="wrap_content"
-            android:layout_height="32dp"
-            android:background="@drawable/bg_pill_dark"
-            android:fontFamily="@font/inter"
-            android:gravity="center"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:text="@string/text_delete"
-            android:textColor="@color/accent_coral"
-            android:textSize="11sp" />
+                <TextView
+                    android:id="@+id/btnEditText"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_pill_dark"
+                    android:ellipsize="end"
+                    android:fontFamily="@font/inter"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:minHeight="32dp"
+                    android:paddingStart="9dp"
+                    android:paddingTop="4dp"
+                    android:paddingEnd="9dp"
+                    android:paddingBottom="4dp"
+                    android:text="@string/text_edit"
+                    android:textColor="@color/text_primary"
+                    android:textSize="11sp" />
+
+            </LinearLayout>
+
+        </HorizontalScrollView>
 
     </LinearLayout>
 
     <!-- Typography Studio Horizontal Tabs (11) -->
     <HorizontalScrollView
-        android:layout_width="match_parent"
-        android:layout_height="34dp"
+        android:id="@+id/hsvTextTabs"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
-        android:scrollbars="none">
+        android:minHeight="34dp"
+        android:overScrollMode="never"
+        android:scrollbars="none"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/headerTextPanel">
 
         <LinearLayout
             android:id="@+id/layoutTextTabs"
@@ -105,12 +114,18 @@
     <!-- Active Sub-Section Workspace (Compact scrollable height to keep photo visible) -->
     <ScrollView
         android:id="@+id/textSectionScroll"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/editor_section_scroll_height"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:fillViewport="true"
         android:overScrollMode="never"
-        android:scrollbars="none">
+        android:scrollbars="none"
+        app:layout_constrainedHeight="true"
+        app:layout_constraintBottom_toTopOf="@id/footerTextActions"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/hsvTextTabs"
+        app:layout_constraintVertical_bias="0.0">
 
         <FrameLayout
             android:id="@+id/textSectionHost"
@@ -167,32 +182,41 @@
 
     <!-- Cancel / Apply -->
     <LinearLayout
-        android:layout_width="match_parent"
+        android:id="@+id/footerTextActions"
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
+        android:baselineAligned="false"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnTextCancel"
             style="@style/Pixora.Button.SecondaryPill"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:layout_marginEnd="8dp"
             android:layout_weight="1"
-            android:minHeight="44dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:minHeight="48dp"
             android:text="@string/action_cancel" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnTextApply"
             style="@style/Pixora.Button.PrimaryGradient"
             android:layout_width="0dp"
-            android:layout_height="44dp"
+            android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:minHeight="44dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:minHeight="48dp"
             android:text="@string/action_apply" />
 
     </LinearLayout>
 
-</LinearLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

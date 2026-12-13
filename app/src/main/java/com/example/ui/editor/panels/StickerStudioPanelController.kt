@@ -21,6 +21,7 @@ import com.example.databinding.PanelStickersBinding
 import com.example.engine.LayerZOrderAction
 import com.example.engine.ObjectAlignmentAction
 import com.example.engine.StickerAssetDecoder
+import com.example.model.ContextualToolActionId
 import com.example.model.LayerBlendMode
 import com.example.model.ShapeEmbossMode
 import com.example.model.StickerFilterTab
@@ -71,6 +72,7 @@ class StickerStudioPanelController(
     private var selectedPackIdForFilter: String? = null
     private var searchQuery: String = ""
     private var isExpanded = false
+    private var isReplaceMode = false
     private var suppressCallbacks = false
 
     private val studioTabViews = mutableMapOf<StudioTab, TextView>()
@@ -113,10 +115,11 @@ class StickerStudioPanelController(
     fun render(state: EditorUiState) {
         val sel = state.selectedStickerLayer()
         val hasSelection = sel != null
-        binding.btnStickerDuplicate.isEnabled = hasSelection
-        binding.btnStickerDuplicate.alpha = if (hasSelection) 1f else 0.45f
-        binding.btnDeleteSticker.isEnabled = hasSelection
-        binding.btnDeleteSticker.alpha = if (hasSelection) 1f else 0.45f
+        if (!hasSelection && isReplaceMode) {
+            isReplaceMode = false
+        }
+        binding.tvStickerReplaceBanner.visibility =
+            if (isReplaceMode && hasSelection) View.VISIBLE else View.GONE
 
         val needsSelection = activeTab == StudioTab.EFFECTS || activeTab == StudioTab.TRANSFORM
         binding.tvStickerNoSelectionHint.visibility =
@@ -255,7 +258,7 @@ class StickerStudioPanelController(
     private fun setupLists() {
         stickerAdapter = StickerAdapter(
             onStickerClick = { asset ->
-                viewModel.addStickerLibraryAsset(activity, asset)
+                applyOrReplaceSticker(asset)
             },
             onStickerPreview = { asset ->
                 showStickerPreviewDialog(asset)
@@ -284,10 +287,14 @@ class StickerStudioPanelController(
 
     private fun setupListeners() {
         binding.btnStickerImport.setOnClickListener { onRequestImportSticker() }
-        binding.btnStickerDuplicate.setOnClickListener { viewModel.duplicateSelectedSticker() }
-        binding.btnDeleteSticker.setOnClickListener { viewModel.deleteSelectedSticker() }
-        binding.btnStickersCancel.setOnClickListener { viewModel.closeActiveToolPanel(commit = false) }
-        binding.btnStickersApply.setOnClickListener { viewModel.closeActiveToolPanel(commit = true) }
+        binding.btnStickersCancel.setOnClickListener {
+            isReplaceMode = false
+            viewModel.closeActiveToolPanel(commit = false)
+        }
+        binding.btnStickersApply.setOnClickListener {
+            isReplaceMode = false
+            viewModel.closeActiveToolPanel(commit = true)
+        }
 
         binding.btnStickerExpand.setOnClickListener {
             isExpanded = !isExpanded
@@ -443,6 +450,11 @@ class StickerStudioPanelController(
 
     private fun switchTab(tab: StudioTab) {
         activeTab = tab
+        if (tab != StudioTab.LIBRARY && tab != StudioTab.PACKS) {
+            isReplaceMode = false
+        }
+        binding.tvStickerReplaceBanner.visibility =
+            if (isReplaceMode && viewModel.uiState.value.selectedStickerLayer() != null) View.VISIBLE else View.GONE
         studioTabViews.forEach { (t, tv) -> stylePill(tv, t == tab) }
         binding.sectionStickerLibrary.visibility = if (tab == StudioTab.LIBRARY) View.VISIBLE else View.GONE
         binding.sectionStickerPacks.visibility = if (tab == StudioTab.PACKS) View.VISIBLE else View.GONE
@@ -453,8 +465,73 @@ class StickerStudioPanelController(
             if (tab == StudioTab.TRANSFORM && hasSel) View.VISIBLE else View.GONE
         binding.tvStickerNoSelectionHint.visibility =
             if ((tab == StudioTab.EFFECTS || tab == StudioTab.TRANSFORM) && !hasSel) View.VISIBLE else View.GONE
+        binding.scrollStickerBody.scrollTo(0, 0)
         if (tab == StudioTab.PACKS) {
             refreshPacksList()
+        }
+    }
+
+    fun enterReplaceMode() {
+        isReplaceMode = viewModel.uiState.value.selectedStickerLayer() != null
+        switchTab(StudioTab.LIBRARY)
+        binding.tvStickerReplaceBanner.visibility = if (isReplaceMode) View.VISIBLE else View.GONE
+    }
+
+    fun clearReplaceMode() {
+        isReplaceMode = false
+        binding.tvStickerReplaceBanner.visibility = View.GONE
+    }
+
+    fun consumeReplaceModeIfActive(): Boolean {
+        val was = isReplaceMode && viewModel.uiState.value.selectedStickerLayer() != null
+        if (was) {
+            isReplaceMode = false
+            binding.tvStickerReplaceBanner.visibility = View.GONE
+        }
+        return was
+    }
+
+    private fun applyOrReplaceSticker(asset: StickerLibraryAsset) {
+        if (consumeReplaceModeIfActive() && viewModel.replaceSelectedStickerAsset(activity, asset)) {
+            Snackbar.make(binding.root, R.string.sticker_replaced_msg, Snackbar.LENGTH_SHORT).show()
+        } else {
+            viewModel.addStickerLibraryAsset(activity, asset)
+        }
+    }
+
+    fun openForAction(actionId: ContextualToolActionId) {
+        when (actionId) {
+            ContextualToolActionId.STK_REPLACE -> enterReplaceMode()
+            ContextualToolActionId.STK_OPACITY -> {
+                clearReplaceMode()
+                switchTab(StudioTab.EFFECTS)
+            }
+            ContextualToolActionId.STK_SHADOW -> {
+                clearReplaceMode()
+                switchTab(StudioTab.EFFECTS)
+                switchEffectSubTab(EffectSubTab.SHADOW)
+            }
+            ContextualToolActionId.STK_STROKE -> {
+                clearReplaceMode()
+                switchTab(StudioTab.EFFECTS)
+                switchEffectSubTab(EffectSubTab.OUTLINE)
+            }
+            ContextualToolActionId.STK_3D -> {
+                clearReplaceMode()
+                switchTab(StudioTab.EFFECTS)
+                switchEffectSubTab(EffectSubTab.EXTRUDE_3D)
+            }
+            ContextualToolActionId.STK_TRANSFORM,
+            ContextualToolActionId.STK_RESIZE,
+            ContextualToolActionId.STK_ROTATE,
+            ContextualToolActionId.STK_FLIP -> {
+                clearReplaceMode()
+                switchTab(StudioTab.TRANSFORM)
+            }
+            else -> {
+                clearReplaceMode()
+                switchTab(StudioTab.LIBRARY)
+            }
         }
     }
 
@@ -621,7 +698,7 @@ class StickerStudioPanelController(
             refreshPacksList()
         }
         dlgBinding.btnPreviewAddCanvas.setOnClickListener {
-            viewModel.addStickerLibraryAsset(activity, asset)
+            applyOrReplaceSticker(asset)
             dialog.dismiss()
         }
 
@@ -739,7 +816,7 @@ class StickerStudioPanelController(
 
         packGridAdapter = StickerAdapter(
             onStickerClick = { asset ->
-                viewModel.addStickerLibraryAsset(activity, asset)
+                applyOrReplaceSticker(asset)
                 dialog.dismiss()
             },
             onStickerPreview = { asset ->
@@ -751,7 +828,7 @@ class StickerStudioPanelController(
 
                 actionLabels += activity.getString(R.string.sticker_preview_add_canvas)
                 actions += {
-                    viewModel.addStickerLibraryAsset(activity, asset)
+                    applyOrReplaceSticker(asset)
                     dialog.dismiss()
                 }
                 if (curIdx > 0) {

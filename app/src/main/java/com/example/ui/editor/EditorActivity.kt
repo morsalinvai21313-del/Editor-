@@ -40,6 +40,9 @@ import com.example.model.AdjustmentState
 import com.example.model.AdjustmentType
 import com.example.model.BackgroundGradientPreset
 import com.example.model.BackgroundMode
+import com.example.model.ContextualToolActionId
+import com.example.model.ContextualToolItem
+import com.example.model.ContextualToolbarResolver
 import com.example.model.CropAspectRatio
 import com.example.model.CustomFilterPreset
 import com.example.model.EditorToolType
@@ -49,6 +52,8 @@ import com.example.model.NormalizedRect
 import com.example.model.PixoraCanvasPreset
 import com.example.model.PixoraProjectConfig
 import com.example.model.PixoraProjectConstants
+import com.example.model.TextShadowStyle
+import com.example.model.ToolbarContextMode
 import com.example.model.VectorToolMode
 import com.example.model.VisualEffectType
 import com.example.ui.editor.adapters.AdjustmentChipAdapter
@@ -97,6 +102,8 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
     private var lastLoadedCropToolState = false
     private var blankEmptyDismissed = false
     private var pendingSafProjectName: String? = null
+    private var activeToolbarMode: ToolbarContextMode? = null
+    private var activeContextualActionId: ContextualToolActionId? = null
 
     private val pickMainPhotoLauncher =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
@@ -133,12 +140,18 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                 stickerStudioController.setImportingLoading(false)
                 result.onSuccess { asset ->
                     stickerStudioController.refreshAfterExternalChange()
-                    viewModel.addStickerLibraryAsset(this@EditorActivity, asset)
-                    Snackbar.make(
-                        binding.root,
-                        getString(R.string.sticker_import_success, asset.name),
-                        Snackbar.LENGTH_SHORT
-                    ).show()
+                    if (stickerStudioController.consumeReplaceModeIfActive() &&
+                        viewModel.replaceSelectedStickerAsset(this@EditorActivity, asset)
+                    ) {
+                        Snackbar.make(binding.root, R.string.sticker_replaced_msg, Snackbar.LENGTH_SHORT).show()
+                    } else {
+                        viewModel.addStickerLibraryAsset(this@EditorActivity, asset)
+                        Snackbar.make(
+                            binding.root,
+                            getString(R.string.sticker_import_success, asset.name),
+                            Snackbar.LENGTH_SHORT
+                        ).show()
+                    }
                 }.onFailure { err ->
                     Snackbar.make(
                         binding.root,
@@ -287,6 +300,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         setupAdjustPanel()
         setupCropPanel()
         setupRotateFlipPanel()
+        setupImageShadowPanel()
         setupFiltersPanel()
         setupEffectsPanel()
         setupBlurPanel()
@@ -536,40 +550,89 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
     }
 
     private fun setupBottomTools() {
-        toolAdapter = EditorToolAdapter(EditorToolType.entries) { tool ->
-            if (!viewModel.uiState.value.hasImage && tool != EditorToolType.MORE) {
-                val emptyCreationTools = setOf(
-                    EditorToolType.TEXT,
-                    EditorToolType.SHAPE,
-                    EditorToolType.STICKERS,
-                    EditorToolType.BACKGROUND,
-                    EditorToolType.TRANSFORM,
-                    EditorToolType.LAYERS
-                )
-                if (tool in emptyCreationTools) {
-                    viewModel.startBlankProject(this, PixoraProjectConfig(), initialTool = tool)
-                    return@EditorToolAdapter
-                } else if (tool == EditorToolType.IMPORT_IMAGE) {
-                    viewModel.startBlankProject(this, PixoraProjectConfig())
-                    launchMultiImageOverlayPicker()
-                    return@EditorToolAdapter
-                }
-                pendingInitialTool = tool
-                Snackbar.make(binding.root, R.string.editor_no_photo_title, Snackbar.LENGTH_SHORT).show()
-                return@EditorToolAdapter
-            }
-            if (tool == EditorToolType.IMPORT_IMAGE) {
-                if (viewModel.uiState.value.activeTool != null) {
-                    viewModel.closeActiveToolPanel(commit = true)
-                }
-                launchMultiImageOverlayPicker()
-                return@EditorToolAdapter
-            }
-            viewModel.selectTool(tool)
+        toolAdapter = EditorToolAdapter(ContextualToolbarResolver.generalTools) { item ->
+            handleContextualToolClick(item)
         }
         binding.rvEditorTools.layoutManager =
             LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
         binding.rvEditorTools.adapter = toolAdapter
+    }
+
+    private fun handleContextualToolClick(item: ContextualToolItem) {
+        val state = viewModel.uiState.value
+        if (!state.hasImage) {
+            when (item.id) {
+                ContextualToolActionId.GEN_IMPORT -> {
+                    viewModel.startBlankProject(this, PixoraProjectConfig())
+                    launchMultiImageOverlayPicker()
+                }
+                ContextualToolActionId.GEN_NEW_TEXT -> {
+                    viewModel.startBlankProject(this, PixoraProjectConfig())
+                    showTextInputDialog(isEditing = false, forceNew = true, initial = "")
+                }
+                else -> {
+                    viewModel.startBlankProject(this, PixoraProjectConfig(), initialTool = item.linkedEditorTool)
+                }
+            }
+            return
+        }
+
+        when (item.id) {
+            ContextualToolActionId.COMMON_COPY -> {
+                activeContextualActionId = null
+                viewModel.copySelectedObject()
+                return
+            }
+            ContextualToolActionId.COMMON_DELETE -> {
+                activeContextualActionId = null
+                viewModel.deleteSelectedObject()
+                return
+            }
+            ContextualToolActionId.GEN_IMPORT -> {
+                if (state.activeTool != null) {
+                    viewModel.closeActiveToolPanel(commit = true)
+                }
+                activeContextualActionId = null
+                launchMultiImageOverlayPicker()
+                return
+            }
+            ContextualToolActionId.GEN_NEW_TEXT,
+            ContextualToolActionId.TXT_NEW_TEXT -> {
+                if (state.activeTool != null && state.activeTool != EditorToolType.TEXT) {
+                    viewModel.closeActiveToolPanel(commit = true)
+                }
+                activeContextualActionId = null
+                showTextInputDialog(isEditing = false, forceNew = true, initial = "")
+                return
+            }
+            ContextualToolActionId.TXT_EDIT_TEXT -> {
+                val cur = state.selectedTextLayer()?.text.orEmpty()
+                activeContextualActionId = item.id
+                showTextInputDialog(isEditing = cur.isNotEmpty(), forceNew = cur.isEmpty(), initial = cur)
+                return
+            }
+            else -> Unit
+        }
+
+        val targetTool = item.linkedEditorTool ?: return
+        val currentTool = viewModel.uiState.value.activeTool
+        if (currentTool != null && currentTool != targetTool) {
+            viewModel.closeActiveToolPanel(commit = true)
+        }
+        activeContextualActionId = item.id
+        if (viewModel.uiState.value.activeTool != targetTool) {
+            viewModel.selectTool(targetTool)
+        }
+        when (targetTool) {
+            EditorToolType.TEXT -> textStudioController.openForAction(item.id)
+            EditorToolType.SHAPE -> shapeStudioController.openForAction(item.id)
+            EditorToolType.STICKERS -> stickerStudioController.openForAction(item.id)
+            EditorToolType.TRANSFORM -> transformPanelController.openForAction(item.id)
+            else -> Unit
+        }
+        val latest = viewModel.uiState.value
+        val resolved = latest.resolvedContextualToolbar()
+        toolAdapter.submitContext(resolved.items, activeContextualActionId, latest.activeTool)
     }
 
     private fun setupAdjustPanel() {
@@ -634,6 +697,36 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         p.btnResetOrientation.setOnClickListener { viewModel.resetOrientation() }
         p.btnRotateFlipCancel.setOnClickListener { viewModel.closeActiveToolPanel(commit = false) }
         p.btnRotateFlipApply.setOnClickListener { viewModel.closeActiveToolPanel(commit = true) }
+    }
+
+    private fun setupImageShadowPanel() {
+        val p = binding.panelImageShadow
+        p.btnImgShadowToggle.setOnClickListener {
+            viewModel.updateSelectedImageShadow { it.copy(enabled = !it.enabled) }
+        }
+        p.btnImgShadowColor.setOnClickListener {
+            val cur = viewModel.uiState.value.selectedImageOrMergedShadow()?.colorInt ?: Color.BLACK
+            ColorPickerDialogHelper.show(this, cur, R.string.shadow_color) { chosen ->
+                viewModel.updateSelectedImageShadow { it.copy(enabled = true, colorInt = chosen) }
+            }
+        }
+        p.sliderImgShadowBlur.addOnChangeListener { _, value, fromUser ->
+            if (fromUser && !suppressSliderCallbacks) {
+                viewModel.updateSelectedImageShadow { it.copy(enabled = true, blurRadius = value) }
+            }
+        }
+        p.sliderImgShadowDist.addOnChangeListener { _, value, fromUser ->
+            if (fromUser && !suppressSliderCallbacks) {
+                viewModel.updateSelectedImageShadow { it.copy(enabled = true, distance = value) }
+            }
+        }
+        p.sliderImgShadowAngle.addOnChangeListener { _, value, fromUser ->
+            if (fromUser && !suppressSliderCallbacks) {
+                viewModel.updateSelectedImageShadow { it.copy(enabled = true, angleDegrees = value) }
+            }
+        }
+        p.btnImgShadowCancel.setOnClickListener { viewModel.closeActiveToolPanel(commit = false) }
+        p.btnImgShadowApply.setOnClickListener { viewModel.closeActiveToolPanel(commit = true) }
     }
 
     private fun setupFiltersPanel() {
@@ -1115,6 +1208,13 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                 state.activeTool == EditorToolType.STICKERS ||
                 state.activeTool == EditorToolType.TRANSFORM ||
                 state.activeTool == EditorToolType.LAYERS ||
+                state.activeTool == EditorToolType.IMAGE_SHADOW ||
+                state.activeTool == EditorToolType.ADJUST ||
+                state.activeTool == EditorToolType.FILTERS ||
+                state.activeTool == EditorToolType.EFFECTS ||
+                state.activeTool == EditorToolType.BLUR ||
+                state.activeTool == EditorToolType.ROTATE ||
+                state.activeTool == EditorToolType.FLIP ||
                 (state.activeTool == null && state.selectedOverlayLayerId != null)
             val (docW, docH) = state.outputDimensions().let { (ow, oh) ->
                 if (ow > 0 && oh > 0) ow to oh else state.originalWidth.coerceAtLeast(1) to state.originalHeight.coerceAtLeast(1)
@@ -1173,7 +1273,20 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         }
         lastLoadedCropToolState = isCropMode
 
-        toolAdapter.setActiveTool(state.activeTool)
+        val resolvedToolbar = state.resolvedContextualToolbar()
+        val modeChanged = activeToolbarMode != resolvedToolbar.contextMode
+        activeToolbarMode = resolvedToolbar.contextMode
+        if (state.activeTool == null) {
+            activeContextualActionId = null
+        }
+        toolAdapter.submitContext(
+            newItems = resolvedToolbar.items,
+            actionId = activeContextualActionId,
+            editorTool = state.activeTool
+        )
+        if (modeChanged) {
+            binding.rvEditorTools.scrollToPosition(0)
+        }
         renderActivePanel(state)
 
         when (val exportStatus = state.exportStatus) {
@@ -1215,6 +1328,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         binding.panelTransform.root.visibility = if (active == EditorToolType.TRANSFORM) View.VISIBLE else View.GONE
         binding.panelBackground.root.visibility = if (active == EditorToolType.BACKGROUND) View.VISIBLE else View.GONE
         binding.panelLayers.root.visibility = if (active == EditorToolType.LAYERS) View.VISIBLE else View.GONE
+        binding.panelImageShadow.root.visibility = if (active == EditorToolType.IMAGE_SHADOW) View.VISIBLE else View.GONE
         binding.panelMoreTools.root.visibility = if (active == EditorToolType.MORE) View.VISIBLE else View.GONE
 
         suppressSliderCallbacks = true
@@ -1334,6 +1448,29 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                 EditorToolType.TRANSFORM -> transformPanelController.render(state)
 
                 EditorToolType.LAYERS -> layersPanelController.render(state)
+
+                EditorToolType.IMAGE_SHADOW -> {
+                    val p = binding.panelImageShadow
+                    val shadow = state.selectedImageOrMergedShadow()
+                    val canEditShadow = state.hasEditableRasterSelection() && shadow != null
+                    p.tvImgShadowNoSelectionHint.visibility = if (canEditShadow) View.GONE else View.VISIBLE
+                    p.layoutImgShadowControls.visibility = if (canEditShadow) View.VISIBLE else View.GONE
+                    if (canEditShadow && shadow != null) {
+                        styleTogglePill(p.btnImgShadowToggle, shadow.enabled)
+                        p.btnImgShadowToggle.setText(
+                            if (shadow.enabled) R.string.effect_enable else R.string.emboss_none
+                        )
+                        val blurVal = shadow.blurRadius.coerceIn(0f, 40f)
+                        p.sliderImgShadowBlur.setSnappedValue(blurVal)
+                        p.tvImgShadowBlurVal.text = "${blurVal.roundToInt()}"
+                        val distVal = shadow.distance.coerceIn(0f, 48f)
+                        p.sliderImgShadowDist.setSnappedValue(distVal)
+                        p.tvImgShadowDistVal.text = "${distVal.roundToInt()}"
+                        val angleVal = ((shadow.angleDegrees % 360f) + 360f) % 360f
+                        p.sliderImgShadowAngle.setSnappedValue(angleVal)
+                        p.tvImgShadowAngleVal.text = "${angleVal.roundToInt()}°"
+                    }
+                }
 
                 else -> Unit
             }

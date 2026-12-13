@@ -630,4 +630,163 @@ class PixoraV6VerificationTest {
         PixoraProjectRepository.deleteWorkspaceProject(saved.absolutePath)
         assertTrue(legacyFile.delete())
     }
+
+    // TEST 13: COLOR_TINT effect with preserveSourceAlpha clips cleanly to sticker alpha (no opaque square)
+    @Test
+    fun test13_colorTintEffect_clipsToStickerAlphaAndNeverFillsBackground() {
+        val stickerBmp = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(stickerBmp)
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+        }
+        canvas.drawCircle(60f, 60f, 36f, paint)
+
+        val tintNode = com.example.model.AppliedEffectNode(
+            type = VisualEffectType.COLOR_TINT,
+            targetLayerId = "sticker_1",
+            params = VisualEffectType.COLOR_TINT.defaultParams().copy(intensity = 100f)
+        )
+        val result = EffectRenderer.renderEffectStack(
+            source = stickerBmp,
+            stack = listOf(tintNode),
+            useCache = false,
+            preserveSourceAlpha = true
+        )
+        try {
+            assertEquals("Transparent corner must stay alpha == 0 after COLOR_TINT", 0, Color.alpha(result.getPixel(4, 4)))
+            assertTrue("Center circle should stay opaque", Color.alpha(result.getPixel(60, 60)) > 200)
+        } finally {
+            if (result !== stickerBmp) result.recycle()
+            stickerBmp.recycle()
+        }
+    }
+
+    // TEST 14: Blank transparent project generates non-blank filter and effect thumbnails
+    @Test
+    fun test14_blankProject_generatesNonBlankFilterAndEffectThumbnails(): Unit = runBlocking {
+        val vm = newBlankVm(w = 600, h = 600, bgColor = Color.TRANSPARENT, transparent = true)
+        vm.selectTool(EditorToolType.FILTERS)
+        vm.selectTool(EditorToolType.EFFECTS)
+
+        val deadline = System.currentTimeMillis() + 3000L
+        while (
+            (vm.uiState.value.filterThumbnails.isEmpty() || vm.uiState.value.effectThumbnails.isEmpty()) &&
+            System.currentTimeMillis() < deadline
+        ) {
+            Thread.sleep(20)
+            drainMainLooper()
+        }
+
+        val filterThumbs = vm.uiState.value.filterThumbnails
+        val effectThumbs = vm.uiState.value.effectThumbnails
+        assertTrue("Expected filter thumbnails on blank project", filterThumbs.isNotEmpty())
+        assertTrue("Expected effect thumbnails on blank project", effectThumbs.isNotEmpty())
+        val firstFilterThumb = filterThumbs.first().thumbnail
+        assertNotNull("Expected non-null filter thumbnail", firstFilterThumb)
+        assertFalse(
+            "Filter thumbnails should render visible sample preview instead of blank canvas",
+            EffectRenderer.isBlankOrUniform(firstFilterThumb!!)
+        )
+        assertFalse(
+            "Effect thumbnails should render visible sample preview instead of blank canvas",
+            EffectRenderer.isBlankOrUniform(effectThumbs.values.first())
+        )
+    }
+
+    // TEST 15: Tapping tools in an empty session starts a blank project cleanly instead of blocking
+    @Test
+    fun test15_emptySessionToolTap_opensToolOnBlankProjectWithoutBlocking() {
+        val controller = Robolectric.buildActivity(EditorActivity::class.java).setup()
+        val activity = controller.get()
+        drainMainLooper()
+
+        val vm = ViewModelProvider(activity)[EditorViewModel::class.java]
+        assertFalse(vm.uiState.value.hasImage)
+
+        val rvTools = activity.findViewById<androidx.recyclerview.widget.RecyclerView>(R.id.rvEditorTools)
+        rvTools.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY)
+        )
+        rvTools.layout(0, 0, 1080, 200)
+
+        // Tap Stickers tool from Nothing Selected General toolbar (position 3: Import, New Text, Shapes, Stickers, Background, Layers, More Tools)
+        val stickersVh = rvTools.findViewHolderForAdapterPosition(3)
+        assertNotNull("Expected ViewHolder for General toolbar Stickers tool", stickersVh)
+        stickersVh!!.itemView.performClick()
+        drainMainLooper()
+
+        assertTrue("Tool tap should initialize blank session", vm.uiState.value.hasImage)
+        assertEquals(EditorToolType.STICKERS, vm.uiState.value.activeTool)
+        assertEquals(0, vm.uiState.value.workingSnapshot.buildOrderedLayers(1080, 1080).size)
+    }
+
+    // TEST 16: Typed deletion helpers remove layer + clean up groups, effects, and targeting
+    @Test
+    fun test16_typedDeleteHelpers_cleanGroupsEffectsAndTarget() {
+        val vm = newBlankVm()
+        vm.addTextLayer("Del Text")
+        val textId = vm.uiState.value.selectedOverlayLayerId!!
+        vm.addShapeLayer(ShapeType.SQUARE)
+        val shapeId = vm.uiState.value.selectedOverlayLayerId!!
+        vm.addSticker(StickerAsset("star", R.drawable.sticker_star, R.string.sticker_star))
+        val stickerId = vm.uiState.value.selectedOverlayLayerId!!
+        vm.closeActiveToolPanel(commit = true)
+
+        vm.toggleLayerMultiSelect(textId)
+        vm.toggleLayerMultiSelect(shapeId)
+        vm.groupSelectedLayers("Del Group")
+        vm.selectOverlayLayer(textId)
+        assertTrue(vm.addEffectNode(context, VisualEffectType.NEON_GLOW))
+        vm.closeActiveToolPanel(commit = true)
+
+        vm.selectOverlayLayer(textId)
+        vm.deleteSelectedText()
+        assertTrue(vm.uiState.value.workingSnapshot.effectsForTarget(textId).isEmpty())
+
+        vm.selectOverlayLayer(shapeId)
+        vm.deleteSelectedShape()
+        assertTrue(vm.uiState.value.workingSnapshot.groups.isEmpty())
+
+        vm.selectOverlayLayer(stickerId)
+        vm.deleteSelectedSticker()
+        assertEquals(0, vm.uiState.value.workingSnapshot.buildOrderedLayers(800, 800).size)
+        assertNull(vm.uiState.value.fxTargetLayerId)
+        assertNull(vm.uiState.value.activeEffectNodeId)
+    }
+
+    // TEST 17: Manifest JSON without layerCount falls back to 0 instead of 1
+    @Test
+    fun test17_projectManifestWithoutLayerCount_defaultsToZero(): Unit = runBlocking {
+        val projDir = File(context.filesDir, "pixora_projects").apply { mkdirs() }
+        val pxproj = File(projDir, "test_manifest_zero.pxproj")
+        java.util.zip.ZipOutputStream(FileOutputStream(pxproj)).use { zos ->
+            zos.putNextEntry(java.util.zip.ZipEntry("manifest.json"))
+            zos.write(
+                JSONObject().apply {
+                    put("schemaVersion", 6)
+                    put("projectId", "test_manifest_zero")
+                    put("projectName", "Zero Manifest")
+                    put("canvasWidth", 800)
+                    put("canvasHeight", 800)
+                }.toString().toByteArray(Charsets.UTF_8)
+            )
+            zos.closeEntry()
+            zos.putNextEntry(java.util.zip.ZipEntry("document.json"))
+            zos.write(
+                JSONObject().apply {
+                    put("schemaVersion", 6)
+                    put("projectId", "test_manifest_zero")
+                    put("snapshot", JSONObject())
+                }.toString().toByteArray(Charsets.UTF_8)
+            )
+            zos.closeEntry()
+        }
+        try {
+            val item = PixoraProjectRepository.listWorkspaceProjects(context).first { it.projectId == "test_manifest_zero" }
+            assertEquals(0, item.layerCount)
+        } finally {
+            pxproj.delete()
+        }
+    }
 }

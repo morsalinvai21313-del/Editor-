@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.R
 import com.example.databinding.PanelShapeStudioBinding
 import com.example.engine.ColorStudioManager
+import com.example.model.ContextualToolActionId
 import com.example.model.GradientType
 import com.example.model.ShapeBooleanOp
 import com.example.model.ShapeCategory
@@ -157,8 +158,6 @@ class ShapeStudioPanelController(
     }
 
     private fun setupListeners() {
-        binding.btnShapeDuplicate.setOnClickListener { viewModel.duplicateSelectedShape() }
-        binding.btnShapeDelete.setOnClickListener { viewModel.deleteSelectedShape() }
         binding.btnShapeCancel.setOnClickListener { viewModel.closeActiveToolPanel(commit = false) }
         binding.btnShapeApply.setOnClickListener { viewModel.closeActiveToolPanel(commit = true) }
 
@@ -613,6 +612,67 @@ class ShapeStudioPanelController(
         binding.sectionShapeStroke.visibility = if (tab == ShapeTab.STROKE) View.VISIBLE else View.GONE
         binding.sectionShapeEffects.visibility = if (tab == ShapeTab.EFFECTS) View.VISIBLE else View.GONE
         binding.sectionShapeTransform.visibility = if (tab == ShapeTab.TRANSFORM) View.VISIBLE else View.GONE
+        binding.scrollShapeBody.scrollTo(0, 0)
+        tabViews[tab]?.let { pill ->
+            binding.hsvShapeTabs.post {
+                val targetX = (pill.left - binding.hsvShapeTabs.width / 3).coerceAtLeast(0)
+                binding.hsvShapeTabs.smoothScrollTo(targetX, 0)
+            }
+        }
+    }
+
+    fun openForAction(actionId: ContextualToolActionId) {
+        when (actionId) {
+            ContextualToolActionId.SHP_SHAPE,
+            ContextualToolActionId.SHP_OPACITY -> switchTab(ShapeTab.SHAPES)
+            ContextualToolActionId.SHP_FILL -> {
+                switchTab(ShapeTab.FILL)
+                val shape = viewModel.uiState.value.selectedShapeLayer()
+                if (shape != null && shape.useGradient) {
+                    viewModel.updateSelectedShape { it.copy(useGradient = false) }
+                }
+            }
+            ContextualToolActionId.SHP_GRADIENT -> {
+                switchTab(ShapeTab.FILL)
+                val shape = viewModel.uiState.value.selectedShapeLayer()
+                if (shape != null && !shape.useGradient) {
+                    viewModel.updateSelectedShape {
+                        it.copy(useGradient = true, gradient = it.gradient.copy(enabled = true))
+                    }
+                }
+            }
+            ContextualToolActionId.SHP_STROKE -> switchTab(ShapeTab.STROKE)
+            ContextualToolActionId.SHP_STROKE_WIDTH -> {
+                switchTab(ShapeTab.STROKE)
+                binding.scrollShapeBody.post {
+                    binding.scrollShapeBody.smoothScrollTo(0, binding.sliderShapeStrokeWidth.top)
+                }
+            }
+            ContextualToolActionId.SHP_SHADOW -> {
+                switchTab(ShapeTab.EFFECTS)
+                switchEffectTab(ShapeEffectTab.SHADOW)
+            }
+            ContextualToolActionId.SHP_SHADOW_COLOR -> {
+                switchTab(ShapeTab.EFFECTS)
+                switchEffectTab(ShapeEffectTab.SHADOW)
+                val cur = viewModel.uiState.value.selectedShapeLayer()?.shadow?.colorInt ?: Color.BLACK
+                ColorPickerDialogHelper.show(activity, cur, R.string.shadow_color) { chosen ->
+                    viewModel.updateSelectedShape { it.copy(shadow = it.shadow.copy(enabled = true, colorInt = chosen)) }
+                }
+            }
+            ContextualToolActionId.SHP_EMBOSS -> {
+                switchTab(ShapeTab.EFFECTS)
+                switchEffectTab(ShapeEffectTab.EMBOSS)
+            }
+            ContextualToolActionId.SHP_3D_DEPTH,
+            ContextualToolActionId.SHP_EXTRUDE -> {
+                switchTab(ShapeTab.EFFECTS)
+                switchEffectTab(ShapeEffectTab.EXTRUDE_3D)
+            }
+            ContextualToolActionId.SHP_ROTATION,
+            ContextualToolActionId.SHP_SIZE_POSITION -> switchTab(ShapeTab.TRANSFORM)
+            else -> switchTab(ShapeTab.SHAPES)
+        }
     }
 
     private fun switchEffectTab(tab: ShapeEffectTab) {
@@ -642,11 +702,6 @@ class ShapeStudioPanelController(
 
     fun render(state: EditorUiState) {
         val shape = state.selectedShapeLayer()
-        val hasShape = shape != null
-        binding.btnShapeDuplicate.isEnabled = hasShape
-        binding.btnShapeDuplicate.alpha = if (hasShape) 1f else 0.45f
-        binding.btnShapeDelete.isEnabled = hasShape
-        binding.btnShapeDelete.alpha = if (hasShape) 1f else 0.45f
 
         val filtered = ShapeType.entries.filter { it.category == activeCategory }
         shapeAdapter.submitShapes(filtered, shape?.type)

@@ -671,31 +671,32 @@ class EffectsStudioPanelController(
         }
 
         val src = viewModel.uiState.value.originalPreviewBitmap
-        if (src != null && !src.isRecycled) {
-            previewDialogJob?.cancel()
-            previewDialogJob = activity.lifecycleScope.launch {
-                val rendered = withContext(Dispatchers.Default) {
-                    if (src.isRecycled) return@withContext null
-                    val scale = min(1f, 380f / max(src.width, src.height).toFloat())
-                    val sw = (src.width * scale).roundToInt().coerceAtLeast(48)
-                    val sh = (src.height * scale).roundToInt().coerceAtLeast(48)
-                    val scaled = Bitmap.createScaledBitmap(src, sw, sh, true)
-                    val fx = EffectRenderer.applySingleEffect(
-                        source = scaled,
-                        node = AppliedEffectNode(id = "dlg_${type.name}", type = type),
-                        preserveSourceAlpha = false
-                    )
-                    if (scaled !== fx && !scaled.isRecycled) scaled.recycle()
-                    fx
+        previewDialogJob?.cancel()
+        previewDialogJob = activity.lifecycleScope.launch {
+            val rendered = withContext(Dispatchers.Default) {
+                val useSample = src == null || src.isRecycled || EffectRenderer.isBlankOrUniform(src)
+                val base = if (useSample) {
+                    EffectRenderer.createSamplePreviewBitmap(240, 240)
+                } else {
+                    val nonNullSrc = src
+                    val scale = min(1f, 380f / max(nonNullSrc.width, nonNullSrc.height).toFloat())
+                    val sw = (nonNullSrc.width * scale).roundToInt().coerceAtLeast(48)
+                    val sh = (nonNullSrc.height * scale).roundToInt().coerceAtLeast(48)
+                    Bitmap.createScaledBitmap(nonNullSrc, sw, sh, true)
                 }
-                if (rendered != null) {
-                    if (dialog.isShowing && !rendered.isRecycled) {
-                        previewBmp = rendered
-                        dlgBinding.ivPreviewFxImage.setImageBitmap(rendered)
-                    } else if (!rendered.isRecycled) {
-                        rendered.recycle()
-                    }
-                }
+                val fx = EffectRenderer.applySingleEffect(
+                    source = base,
+                    node = AppliedEffectNode(id = "dlg_${type.name}", type = type),
+                    preserveSourceAlpha = false
+                )
+                if (base !== fx && !base.isRecycled) base.recycle()
+                fx
+            }
+            if (dialog.isShowing && !rendered.isRecycled) {
+                previewBmp = rendered
+                dlgBinding.ivPreviewFxImage.setImageBitmap(rendered)
+            } else if (!rendered.isRecycled) {
+                rendered.recycle()
             }
         }
 

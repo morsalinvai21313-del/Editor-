@@ -7,18 +7,33 @@ import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.example.R
 import com.example.databinding.ItemEditorToolBinding
+import com.example.model.ContextualToolActionId
+import com.example.model.ContextualToolItem
+import com.example.model.ContextualToolbarResolver
 import com.example.model.EditorToolType
 
 class EditorToolAdapter(
-    private val tools: List<EditorToolType>,
-    private val onToolSelected: (EditorToolType) -> Unit
+    initialItems: List<ContextualToolItem> = ContextualToolbarResolver.generalTools,
+    private val onToolSelected: (ContextualToolItem) -> Unit
 ) : RecyclerView.Adapter<EditorToolAdapter.ToolViewHolder>() {
 
-    private var activeTool: EditorToolType? = null
+    private var items: List<ContextualToolItem> = initialItems
+    private var activeActionId: ContextualToolActionId? = null
+    private var activeEditorTool: EditorToolType? = null
 
-    fun setActiveTool(tool: EditorToolType?) {
-        if (activeTool == tool) return
-        activeTool = tool
+    fun currentItems(): List<ContextualToolItem> = items
+
+    fun submitContext(
+        newItems: List<ContextualToolItem>,
+        actionId: ContextualToolActionId?,
+        editorTool: EditorToolType?
+    ) {
+        if (items == newItems && activeActionId == actionId && activeEditorTool == editorTool) {
+            return
+        }
+        items = newItems
+        activeActionId = actionId
+        activeEditorTool = editorTool
         notifyDataSetChanged()
     }
 
@@ -32,19 +47,27 @@ class EditorToolAdapter(
     }
 
     override fun onBindViewHolder(holder: ToolViewHolder, position: Int) {
-        holder.bind(tools[position], tools[position] == activeTool)
+        val item = items[position]
+        val isSelected = when {
+            activeEditorTool == null -> false
+            activeActionId != null -> item.id == activeActionId
+            else -> item.linkedEditorTool == activeEditorTool
+        }
+        holder.bind(item, isSelected)
     }
 
-    override fun getItemCount(): Int = tools.size
+    override fun getItemCount(): Int = items.size
 
     inner class ToolViewHolder(
         private val binding: ItemEditorToolBinding
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(tool: EditorToolType, isSelected: Boolean) {
+        fun bind(item: ContextualToolItem, isSelected: Boolean) {
             val ctx = binding.root.context
-            binding.ivEditorToolIcon.setImageResource(tool.iconRes)
-            binding.tvEditorToolLabel.setText(tool.labelRes)
+            binding.root.tag = "tool_${item.id.name.lowercase()}"
+            binding.ivEditorToolIcon.setImageResource(item.iconRes)
+            binding.tvEditorToolLabel.setText(item.labelRes)
+            binding.cardEditorTool.contentDescription = ctx.getString(item.labelRes)
 
             val accent = ContextCompat.getColor(ctx, R.color.accent_coral)
             val primary = ContextCompat.getColor(ctx, R.color.text_primary)
@@ -58,10 +81,21 @@ class EditorToolAdapter(
 
             binding.cardEditorTool.strokeColor = strokeColor
             binding.cardEditorTool.setCardBackgroundColor(bgColor)
-            binding.ivEditorToolIcon.imageTintList = ColorStateList.valueOf(if (isSelected) accent else primary)
-            binding.tvEditorToolLabel.setTextColor(if (isSelected) primary else secondary)
 
-            binding.root.setOnClickListener { onToolSelected(tool) }
+            val iconTint = when {
+                item.isDestructive -> accent
+                isSelected -> accent
+                else -> primary
+            }
+            val labelColor = when {
+                item.isDestructive -> accent
+                isSelected -> primary
+                else -> secondary
+            }
+            binding.ivEditorToolIcon.imageTintList = ColorStateList.valueOf(iconTint)
+            binding.tvEditorToolLabel.setTextColor(labelColor)
+
+            binding.root.setOnClickListener { onToolSelected(item) }
         }
     }
 }

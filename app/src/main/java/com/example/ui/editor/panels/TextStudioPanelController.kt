@@ -16,6 +16,7 @@ import com.example.databinding.PanelTextBinding
 import com.example.engine.ColorStudioManager
 import com.example.engine.FontFilterTab
 import com.example.engine.FontManager
+import com.example.model.ContextualToolActionId
 import com.example.model.GradientType
 import com.example.model.TextAlignOption
 import com.example.model.TextGradientConfig
@@ -100,8 +101,6 @@ class TextStudioPanelController(
                 onRequestTextDialog(false, true, "")
             }
         }
-        binding.btnDuplicateText.setOnClickListener { viewModel.duplicateSelectedText() }
-        binding.btnDeleteText.setOnClickListener { viewModel.deleteSelectedText() }
         binding.btnTextCancel.setOnClickListener { viewModel.closeActiveToolPanel(commit = false) }
         binding.btnTextApply.setOnClickListener { viewModel.closeActiveToolPanel(commit = true) }
     }
@@ -366,6 +365,54 @@ class TextStudioPanelController(
         binding.sectionCurvePos.subTransformControls.visibility = if (tab == TextTab.TRANSFORM) View.VISIBLE else View.GONE
 
         binding.textSectionScroll.scrollTo(0, 0)
+        tabViews[tab]?.let { pill ->
+            binding.hsvTextTabs.post {
+                val targetX = (pill.left - binding.hsvTextTabs.width / 3).coerceAtLeast(0)
+                binding.hsvTextTabs.smoothScrollTo(targetX, 0)
+            }
+        }
+    }
+
+    fun openForAction(actionId: ContextualToolActionId) {
+        when (actionId) {
+            ContextualToolActionId.TXT_FONT -> switchTab(TextTab.FONT)
+            ContextualToolActionId.TXT_SIZE,
+            ContextualToolActionId.TXT_ALIGNMENT -> switchTab(TextTab.BASIC)
+            ContextualToolActionId.TXT_SPACING -> {
+                switchTab(TextTab.BASIC)
+                binding.textSectionScroll.post {
+                    binding.textSectionScroll.smoothScrollTo(0, binding.sectionBasic.sliderLetterSpacing.top)
+                }
+            }
+            ContextualToolActionId.TXT_OPACITY -> {
+                switchTab(TextTab.BASIC)
+                binding.textSectionScroll.post {
+                    binding.textSectionScroll.smoothScrollTo(0, binding.sectionBasic.sliderTextOpacity.top)
+                }
+            }
+            ContextualToolActionId.TXT_COLOR -> {
+                switchTab(TextTab.COLOR)
+                val cur = viewModel.uiState.value.selectedTextLayer()
+                if (cur != null && cur.gradient.enabled) {
+                    viewModel.updateSelectedTextGradient(cur.gradient.copy(enabled = false))
+                }
+            }
+            ContextualToolActionId.TXT_GRADIENT -> {
+                switchTab(TextTab.COLOR)
+                val cur = viewModel.uiState.value.selectedTextLayer()
+                if (cur != null && !cur.gradient.enabled) {
+                    viewModel.updateSelectedTextGradient(cur.gradient.copy(enabled = true))
+                }
+            }
+            ContextualToolActionId.TXT_BACKGROUND -> switchTab(TextTab.BACKGROUND)
+            ContextualToolActionId.TXT_STROKE -> switchTab(TextTab.OUTLINE)
+            ContextualToolActionId.TXT_SHADOW -> switchTab(TextTab.SHADOW)
+            ContextualToolActionId.TXT_3D,
+            ContextualToolActionId.TXT_EXTRUDE -> switchTab(TextTab.THREE_D)
+            ContextualToolActionId.TXT_EMBOSS -> switchTab(TextTab.EMBOSS)
+            ContextualToolActionId.TXT_ROTATION -> switchTab(TextTab.TRANSFORM)
+            else -> switchTab(TextTab.BASIC)
+        }
     }
 
     fun render(state: EditorUiState) {
@@ -381,10 +428,6 @@ class TextStudioPanelController(
 
         binding.btnEditText.isEnabled = hasText
         binding.btnEditText.alpha = if (hasText) 1f else 0.45f
-        binding.btnDuplicateText.isEnabled = hasText
-        binding.btnDuplicateText.alpha = if (hasText) 1f else 0.45f
-        binding.btnDeleteText.isEnabled = hasText
-        binding.btnDeleteText.alpha = if (hasText) 1f else 0.45f
 
         suppressCallbacks = true
         try {

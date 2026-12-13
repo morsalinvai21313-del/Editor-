@@ -874,7 +874,7 @@ object PixoraProjectRepository {
                     }
                 }
                 val layerCount = if (manifestObj != null && manifestObj.has("layerCount")) {
-                    manifestObj.optInt("layerCount", 1)
+                    manifestObj.optInt("layerCount", 0)
                 } else {
                     val snapObj = docObj?.optJSONObject("snapshot")
                     countSnapshotLayers(snapObj)
@@ -1751,6 +1751,7 @@ object PixoraProjectRepository {
         put("straightenDegrees", l.straightenDegrees.toDouble())
         put("flipHorizontal", l.flipHorizontal)
         put("flipVertical", l.flipVertical)
+        put("shadow", serializeShadow(l.shadow))
     }
 
     private fun deserializeImageOverlay(o: JSONObject, restoredMap: Map<String, String>): ImageOverlayLayer {
@@ -1788,7 +1789,8 @@ object PixoraProjectRepository {
             ),
             straightenDegrees = o.optDouble("straightenDegrees", 0.0).toFloat(),
             flipHorizontal = o.optBoolean("flipHorizontal", false),
-            flipVertical = o.optBoolean("flipVertical", false)
+            flipVertical = o.optBoolean("flipVertical", false),
+            shadow = deserializeShadow(o.optJSONObject("shadow"), defaultEnabled = false)
         )
     }
 
@@ -1817,6 +1819,7 @@ object PixoraProjectRepository {
         put("straightenDegrees", l.straightenDegrees.toDouble())
         put("flipHorizontal", l.flipHorizontal)
         put("flipVertical", l.flipVertical)
+        put("shadow", serializeShadow(l.shadow))
     }
 
     private fun deserializeMergedLayer(o: JSONObject, restoredMap: Map<String, String>): MergedOverlayLayer {
@@ -1847,7 +1850,8 @@ object PixoraProjectRepository {
             ),
             straightenDegrees = o.optDouble("straightenDegrees", 0.0).toFloat(),
             flipHorizontal = o.optBoolean("flipHorizontal", false),
-            flipVertical = o.optBoolean("flipVertical", false)
+            flipVertical = o.optBoolean("flipVertical", false),
+            shadow = deserializeShadow(o.optJSONObject("shadow"), defaultEnabled = false)
         )
     }
 

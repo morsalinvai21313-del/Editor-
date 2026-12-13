@@ -248,7 +248,8 @@ data class MergedOverlayLayer(
     val cropRect: NormalizedRect = NormalizedRect(),
     val straightenDegrees: Float = 0f,
     val flipHorizontal: Boolean = false,
-    val flipVertical: Boolean = false
+    val flipVertical: Boolean = false,
+    val shadow: TextShadowStyle = TextShadowStyle(enabled = false)
 ) {
     val effectiveLockMode: LayerLockMode
         get() = if (lockMode != LayerLockMode.NONE) lockMode else if (isLocked) LayerLockMode.ALL else LayerLockMode.NONE
@@ -578,7 +579,8 @@ enum class EditorToolType(
     TRANSFORM(R.string.ed_tool_transform, R.drawable.ic_resize),
     BACKGROUND(R.string.ed_tool_background, R.drawable.ic_background),
     LAYERS(R.string.ed_tool_layers, R.drawable.ic_layers),
-    MORE(R.string.ed_tool_more, R.drawable.ic_more_horiz)
+    MORE(R.string.ed_tool_more, R.drawable.ic_more_horiz),
+    IMAGE_SHADOW(R.string.tool_ctx_shadow, R.drawable.ic_shadow)
 }
 
 enum class ExportFormat(val extension: String, val mimeType: String) {

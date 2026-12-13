@@ -49,7 +49,8 @@ data class ImageOverlayLayer(
     val cropRect: NormalizedRect = NormalizedRect(),
     val straightenDegrees: Float = 0f,
     val flipHorizontal: Boolean = false,
-    val flipVertical: Boolean = false
+    val flipVertical: Boolean = false,
+    val shadow: TextShadowStyle = TextShadowStyle(enabled = false)
 ) {
     val isLocked: Boolean get() = lockMode.isLocked()
 }

@@ -8,6 +8,7 @@ import com.example.R
 import com.example.databinding.PanelTransformBinding
 import com.example.engine.ObjectAlignmentAction
 import com.example.engine.ObjectTransformManager
+import com.example.model.ContextualToolActionId
 import com.example.ui.editor.EditorUiState
 import com.example.ui.editor.EditorViewModel
 import com.example.ui.editor.setSnappedValue
@@ -100,6 +101,21 @@ class TransformPanelController(
         stylePill(binding.tabTransformAlign, alignTab)
         binding.sectionTransformControls.visibility = if (!alignTab) View.VISIBLE else View.GONE
         binding.panelAlignment.root.visibility = if (alignTab) View.VISIBLE else View.GONE
+    }
+
+    fun openForAction(actionId: ContextualToolActionId) {
+        switchSubTab(alignTab = false)
+        when (actionId) {
+            ContextualToolActionId.IMG_OPACITY -> binding.transformControlsScroll.post {
+                val targetY = (binding.sliderTransformOpacity.parent as? View)?.top ?: 0
+                binding.transformControlsScroll.smoothScrollTo(0, targetY)
+            }
+            ContextualToolActionId.IMG_RESIZE -> binding.transformControlsScroll.post {
+                val targetY = (binding.sliderTransformWidth.parent as? View)?.top ?: 0
+                binding.transformControlsScroll.smoothScrollTo(0, targetY)
+            }
+            else -> binding.transformControlsScroll.scrollTo(0, 0)
+        }
     }
 
     fun render(state: EditorUiState) {

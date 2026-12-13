@@ -1103,4 +1103,39 @@
     <string name="export_jpg_bg_white">White</string>
     <string name="export_jpg_bg_custom">Pick Color</string>
     <string name="export_no_object_selected">Select an object layer first to export it independently.</string>
+
+    <!-- Dynamic Editing Workspace v1.1: Contextual Toolbar, Copy/Delete, Image Shadow & Sticker Replace -->
+    <string name="tool_ctx_new_text">New Text</string>
+    <string name="tool_ctx_shapes">Shapes</string>
+    <string name="tool_ctx_more_tools">More Tools</string>
+    <string name="tool_ctx_resize">Resize</string>
+    <string name="tool_ctx_opacity">Opacity</string>
+    <string name="tool_ctx_shadow">Shadow</string>
+    <string name="tool_ctx_copy">Copy</string>
+    <string name="tool_ctx_delete">Delete</string>
+    <string name="tool_ctx_edit_text">Edit Text</string>
+    <string name="tool_ctx_font">Font</string>
+    <string name="tool_ctx_size">Size</string>
+    <string name="tool_ctx_color">Color</string>
+    <string name="tool_ctx_gradient">Gradient</string>
+    <string name="tool_ctx_background">Background</string>
+    <string name="tool_ctx_stroke">Stroke</string>
+    <string name="tool_ctx_3d">3D</string>
+    <string name="tool_ctx_emboss">Emboss</string>
+    <string name="tool_ctx_extrude">Extrude</string>
+    <string name="tool_ctx_alignment">Alignment</string>
+    <string name="tool_ctx_spacing">Spacing</string>
+    <string name="tool_ctx_rotation">Rotation</string>
+    <string name="tool_ctx_shape">Shape</string>
+    <string name="tool_ctx_fill">Fill</string>
+    <string name="tool_ctx_stroke_width">Stroke Width</string>
+    <string name="tool_ctx_shadow_color">Shadow Color</string>
+    <string name="tool_ctx_3d_depth">3D Depth</string>
+    <string name="tool_ctx_size_position">Size/Position</string>
+    <string name="tool_ctx_replace">Replace</string>
+
+    <string name="image_shadow_title">Object Shadow</string>
+    <string name="image_shadow_no_selection">Select an image layer to configure shadow.</string>
+    <string name="sticker_replace_banner">Tap any sticker or import to replace selected sticker</string>
+    <string name="sticker_replaced_msg">Sticker replaced</string>
 </resources>
