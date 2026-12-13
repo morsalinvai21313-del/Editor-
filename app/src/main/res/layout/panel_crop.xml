@@ -70,6 +70,36 @@
                         android:textSize="13sp" />
 
                     <TextView
+                        android:id="@+id/btnCropRotateLeft"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:fontFamily="@font/inter"
+                        android:gravity="center"
+                        android:minWidth="48dp"
+                        android:paddingStart="6dp"
+                        android:paddingEnd="6dp"
+                        android:text="@string/crop_rotate_left"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btnCropRotateRight"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:background="?attr/selectableItemBackgroundBorderless"
+                        android:fontFamily="@font/inter"
+                        android:gravity="center"
+                        android:minWidth="48dp"
+                        android:paddingStart="6dp"
+                        android:paddingEnd="6dp"
+                        android:text="@string/crop_rotate_right"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
                         android:id="@+id/btnCropReset"
                         android:layout_width="wrap_content"
                         android:layout_height="36dp"

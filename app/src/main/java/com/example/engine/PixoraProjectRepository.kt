@@ -148,6 +148,13 @@ object PixoraProjectRepository {
                 filePath = desc?.filePath
             )
         }
+        val isBgTransparent = snapshot.background.isTransparent()
+        val resolvedBgColor = when {
+            snapshot.background.mode == BackgroundMode.SOLID ||
+                snapshot.background.mode == BackgroundMode.CUSTOM_COLOR -> snapshot.background.solidColor
+            isBgTransparent -> Color.TRANSPARENT
+            else -> doc.canvasBackgroundColor
+        }
         return PixoraProjectDocument(
             projectId = doc.projectId,
             projectName = doc.projectName,
@@ -155,8 +162,8 @@ object PixoraProjectRepository {
             isBlankCanvas = doc.isBlankProject,
             canvasWidth = doc.originalWidth.coerceAtLeast(1),
             canvasHeight = doc.originalHeight.coerceAtLeast(1),
-            canvasBackgroundColor = doc.canvasBackgroundColor,
-            isTransparentCanvas = doc.isTransparentCanvas,
+            canvasBackgroundColor = resolvedBgColor,
+            isTransparentCanvas = isBgTransparent,
             sourceUriString = doc.sourceUri?.toString(),
             sourceDrawableRes = doc.sourceDrawableRes,
             cachedSourceFilePath = doc.cachedSourceFilePath,
@@ -1177,6 +1184,7 @@ object PixoraProjectRepository {
             else -> Color.TRANSPARENT
         }
         val isTransparent = when {
+            rawSnapshot.background.hasExplicitFill() -> rawSnapshot.background.isTransparent()
             root.has("isTransparentCanvas") -> root.optBoolean("isTransparentCanvas", Color.alpha(bgColor) == 0)
             root.has("transparentCanvas") -> root.optBoolean("transparentCanvas", Color.alpha(bgColor) == 0)
             else -> Color.alpha(bgColor) == 0
@@ -1473,7 +1481,7 @@ object PixoraProjectRepository {
             imageLayerVisible = o.optBoolean("imageLayerVisible", true),
             imageLayerBlendMode = enumOrDefault(o.optString("imageLayerBlendMode"), LayerBlendMode.NORMAL),
             imageLayerLockMode = enumOrDefault(o.optString("imageLayerLockMode"), LayerLockMode.ALL),
-            backgroundLockMode = enumOrDefault(o.optString("backgroundLockMode"), LayerLockMode.ALL),
+            backgroundLockMode = enumOrDefault(o.optString("backgroundLockMode"), LayerLockMode.NONE),
             textLayers = readLayerArray("textLayers") { deserializeTextLayer(it) },
             shapeLayers = readLayerArray("shapeLayers") { deserializeShapeLayer(it) },
             stickerLayers = readLayerArray("stickerLayers") { deserializeStickerLayer(it, restoredMap) },

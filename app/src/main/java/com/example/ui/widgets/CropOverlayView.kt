@@ -59,6 +59,10 @@ class CropOverlayView @JvmOverloads constructor(
     var onCropChanged: ((NormalizedRect) -> Unit)? = null
 
     fun setImageBounds(bounds: RectF, normalizedCrop: NormalizedRect = NormalizedRect()) {
+        val boundsUnchanged = imageBounds == bounds
+        if (dragMode != DragMode.NONE && boundsUnchanged) {
+            return
+        }
         imageBounds.set(bounds)
         if (bounds.width() > 0f && bounds.height() > 0f) {
             cropRect.set(

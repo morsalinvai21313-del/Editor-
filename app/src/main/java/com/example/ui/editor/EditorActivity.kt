@@ -481,8 +481,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
 
         binding.editorCanvas.onImageBoundsUpdated = { bounds ->
             if (viewModel.uiState.value.activeTool == EditorToolType.CROP) {
-                val cropRect = viewModel.uiState.value.selectedImageOrMergedCropAndStraighten()?.first
-                    ?: NormalizedRect()
+                val cropRect = viewModel.getDisplayCropRectForSelectedLayer()
                 binding.cropOverlay.setImageBounds(bounds, cropRect)
             }
             binding.overlayCanvas.updateImageBounds(bounds)
@@ -545,7 +544,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         }
 
         binding.cropOverlay.onCropChanged = { rect ->
-            viewModel.updateCropRect(rect)
+            viewModel.updateCropRectFromDisplay(rect)
         }
     }
 
@@ -662,7 +661,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
             viewModel.selectCropAspectRatio(ratio)
             val resolvedRatio = when {
                 ratio == CropAspectRatio.ORIGINAL -> {
-                    val bmp = viewModel.uiState.value.renderedBitmap
+                    val bmp = viewModel.uiState.value.cropPreviewBitmap ?: viewModel.uiState.value.renderedBitmap
                     if (bmp != null && bmp.height > 0) bmp.width.toFloat() / bmp.height.toFloat() else null
                 }
                 else -> ratio.ratio
@@ -679,6 +678,12 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
             }
         }
 
+        p.btnCropRotateLeft.setOnClickListener {
+            viewModel.rotateCropImage(-90)
+        }
+        p.btnCropRotateRight.setOnClickListener {
+            viewModel.rotateCropImage(90)
+        }
         p.btnCropReset.setOnClickListener {
             viewModel.resetCropAndStraighten()
             binding.cropOverlay.resetCrop()
@@ -1170,26 +1175,39 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         binding.btnExport.isEnabled = state.hasImage
         binding.btnExport.alpha = if (state.hasImage) 1f else 0.5f
 
-        val displayBitmap = if (state.isComparingBefore) {
-            state.originalPreviewBitmap
-        } else {
-            state.renderedBitmap
+        val isCropMode = state.activeTool == EditorToolType.CROP && !state.isComparingBefore
+        val displayBitmap = when {
+            state.isComparingBefore -> state.originalPreviewBitmap
+            isCropMode -> state.cropPreviewBitmap ?: state.renderedBitmap
+            else -> state.renderedBitmap
         }
         binding.tvBeforeAfterBadge.visibility =
             if (state.isComparingBefore && state.hasImage) View.VISIBLE else View.GONE
 
-        val isCropMode = state.activeTool == EditorToolType.CROP && !state.isComparingBefore
+        val snapshotForDisplay = if (state.isComparingBefore) {
+            viewModel.getBeforeComparisonSnapshot()
+        } else {
+            state.workingSnapshot
+        }
+        val showCheckerboard = if (state.isComparingBefore) {
+            snapshotForDisplay.background.isTransparent()
+        } else {
+            state.isTransparentCanvas
+        }
         binding.editorCanvas.gesturesEnabled = !isCropMode
-        binding.editorCanvas.showTransparentCheckerboard = state.isTransparentCanvas
-        binding.editorCanvas.drawCanvasFrame = state.isBlankProject
+        binding.editorCanvas.showTransparentCheckerboard = showCheckerboard && !isCropMode
+        binding.editorCanvas.drawCanvasFrame = state.isBlankProject && !isCropMode
 
         if (displayBitmap != null && !displayBitmap.isRecycled) {
             val enteringCrop = isCropMode && !lastLoadedCropToolState
+            val exitingCrop = !isCropMode && lastLoadedCropToolState
+            val origW = if (isCropMode) displayBitmap.width else state.originalWidth
+            val origH = if (isCropMode) displayBitmap.height else state.originalHeight
             binding.editorCanvas.setBitmap(
                 newBitmap = displayBitmap,
-                origW = state.originalWidth,
-                origH = state.originalHeight,
-                resetTransform = enteringCrop
+                origW = origW,
+                origH = origH,
+                resetTransform = enteringCrop || exitingCrop
             )
         }
 
@@ -1199,29 +1217,31 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         binding.tvEyedropperBadge.visibility =
             if (state.isEyedropperActive && state.hasImage) View.VISIBLE else View.GONE
 
-        val hasOverlays = state.workingSnapshot.hasOverlays()
+        val hasOverlays = snapshotForDisplay.hasOverlays()
         val isVectorDrawing = state.vectorToolMode != VectorToolMode.NONE
-        if (state.hasImage && (hasOverlays || state.isEyedropperActive || isVectorDrawing) && !isCropMode && !state.isComparingBefore) {
+        if (state.hasImage && (hasOverlays || state.isEyedropperActive || isVectorDrawing) && !isCropMode) {
             binding.overlayCanvas.visibility = View.VISIBLE
-            val showSelection = state.activeTool == EditorToolType.TEXT ||
-                state.activeTool == EditorToolType.SHAPE ||
-                state.activeTool == EditorToolType.STICKERS ||
-                state.activeTool == EditorToolType.TRANSFORM ||
-                state.activeTool == EditorToolType.LAYERS ||
-                state.activeTool == EditorToolType.IMAGE_SHADOW ||
-                state.activeTool == EditorToolType.ADJUST ||
-                state.activeTool == EditorToolType.FILTERS ||
-                state.activeTool == EditorToolType.EFFECTS ||
-                state.activeTool == EditorToolType.BLUR ||
-                state.activeTool == EditorToolType.ROTATE ||
-                state.activeTool == EditorToolType.FLIP ||
-                (state.activeTool == null && state.selectedOverlayLayerId != null)
+            val showSelection = !state.isComparingBefore && (
+                state.activeTool == EditorToolType.TEXT ||
+                    state.activeTool == EditorToolType.SHAPE ||
+                    state.activeTool == EditorToolType.STICKERS ||
+                    state.activeTool == EditorToolType.TRANSFORM ||
+                    state.activeTool == EditorToolType.LAYERS ||
+                    state.activeTool == EditorToolType.IMAGE_SHADOW ||
+                    state.activeTool == EditorToolType.ADJUST ||
+                    state.activeTool == EditorToolType.FILTERS ||
+                    state.activeTool == EditorToolType.EFFECTS ||
+                    state.activeTool == EditorToolType.BLUR ||
+                    state.activeTool == EditorToolType.ROTATE ||
+                    state.activeTool == EditorToolType.FLIP ||
+                    (state.activeTool == null && state.selectedOverlayLayerId != null)
+                )
             val (docW, docH) = state.outputDimensions().let { (ow, oh) ->
                 if (ow > 0 && oh > 0) ow to oh else state.originalWidth.coerceAtLeast(1) to state.originalHeight.coerceAtLeast(1)
             }
             binding.overlayCanvas.setState(
                 bounds = bounds,
-                newSnapshot = state.workingSnapshot,
+                newSnapshot = snapshotForDisplay,
                 selectedId = state.selectedOverlayLayerId,
                 showSelection = showSelection,
                 isEyedropper = state.isEyedropperActive,
@@ -1265,7 +1285,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         if (isCropMode && state.hasImage) {
             binding.cropOverlay.visibility = View.VISIBLE
             if (bounds.width() > 0f) {
-                val cropRect = state.selectedImageOrMergedCropAndStraighten()?.first ?: NormalizedRect()
+                val cropRect = viewModel.getDisplayCropRectForSelectedLayer()
                 binding.cropOverlay.setImageBounds(bounds, cropRect)
             }
         } else {

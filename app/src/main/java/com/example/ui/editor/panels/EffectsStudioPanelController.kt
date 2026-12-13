@@ -327,7 +327,7 @@ class EffectsStudioPanelController(
     }
 
     fun render(state: EditorUiState) {
-        val enteringEffects = (state.activeTool == EditorToolType.EFFECTS || state.activeTool == EditorToolType.BLUR) &&
+        val enteringEffects = state.activeTool == EditorToolType.EFFECTS &&
             lastToolType != state.activeTool
         lastToolType = state.activeTool
 
@@ -670,19 +670,23 @@ class EffectsStudioPanelController(
             previewBmp = null
         }
 
-        val src = viewModel.uiState.value.originalPreviewBitmap
         previewDialogJob?.cancel()
         previewDialogJob = activity.lifecycleScope.launch {
             val rendered = withContext(Dispatchers.Default) {
-                val useSample = src == null || src.isRecycled || EffectRenderer.isBlankOrUniform(src)
-                val base = if (useSample) {
-                    EffectRenderer.createSamplePreviewBitmap(240, 240)
+                val targetBmp = viewModel.renderTargetLayerPreviewBitmap(activity, maxSide = 380)
+                val base = if (targetBmp != null && !targetBmp.isRecycled && !EffectRenderer.isBlankOrUniform(targetBmp)) {
+                    targetBmp
                 } else {
-                    val nonNullSrc = src
-                    val scale = min(1f, 380f / max(nonNullSrc.width, nonNullSrc.height).toFloat())
-                    val sw = (nonNullSrc.width * scale).roundToInt().coerceAtLeast(48)
-                    val sh = (nonNullSrc.height * scale).roundToInt().coerceAtLeast(48)
-                    Bitmap.createScaledBitmap(nonNullSrc, sw, sh, true)
+                    if (targetBmp != null && !targetBmp.isRecycled) targetBmp.recycle()
+                    val fallbackSrc = viewModel.uiState.value.originalPreviewBitmap
+                    if (fallbackSrc != null && !fallbackSrc.isRecycled && !EffectRenderer.isBlankOrUniform(fallbackSrc)) {
+                        val scale = min(1f, 380f / max(fallbackSrc.width, fallbackSrc.height).toFloat())
+                        val sw = (fallbackSrc.width * scale).roundToInt().coerceAtLeast(48)
+                        val sh = (fallbackSrc.height * scale).roundToInt().coerceAtLeast(48)
+                        Bitmap.createScaledBitmap(fallbackSrc, sw, sh, true)
+                    } else {
+                        EffectRenderer.createSamplePreviewBitmap(240, 240)
+                    }
                 }
                 val fx = EffectRenderer.applySingleEffect(
                     source = base,

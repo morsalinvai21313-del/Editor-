@@ -22,6 +22,7 @@ import com.example.engine.LayerOperationsManager
 import com.example.engine.LayerZOrderAction
 import com.example.engine.ObjectTransformManager
 import com.example.model.EditorLayerItem
+import com.example.model.EditorToolType
 import com.example.model.LayerBlendMode
 import com.example.model.LayerLockMode
 import com.example.ui.editor.EditorUiState
@@ -464,7 +465,8 @@ class LayersPanelController(
         styleLockPill(actionsBinding.actionLockEdit, currentLock == LayerLockMode.EDIT)
         styleLockPill(actionsBinding.actionLockAll, currentLock == LayerLockMode.ALL)
 
-        val isOverlayOrGroup = item !is EditorLayerItem.ImageLayer && item !is EditorLayerItem.BackgroundLayer
+        val isBackground = item is EditorLayerItem.BackgroundLayer
+        val isOverlayOrGroup = item !is EditorLayerItem.ImageLayer && !isBackground
         actionsBinding.actionLayerOpacityContainer.visibility = if (isOverlayOrGroup) View.VISIBLE else View.GONE
         if (isOverlayOrGroup) {
             val initOpacity = (ObjectTransformManager.getObjectOpacity(snap, item.id) * 100f).roundToInt().coerceIn(0, 100)
@@ -489,11 +491,16 @@ class LayersPanelController(
 
         val isGroup = item is EditorLayerItem.GroupLayer
         val inGroup = item.parentGroupId != null
-        val canBlendOrFx = item !is EditorLayerItem.BackgroundLayer && item !is EditorLayerItem.GroupLayer
+        val canBlendOrFx = !isBackground && item !is EditorLayerItem.GroupLayer
+        (actionsBinding.actionLayerBringFront.parent as? View)?.visibility = if (isBackground) View.GONE else View.VISIBLE
+        (actionsBinding.actionLayerGroup.parent as? View)?.visibility = if (isBackground) View.GONE else View.VISIBLE
         actionsBinding.actionLayerUngroup.visibility = if (isGroup || inGroup) View.VISIBLE else View.GONE
         actionsBinding.actionLayerExportPng.visibility = if (isOverlayOrGroup) View.VISIBLE else View.GONE
         actionsBinding.actionLayerBlendContainer.visibility = if (canBlendOrFx) View.VISIBLE else View.GONE
         actionsBinding.actionLayerAddEffects.visibility = if (canBlendOrFx) View.VISIBLE else View.GONE
+        if (isBackground) {
+            actionsBinding.actionLayerRename.setText(R.string.layers_background_edit)
+        }
 
         val dialog = MaterialAlertDialogBuilder(activity)
             .setView(actionsBinding.root)
@@ -534,7 +541,11 @@ class LayersPanelController(
         }
         actionsBinding.actionLayerRename.setOnClickListener {
             dialog.dismiss()
-            showRenameDialog(item)
+            if (isBackground) {
+                viewModel.selectTool(EditorToolType.BACKGROUND)
+            } else {
+                showRenameDialog(item)
+            }
         }
         actionsBinding.actionLayerVisibility.setOnClickListener {
             dialog.dismiss()

@@ -196,6 +196,19 @@ class OverlayCanvasView @JvmOverloads constructor(
     private var activeGuideNormY: Float? = null
     private var lockNotifiedThisGesture = false
 
+    private var hasPendingGestureChanges = false
+    private var gestureMoved = false
+    private var pendingMoveNormX = 0f
+    private var pendingMoveNormY = 0f
+    private var gestureRotated = false
+    private var pendingRotateDeg = 0f
+    private var gestureResized = false
+    private var resizeStartWidthPx = 0f
+    private var resizeStartHeightPx = 0f
+    private var gesturePinched = false
+    private var pinchStartWidthPx = 0f
+    private var pinchStartRotationDeg = 0f
+
     var onLayerSelected: ((String) -> Unit)? = null
     var onLayerMoved: ((layerId: String, normX: Float, normY: Float) -> Unit)? = null
     var onLayerTransformGesture: ((layerId: String, scaleFactor: Float, deltaRotationDeg: Float) -> Unit)? = null
@@ -229,7 +242,9 @@ class OverlayCanvasView @JvmOverloads constructor(
         imageRect.set(bounds)
         docWidth = documentWidth.coerceAtLeast(1)
         docHeight = documentHeight.coerceAtLeast(1)
-        snapshot = newSnapshot
+        if (!hasPendingGestureChanges || activeLayerId == null) {
+            snapshot = newSnapshot
+        }
         selectedLayerId = selectedId
         showSelectionOutline = showSelection
         eyedropperActive = isEyedropper
@@ -539,6 +554,7 @@ class OverlayCanvasView @JvmOverloads constructor(
                 lockNotifiedThisGesture = false
                 activeGuideNormX = null
                 activeGuideNormY = null
+                resetPendingGestureTracking()
 
                 if (showSelectionOutline && selectedLayerId != null) {
                     val selId = selectedLayerId!!
@@ -559,6 +575,7 @@ class OverlayCanvasView @JvmOverloads constructor(
                             lastTouchY = event.y
                             handlePrevScreenX = event.x
                             handlePrevScreenY = event.y
+                            captureResizeStart(selId)
                             onLayerSelected?.invoke(selId)
                             invalidate()
                             return true
@@ -587,6 +604,7 @@ class OverlayCanvasView @JvmOverloads constructor(
                 }
 
                 activeLayerId = targetId
+                selectedLayerId = targetId
                 activeDragHandle = DragHandle.MOVE
                 lastTouchX = event.x
                 lastTouchY = event.y
@@ -609,10 +627,12 @@ class OverlayCanvasView @JvmOverloads constructor(
                         }
                         return true
                     }
+                    flushPendingSingleFingerGesture(id)
                     isMultiTouchGesture = true
                     activeDragHandle = DragHandle.NONE
                     prevSpan = pointerSpan(event)
                     prevAngleDeg = pointerAngle(event)
+                    capturePinchStart(id)
                     return true
                 }
             }
@@ -631,7 +651,26 @@ class OverlayCanvasView @JvmOverloads constructor(
                     if (dAngle < -180f) dAngle += 360f
                     prevSpan = curSpan
                     prevAngleDeg = curAngle
-                    onLayerTransformGesture?.invoke(id, scaleFactor, dAngle)
+
+                    val scaled = ObjectTransformManager.resizeObjectByFactors(
+                        snapshot = snapshot,
+                        targetId = id,
+                        scaleFactorX = scaleFactor,
+                        scaleFactorY = scaleFactor,
+                        canvasWidth = docWidth,
+                        canvasHeight = docHeight
+                    )
+                    snapshot = ObjectTransformManager.setObjectRotation(
+                        snapshot = scaled,
+                        targetId = id,
+                        angleDegrees = dAngle,
+                        isDelta = true,
+                        canvasWidth = docWidth,
+                        canvasHeight = docHeight
+                    )
+                    gesturePinched = true
+                    hasPendingGestureChanges = true
+                    invalidate()
                     return true
                 }
 
@@ -645,7 +684,17 @@ class OverlayCanvasView @JvmOverloads constructor(
                                 (event.x - activeHit.centerX).toDouble()
                             )
                             val deg = ObjectTransformManager.wrapDegrees(Math.toDegrees(angleRad).toFloat() + 90f)
-                            onLayerRotated?.invoke(id, deg)
+                            snapshot = ObjectTransformManager.setObjectRotation(
+                                snapshot = snapshot,
+                                targetId = id,
+                                angleDegrees = deg,
+                                isDelta = false,
+                                canvasWidth = docWidth,
+                                canvasHeight = docHeight
+                            )
+                            gestureRotated = true
+                            pendingRotateDeg = deg
+                            hasPendingGestureChanges = true
                             invalidate()
                         }
                         return true
@@ -671,7 +720,17 @@ class OverlayCanvasView @JvmOverloads constructor(
                                 handlePrevScreenX = event.x
                                 handlePrevScreenY = event.y
                             }
-                            onLayerResized?.invoke(id, fx, fy)
+                            snapshot = ObjectTransformManager.resizeObjectByFactors(
+                                snapshot = snapshot,
+                                targetId = id,
+                                scaleFactorX = fx,
+                                scaleFactorY = fy,
+                                canvasWidth = docWidth,
+                                canvasHeight = docHeight
+                            )
+                            gestureResized = true
+                            hasPendingGestureChanges = true
+                            invalidate()
                         }
                         return true
                     }
@@ -699,7 +758,18 @@ class OverlayCanvasView @JvmOverloads constructor(
                         )
                         activeGuideNormX = snapped.verticalGuideNormX
                         activeGuideNormY = snapped.horizontalGuideNormY
-                        onLayerMoved?.invoke(id, snapped.x, snapped.y)
+                        snapshot = ObjectTransformManager.moveObject(
+                            snapshot = snapshot,
+                            targetId = id,
+                            newX = snapped.x,
+                            newY = snapped.y,
+                            canvasWidth = docWidth,
+                            canvasHeight = docHeight
+                        )
+                        gestureMoved = true
+                        pendingMoveNormX = snapped.x
+                        pendingMoveNormY = snapped.y
+                        hasPendingGestureChanges = true
                         invalidate()
                         return true
                     }
@@ -709,7 +779,11 @@ class OverlayCanvasView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_POINTER_UP -> {
+                val id = activeLayerId
                 if (event.pointerCount <= 2) {
+                    if (id != null && gesturePinched) {
+                        flushPendingPinchGesture(id)
+                    }
                     isMultiTouchGesture = false
                     val remainingIdx = if (event.actionIndex == 0) 1 else 0
                     if (remainingIdx < event.pointerCount) {
@@ -721,9 +795,13 @@ class OverlayCanvasView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (activeLayerId != null) {
-                    val wasLocked = snapshot.getOverlayLockMode(activeLayerId).blocksMove() &&
-                        snapshot.getOverlayLockMode(activeLayerId).blocksTransform()
+                val id = activeLayerId
+                if (id != null) {
+                    val wasLocked = snapshot.getOverlayLockMode(id).blocksMove() &&
+                        snapshot.getOverlayLockMode(id).blocksTransform()
+                    flushPendingSingleFingerGesture(id)
+                    flushPendingPinchGesture(id)
+                    resetPendingGestureTracking()
                     activeLayerId = null
                     activeDragHandle = DragHandle.NONE
                     isMultiTouchGesture = false
@@ -739,6 +817,66 @@ class OverlayCanvasView @JvmOverloads constructor(
             }
         }
         return false
+    }
+
+    private fun captureResizeStart(layerId: String) {
+        val info = ObjectTransformManager.getTransformInfo(snapshot, layerId, docWidth, docHeight)
+        resizeStartWidthPx = info?.widthRatio ?: 0f
+        resizeStartHeightPx = info?.heightRatio ?: 0f
+    }
+
+    private fun capturePinchStart(layerId: String) {
+        val info = ObjectTransformManager.getTransformInfo(snapshot, layerId, docWidth, docHeight)
+        pinchStartWidthPx = info?.widthRatio ?: 0f
+        pinchStartRotationDeg = info?.rotationDegrees ?: 0f
+    }
+
+    private fun flushPendingSingleFingerGesture(layerId: String) {
+        if (gestureMoved) {
+            gestureMoved = false
+            onLayerMoved?.invoke(layerId, pendingMoveNormX, pendingMoveNormY)
+        }
+        if (gestureRotated) {
+            gestureRotated = false
+            onLayerRotated?.invoke(layerId, pendingRotateDeg)
+        }
+        if (gestureResized) {
+            gestureResized = false
+            val endInfo = ObjectTransformManager.getTransformInfo(snapshot, layerId, docWidth, docHeight)
+            if (endInfo != null && resizeStartWidthPx > 0.0001f && resizeStartHeightPx > 0.0001f) {
+                val fx = (endInfo.widthRatio / resizeStartWidthPx).coerceIn(0.05f, 20f)
+                val fy = (endInfo.heightRatio / resizeStartHeightPx).coerceIn(0.05f, 20f)
+                onLayerResized?.invoke(layerId, fx, fy)
+            }
+        }
+        hasPendingGestureChanges = gesturePinched
+    }
+
+    private fun flushPendingPinchGesture(layerId: String) {
+        if (gesturePinched) {
+            gesturePinched = false
+            val endInfo = ObjectTransformManager.getTransformInfo(snapshot, layerId, docWidth, docHeight)
+            if (endInfo != null && pinchStartWidthPx > 0.0001f) {
+                val sf = (endInfo.widthRatio / pinchStartWidthPx).coerceIn(0.05f, 20f)
+                var dRot = endInfo.rotationDegrees - pinchStartRotationDeg
+                if (dRot > 180f) dRot -= 360f
+                if (dRot < -180f) dRot += 360f
+                onLayerTransformGesture?.invoke(layerId, sf, dRot)
+            }
+        }
+        hasPendingGestureChanges = gestureMoved || gestureRotated || gestureResized
+    }
+
+    private fun resetPendingGestureTracking() {
+        hasPendingGestureChanges = false
+        gestureMoved = false
+        gestureRotated = false
+        gestureResized = false
+        gesturePinched = false
+        resizeStartWidthPx = 0f
+        resizeStartHeightPx = 0f
+        pinchStartWidthPx = 0f
+        pinchStartRotationDeg = 0f
     }
 
     private fun handleVectorNodeEditTouch(

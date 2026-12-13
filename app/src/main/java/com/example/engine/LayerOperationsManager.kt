@@ -3,14 +3,19 @@ package com.example.engine
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.RectF
 import com.example.model.BackgroundMode
 import com.example.model.BackgroundState
 import com.example.model.EditorLayerItem
 import com.example.model.EditorSnapshot
+import com.example.model.ImageOverlayLayer
 import com.example.model.LayerGroup
 import com.example.model.LayerLockMode
 import com.example.model.MergedOverlayLayer
+import com.example.model.ShapeOverlayLayer
+import com.example.model.ShapeType
+import com.example.model.TextGradientConfig
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -28,6 +33,9 @@ enum class LayerZOrderAction {
 object LayerOperationsManager {
 
     fun setLockMode(snapshot: EditorSnapshot, id: String, mode: LayerLockMode): EditorSnapshot {
+        if (id == EditorLayerItem.LAYER_BACKGROUND_ID) {
+            return snapshot.copy(backgroundLockMode = mode)
+        }
         val lockedBool = mode.isLocked()
         return snapshot.copy(
             groups = snapshot.groups.map { if (it.id == id) it.copy(lockMode = mode) else it },
@@ -50,6 +58,11 @@ object LayerOperationsManager {
     }
 
     fun toggleVisibility(snapshot: EditorSnapshot, id: String): EditorSnapshot {
+        if (id == EditorLayerItem.LAYER_BACKGROUND_ID) {
+            return snapshot.copy(
+                background = snapshot.background.copy(isVisible = !snapshot.background.isVisible)
+            )
+        }
         return snapshot.copy(
             groups = snapshot.groups.map { if (it.id == id) it.copy(isVisible = !it.isVisible) else it },
             textLayers = snapshot.textLayers.map { if (it.id == id) it.copy(isVisible = !it.isVisible) else it },
@@ -81,7 +94,14 @@ object LayerOperationsManager {
                 expandedIds.addAll(snapshot.getGroupChildIds(id))
             }
         }
+        val resetBackground = EditorLayerItem.LAYER_BACKGROUND_ID in expandedIds
         val nextSnap = snapshot.copy(
+            background = if (resetBackground) {
+                BackgroundState(mode = BackgroundMode.TRANSPARENT, solidColor = Color.TRANSPARENT)
+            } else {
+                snapshot.background
+            },
+            backgroundLockMode = if (resetBackground) LayerLockMode.NONE else snapshot.backgroundLockMode,
             groups = snapshot.groups.filterNot { it.id in expandedIds },
             textLayers = snapshot.textLayers.filterNot { it.id in expandedIds },
             shapeLayers = snapshot.shapeLayers.filterNot { it.id in expandedIds },
@@ -114,6 +134,63 @@ object LayerOperationsManager {
         canvasWidth: Int = 1080,
         canvasHeight: Int = 1080
     ): Pair<EditorSnapshot, String?> {
+        if (id == EditorLayerItem.LAYER_BACKGROUND_ID && snapshot.background.hasExplicitFill()) {
+            val bg = snapshot.background
+            val order = snapshot.effectiveOverlayOrder().toMutableList()
+            if (bg.mode == BackgroundMode.IMAGE && !bg.cachedImagePath.isNullOrBlank()) {
+                val newId = "img_${UUID.randomUUID()}"
+                val copy = ImageOverlayLayer(
+                    id = newId,
+                    customName = "Background Copy",
+                    cachedImagePath = bg.cachedImagePath,
+                    x = 0.5f,
+                    y = 0.5f,
+                    widthRatio = 1f,
+                    heightRatio = 1f,
+                    aspectLocked = false,
+                    lockMode = LayerLockMode.NONE
+                )
+                order.add(newId)
+                return snapshot.copy(
+                    imageOverlays = snapshot.imageOverlays + copy,
+                    overlayOrder = order
+                ) to newId
+            }
+            val newId = "shape_${UUID.randomUUID()}"
+            val isGrad = bg.mode == BackgroundMode.GRADIENT
+            val gradColors = if (bg.useCustomGradient) {
+                listOf(bg.customGradientStartColor, bg.customGradientEndColor)
+            } else {
+                listOf(bg.gradientPreset.startColor, bg.gradientPreset.endColor)
+            }
+            val copy = ShapeOverlayLayer(
+                id = newId,
+                customName = "Background Copy",
+                type = ShapeType.SQUARE,
+                x = 0.5f,
+                y = 0.5f,
+                widthRatio = 1f,
+                heightRatio = 1f,
+                aspectLocked = false,
+                cornerRadiusRatio = 0f,
+                fillColor = if (bg.mode == BackgroundMode.SOLID || bg.mode == BackgroundMode.CUSTOM_COLOR) {
+                    bg.solidColor
+                } else {
+                    gradColors.first()
+                },
+                useGradient = isGrad,
+                gradient = TextGradientConfig(
+                    enabled = isGrad,
+                    colors = gradColors,
+                    angleDegrees = bg.customGradientAngle
+                )
+            )
+            order.add(newId)
+            return snapshot.copy(
+                shapeLayers = snapshot.shapeLayers + copy,
+                overlayOrder = order
+            ) to newId
+        }
         snapshot.findGroup(id)?.let { grp ->
             val newGroupId = "group_${UUID.randomUUID()}"
             val newGroup = grp.copy(id = newGroupId, name = "${grp.name} Copy", lockMode = LayerLockMode.NONE)

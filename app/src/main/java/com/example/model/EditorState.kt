@@ -26,7 +26,8 @@ enum class CropAspectRatio(
     RATIO_1_1(R.string.crop_1_1, 1f),
     RATIO_4_5(R.string.crop_4_5, 4f / 5f),
     RATIO_3_4(R.string.crop_3_4, 3f / 4f),
-    RATIO_16_9(R.string.crop_16_9, 16f / 9f)
+    RATIO_16_9(R.string.crop_16_9, 16f / 9f),
+    RATIO_9_16(R.string.crop_9_16, 9f / 16f)
 }
 
 data class TransformState(
@@ -290,6 +291,11 @@ data class BackgroundState(
             mode == BackgroundMode.NONE ||
             ((mode == BackgroundMode.SOLID || mode == BackgroundMode.CUSTOM_COLOR) && Color.alpha(solidColor) == 0)
 
+    fun hasExplicitFill(): Boolean =
+        ((mode == BackgroundMode.SOLID || mode == BackgroundMode.CUSTOM_COLOR) && Color.alpha(solidColor) != 0) ||
+            mode == BackgroundMode.GRADIENT ||
+            mode == BackgroundMode.IMAGE
+
     fun isDefault(): Boolean =
         (mode == BackgroundMode.NONE || mode == BackgroundMode.TRANSPARENT) &&
             paddingPercent <= 0.1f &&
@@ -402,7 +408,7 @@ data class EditorSnapshot(
     val imageLayerVisible: Boolean = true,
     val imageLayerBlendMode: LayerBlendMode = LayerBlendMode.NORMAL,
     val imageLayerLockMode: LayerLockMode = LayerLockMode.ALL,
-    val backgroundLockMode: LayerLockMode = LayerLockMode.ALL,
+    val backgroundLockMode: LayerLockMode = LayerLockMode.NONE,
     val textLayers: List<TextOverlayLayer> = emptyList(),
     val shapeLayers: List<ShapeOverlayLayer> = emptyList(),
     val stickerLayers: List<StickerOverlayLayer> = emptyList(),
@@ -479,6 +485,7 @@ data class EditorSnapshot(
 
     fun getOverlayLockMode(id: String?): LayerLockMode {
         if (id == null) return LayerLockMode.NONE
+        if (id == EditorLayerItem.LAYER_BACKGROUND_ID) return backgroundLockMode
         findGroup(id)?.let { return it.lockMode }
         val parentMode = getOverlayParentGroupId(id)?.let { findGroup(it)?.lockMode } ?: LayerLockMode.NONE
         val ownMode = findTextLayer(id)?.effectiveLockMode
@@ -556,6 +563,15 @@ data class EditorSnapshot(
                 imgMap[layerId]?.let { result.add(EditorLayerItem.ImageOverlayItem(it)) }
                 mergedMap[layerId]?.let { result.add(EditorLayerItem.MergedLayer(it)) }
             }
+        }
+        if (background.hasExplicitFill()) {
+            result.add(
+                EditorLayerItem.BackgroundLayer(
+                    mode = background.mode,
+                    isVisible = background.isVisible,
+                    lockMode = backgroundLockMode
+                )
+            )
         }
         return result
     }

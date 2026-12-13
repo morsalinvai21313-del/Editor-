@@ -23,6 +23,7 @@ import com.example.model.AdjustmentType
 import com.example.model.BackgroundGradientPreset
 import com.example.model.ContextualToolActionId
 import com.example.model.ContextualToolbarResolver
+import com.example.model.EditorLayerItem
 import com.example.model.EditorToolType
 import com.example.model.ExportFormat
 import com.example.model.ExportScope
@@ -572,21 +573,24 @@ class PixoraDynamicWorkspaceV11Test {
         assertTrue("Editor preview must display checkerboard on transparent canvas", canvasView.showTransparentCheckerboard)
     }
 
-    // Scenario 11: Solid color / gradient / image background -> zero extra layers added
+    // Scenario 11: Solid color / gradient / image background -> controllable BackgroundLayer; deleting resets to Transparent (0 layers)
     @Test
-    fun scenario11_backgroundModes_createZeroExtraLayers() {
-        val vm = newBlankVm(bgColor = Color.WHITE, transparent = false)
+    fun scenario11_backgroundModes_createControllableBackgroundLayer() {
+        val vm = newBlankVm(bgColor = Color.TRANSPARENT, transparent = true)
+        assertEquals(0, vm.uiState.value.workingSnapshot.buildOrderedLayers(600, 600).size)
 
         vm.selectTool(EditorToolType.BACKGROUND)
         vm.setBackgroundSolid(Color.BLUE)
         vm.closeActiveToolPanel(commit = true)
-        assertEquals(0, vm.uiState.value.workingSnapshot.buildOrderedLayers(600, 600).size)
+        assertEquals(1, vm.uiState.value.workingSnapshot.buildOrderedLayers(600, 600).size)
+        assertTrue(vm.uiState.value.workingSnapshot.buildOrderedLayers(600, 600).single() is EditorLayerItem.BackgroundLayer)
         assertFalse(vm.uiState.value.isTransparentCanvas)
 
         vm.selectTool(EditorToolType.BACKGROUND)
         vm.setBackgroundGradient(BackgroundGradientPreset.CORAL_SUNSET)
         vm.closeActiveToolPanel(commit = true)
-        assertEquals(0, vm.uiState.value.workingSnapshot.buildOrderedLayers(600, 600).size)
+        assertEquals(1, vm.uiState.value.workingSnapshot.buildOrderedLayers(600, 600).size)
+        assertTrue(vm.uiState.value.workingSnapshot.buildOrderedLayers(600, 600).single() is EditorLayerItem.BackgroundLayer)
 
         val bgFile = createTempPngFile("v11_bg.png", Color.GRAY)
         vm.selectTool(EditorToolType.BACKGROUND)
@@ -599,7 +603,13 @@ class PixoraDynamicWorkspaceV11Test {
             drainMainLooper()
         }
         vm.closeActiveToolPanel(commit = true)
+        assertEquals(1, vm.uiState.value.workingSnapshot.buildOrderedLayers(600, 600).size)
+
+        // Deleting explicit BackgroundLayer returns workspace to Transparent with 0 layers
+        vm.deleteLayerById(EditorLayerItem.LAYER_BACKGROUND_ID)
+        drainMainLooper()
         assertEquals(0, vm.uiState.value.workingSnapshot.buildOrderedLayers(600, 600).size)
+        assertTrue(vm.uiState.value.isTransparentCanvas)
     }
 
     // Scenario 12: Save .pxprj -> reopen -> preserves layers, transparency, image shadows, and contextual toolbars

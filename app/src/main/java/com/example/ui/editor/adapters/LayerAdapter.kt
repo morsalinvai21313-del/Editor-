@@ -92,15 +92,17 @@ class LayerAdapter(
         val overlays = layers.filter { isDraggableOverlay(it) }
         val overlayIndex = overlays.indexOfFirst { it.id == item.id }
 
+        val hasActionsOrDelete = isOverlayOrGroup || item is EditorLayerItem.BackgroundLayer
         holder.bind(
             item = item,
             isSelected = item.id == selectedId,
             isMultiChecked = item.id in selectedMultiIds,
             isDraggable = isOverlay,
             isOverlayOrGroup = isOverlayOrGroup,
+            hasActions = hasActionsOrDelete,
             canMoveUp = isOverlay && overlayIndex > 0,
             canMoveDown = isOverlay && overlayIndex in 0 until (overlays.size - 1),
-            canDelete = isOverlayOrGroup
+            canDelete = hasActionsOrDelete
         )
     }
 
@@ -117,6 +119,7 @@ class LayerAdapter(
             isMultiChecked: Boolean,
             isDraggable: Boolean,
             isOverlayOrGroup: Boolean,
+            hasActions: Boolean,
             canMoveUp: Boolean,
             canMoveDown: Boolean,
             canDelete: Boolean
@@ -239,7 +242,7 @@ class LayerAdapter(
 
             binding.btnLayerUp.visibility = if (canMoveUp) View.VISIBLE else View.GONE
             binding.btnLayerDown.visibility = if (canMoveDown) View.VISIBLE else View.GONE
-            binding.btnLayerActions.visibility = if (isOverlayOrGroup) View.VISIBLE else View.GONE
+            binding.btnLayerActions.visibility = if (hasActions) View.VISIBLE else View.GONE
             binding.btnLayerDelete.visibility = if (canDelete) View.VISIBLE else View.GONE
 
             binding.layerItemRoot.setOnClickListener { onSelect(item) }

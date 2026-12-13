@@ -201,11 +201,23 @@ object EditorSessionManager {
 
     fun updateActiveSnapshot(snapshot: EditorSnapshot, markDirty: Boolean = true) {
         currentDocument?.let { doc ->
-            doc.snapshot = snapshot
-            doc.updatedAtMillis = System.currentTimeMillis()
-            if (markDirty) {
-                doc.isExportedClean = false
+            val bg = snapshot.background
+            val isTransparent = bg.isTransparent()
+            val bgColor = if (bg.mode == BackgroundMode.SOLID || bg.mode == BackgroundMode.CUSTOM_COLOR) {
+                bg.solidColor
+            } else if (isTransparent) {
+                Color.TRANSPARENT
+            } else {
+                doc.canvasBackgroundColor
             }
+            currentDocument = doc.copy(
+                snapshot = snapshot,
+                isTransparentCanvas = isTransparent,
+                canvasBackgroundColor = bgColor,
+                hasAlpha = isTransparent || doc.hasAlpha,
+                updatedAtMillis = System.currentTimeMillis(),
+                isExportedClean = if (markDirty) false else doc.isExportedClean
+            )
         }
     }
 

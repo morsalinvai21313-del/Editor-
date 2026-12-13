@@ -598,7 +598,9 @@ class PixoraV6VerificationTest {
         assertEquals(2, listed.layerCount) // strictly 2 user layers, never 2 + 1!
 
         val loaded = PixoraProjectRepository.loadProjectFromFile(context, saved).getOrThrow()
-        assertEquals(2, loaded.snapshot.buildOrderedLayers(1080, 1350).size)
+        val loadedLayers = loaded.snapshot.buildOrderedLayers(1080, 1350)
+        assertEquals(3, loadedLayers.size)
+        assertTrue(loadedLayers.last() is EditorLayerItem.BackgroundLayer)
         assertTrue(loaded.snapshot.background.useCustomGradient)
         assertEquals(90f, loaded.snapshot.background.customGradientAngle, 0.1f)
         assertEquals(30f, loaded.snapshot.imageOverlays.single().adjustments.clarity, 0.1f)

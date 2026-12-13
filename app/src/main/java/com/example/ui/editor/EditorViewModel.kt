@@ -2,6 +2,7 @@ package com.example.ui.editor
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import androidx.annotation.DrawableRes
@@ -16,6 +17,7 @@ import com.example.engine.EditorSessionManager
 import com.example.engine.FontDescriptor
 import com.example.engine.FontFilterTab
 import com.example.engine.FontManager
+import com.example.engine.ImageAdjustmentManager
 import com.example.engine.ImageExportManager
 import com.example.engine.ImageFilterManager
 import com.example.engine.ImageLoaderHelper
@@ -87,6 +89,7 @@ import com.example.model.TextShadowStyle
 import com.example.model.TextStrokeLayer
 import com.example.model.TextTransformMode
 import com.example.model.TextVerticalAlign
+import com.example.model.TransformState
 import com.example.model.VectorToolMode
 import com.example.model.VisualEffectCategory
 import com.example.model.VisualEffectType
@@ -104,7 +107,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 enum class EyedropperTarget {
     TEXT_FILL,
@@ -133,6 +138,7 @@ data class EditorUiState(
     val originalHeight: Int = 0,
     val originalPreviewBitmap: Bitmap? = null,
     val renderedBitmap: Bitmap? = null,
+    val cropPreviewBitmap: Bitmap? = null,
     val activeTool: EditorToolType? = null,
     val selectedAdjustment: AdjustmentType = AdjustmentType.BRIGHTNESS,
     val selectedEffect: EffectType = EffectType.BLUR,
@@ -268,10 +274,12 @@ class EditorViewModel : ViewModel() {
         private set
 
     private var renderJob: Job? = null
+    private var cropPreviewJob: Job? = null
     private var filterThumbJob: Job? = null
     private var effectThumbJob: Job? = null
     private var autoSaveJob: Job? = null
     private var appContextRef: Context? = null
+    private var lastThumbnailKey: String? = null
     private var panelBaselineSnapshot: EditorSnapshot = EditorSnapshot()
     private var directDragBaselineSnapshot: EditorSnapshot? = null
 
@@ -424,8 +432,7 @@ class EditorViewModel : ViewModel() {
                         customFilterPresets = ImageFilterManager.getCustomPresets(appCtx)
                     )
                 }
-                generateFilterThumbnails(loaded.previewBitmap)
-                generateEffectThumbnails(loaded.previewBitmap)
+                refreshThumbnailsForSelection(force = true)
                 if (initialTool != null) {
                     selectTool(initialTool)
                 }
@@ -499,8 +506,7 @@ class EditorViewModel : ViewModel() {
                 customFilterPresets = ImageFilterManager.getCustomPresets(appCtx)
             )
         }
-        generateFilterThumbnails(previewBitmap)
-        generateEffectThumbnails(previewBitmap)
+        refreshThumbnailsForSelection(force = true)
         if (initialTool != null) {
             selectTool(initialTool)
         }
@@ -553,8 +559,7 @@ class EditorViewModel : ViewModel() {
                 isExportedClean = false
             )
         }
-        generateFilterThumbnails(newPreview)
-        generateEffectThumbnails(newPreview)
+        refreshThumbnailsForSelection(force = true)
         scheduleRender(immediate = true)
     }
 
@@ -648,8 +653,7 @@ class EditorViewModel : ViewModel() {
                     customFilterPresets = ImageFilterManager.getCustomPresets(appCtx)
                 )
             }
-            generateFilterThumbnails(previewBitmap)
-            generateEffectThumbnails(previewBitmap)
+            refreshThumbnailsForSelection(force = true)
             scheduleRender(immediate = true)
             if (initialTool != null) {
                 selectTool(initialTool)
@@ -716,8 +720,7 @@ class EditorViewModel : ViewModel() {
                 customFilterPresets = ImageFilterManager.getCustomPresets(appContextRef)
             )
         }
-        generateFilterThumbnails(origBmp)
-        generateEffectThumbnails(origBmp)
+        refreshThumbnailsForSelection(force = true)
         scheduleRender(immediate = true)
         if (initialTool != null) {
             selectTool(initialTool)
@@ -795,6 +798,7 @@ class EditorViewModel : ViewModel() {
                         workingSnapshot = currentCommitted
                     )
                 }
+                refreshThumbnailsForSelection()
             }
             EditorToolType.CROP -> {
                 _uiState.update {
@@ -804,6 +808,7 @@ class EditorViewModel : ViewModel() {
                         workingSnapshot = currentCommitted
                     )
                 }
+                refreshCropPreviewBitmap()
                 scheduleRender(immediate = true)
             }
             EditorToolType.TEXT -> {
@@ -877,6 +882,9 @@ class EditorViewModel : ViewModel() {
                         workingSnapshot = currentCommitted
                     )
                 }
+                if (tool == EditorToolType.FILTERS) {
+                    refreshThumbnailsForSelection()
+                }
             }
         }
     }
@@ -886,7 +894,10 @@ class EditorViewModel : ViewModel() {
         val active = state.activeTool ?: return
 
         if (commit) {
-            val updated = state.workingSnapshot
+            var updated = state.workingSnapshot
+            if (active == EditorToolType.CROP) {
+                updated = applyProportionalCropDimensions(panelBaselineSnapshot, updated, state.selectedOverlayLayerId, state)
+            }
             if (updated != panelBaselineSnapshot) {
                 historyManager.recordState(panelBaselineSnapshot, updated)
                 EditorSessionManager.updateActiveSnapshot(updated, markDirty = true)
@@ -915,6 +926,7 @@ class EditorViewModel : ViewModel() {
                     isMaskEditing = false,
                     vectorToolMode = VectorToolMode.NONE,
                     selectedVectorPointIndex = null,
+                    cropPreviewBitmap = null,
                     committedSnapshot = updated,
                     workingSnapshot = updated,
                     activeEffectNodeId = preservedActiveId,
@@ -929,6 +941,9 @@ class EditorViewModel : ViewModel() {
             }
             if (updated != panelBaselineSnapshot) {
                 scheduleAutoSaveDraft()
+                if (active == EditorToolType.CROP || active == EditorToolType.ADJUST || active == EditorToolType.FILTERS) {
+                    refreshThumbnailsForSelection(force = true)
+                }
             }
         } else {
             val baseTargetFxId = state.fxTargetLayerId?.takeIf { fid -> panelBaselineSnapshot.hasOverlayOrGroupId(fid) }
@@ -954,6 +969,7 @@ class EditorViewModel : ViewModel() {
                     isMaskEditing = false,
                     vectorToolMode = VectorToolMode.NONE,
                     selectedVectorPointIndex = null,
+                    cropPreviewBitmap = null,
                     workingSnapshot = panelBaselineSnapshot,
                     committedSnapshot = panelBaselineSnapshot,
                     activeEffectNodeId = preservedActiveId,
@@ -988,6 +1004,7 @@ class EditorViewModel : ViewModel() {
                 isMaskEditing = false,
                 vectorToolMode = VectorToolMode.NONE,
                 selectedVectorPointIndex = null,
+                cropPreviewBitmap = null,
                 workingSnapshot = panelBaselineSnapshot,
                 committedSnapshot = panelBaselineSnapshot,
                 fxTargetLayerId = baseTargetFxId,
@@ -1039,6 +1056,7 @@ class EditorViewModel : ViewModel() {
                 isExportedClean = !prev.hasChanges()
             )
         }
+        refreshThumbnailsForSelection()
         scheduleRender(immediate = true)
     }
 
@@ -1075,6 +1093,7 @@ class EditorViewModel : ViewModel() {
                 isExportedClean = false
             )
         }
+        refreshThumbnailsForSelection()
         scheduleRender(immediate = true)
         scheduleAutoSaveDraft()
     }
@@ -1095,6 +1114,7 @@ class EditorViewModel : ViewModel() {
                 fxTargetLayerId = null,
                 selectedLayerIds = emptySet(),
                 activeEffectNodeId = null,
+                cropPreviewBitmap = null,
                 isTransparentCanvas = true,
                 canvasBackgroundColor = Color.TRANSPARENT,
                 hasAlpha = true,
@@ -1105,11 +1125,51 @@ class EditorViewModel : ViewModel() {
                 isExportedClean = true
             )
         }
+        refreshThumbnailsForSelection(force = true)
         scheduleRender(immediate = true)
     }
 
     fun setComparingBefore(comparing: Boolean) {
         _uiState.update { it.copy(isComparingBefore = comparing) }
+    }
+
+    fun getBeforeComparisonSnapshot(): EditorSnapshot {
+        val state = _uiState.value
+        val snap = state.workingSnapshot
+        if (state.activeTool != null && panelBaselineSnapshot != snap) {
+            return panelBaselineSnapshot
+        }
+        val targetId = state.selectedOverlayLayerId
+        val resetAll = targetId == null || (snap.findImageOverlay(targetId) == null && snap.findMergedLayer(targetId) == null)
+        return snap.copy(
+            imageOverlays = snap.imageOverlays.map { img ->
+                if (resetAll || img.id == targetId) {
+                    img.copy(
+                        adjustments = AdjustmentState(),
+                        filter = FilterState(),
+                        cropRect = NormalizedRect(),
+                        straightenDegrees = 0f,
+                        shadow = TextShadowStyle(enabled = false)
+                    )
+                } else img
+            },
+            mergedLayers = snap.mergedLayers.map { m ->
+                if (resetAll || m.id == targetId) {
+                    m.copy(
+                        adjustments = AdjustmentState(),
+                        filter = FilterState(),
+                        cropRect = NormalizedRect(),
+                        straightenDegrees = 0f,
+                        shadow = TextShadowStyle(enabled = false)
+                    )
+                } else m
+            },
+            effectStack = if (targetId != null && !resetAll) {
+                snap.effectStack.filterNot { it.targetLayerId == targetId }
+            } else {
+                emptyList()
+            }
+        )
     }
 
     // --- Per-Layer Raster Helpers (Part 6 & Part 8) ---
@@ -1185,25 +1245,89 @@ class EditorViewModel : ViewModel() {
 
     // --- Crop & Straighten ---
 
+    fun cropQuarterTurnsForSelectedLayer(
+        snap: EditorSnapshot = _uiState.value.workingSnapshot,
+        targetId: String? = _uiState.value.selectedOverlayLayerId
+    ): Int {
+        if (targetId == null) return 0
+        val rot = snap.findImageOverlay(targetId)?.rotationDegrees
+            ?: snap.findMergedLayer(targetId)?.rotationDegrees
+            ?: 0f
+        return (((rot / 90f).roundToInt() * 90) % 360 + 360) % 360
+    }
+
+    private fun rawToDisplayCropRect(raw: NormalizedRect, quarterTurns: Int): NormalizedRect {
+        return when (((quarterTurns % 360) + 360) % 360) {
+            90 -> NormalizedRect(1f - raw.bottom, raw.left, 1f - raw.top, raw.right)
+            180 -> NormalizedRect(1f - raw.right, 1f - raw.bottom, 1f - raw.left, 1f - raw.top)
+            270 -> NormalizedRect(raw.top, 1f - raw.right, raw.bottom, 1f - raw.left)
+            else -> raw
+        }
+    }
+
+    private fun displayToRawCropRect(disp: NormalizedRect, quarterTurns: Int): NormalizedRect {
+        return when (((quarterTurns % 360) + 360) % 360) {
+            90 -> NormalizedRect(disp.top, 1f - disp.right, disp.bottom, 1f - disp.left)
+            180 -> NormalizedRect(1f - disp.right, 1f - disp.bottom, 1f - disp.left, 1f - disp.top)
+            270 -> NormalizedRect(1f - disp.bottom, disp.left, 1f - disp.top, disp.right)
+            else -> disp
+        }
+    }
+
+    fun getDisplayCropRectForSelectedLayer(): NormalizedRect {
+        val state = _uiState.value
+        val raw = state.selectedImageOrMergedCropAndStraighten()?.first ?: return NormalizedRect()
+        return rawToDisplayCropRect(raw, cropQuarterTurnsForSelectedLayer(state.workingSnapshot, state.selectedOverlayLayerId))
+    }
+
+    fun updateCropRectFromDisplay(displayRect: NormalizedRect) {
+        val turns = cropQuarterTurnsForSelectedLayer()
+        updateCropRect(displayToRawCropRect(displayRect, turns))
+    }
+
+    fun rotateCropImage(deltaDegrees: Int) {
+        rotateBy(deltaDegrees)
+        refreshCropPreviewBitmap()
+    }
+
     fun selectCropAspectRatio(ratio: CropAspectRatio) {
         _uiState.update { state ->
             val targetId = state.selectedOverlayLayerId ?: return@update state
             val snap = state.workingSnapshot
             if (snap.getOverlayLockMode(targetId).blocksEdit()) return@update state
             if (snap.findImageOverlay(targetId) == null && snap.findMergedLayer(targetId) == null) return@update state
-            val targetRatio = ratio.ratio
-            val nextRect = if (targetRatio != null && targetRatio > 0f) {
-                val halfSpan = 0.45f
-                if (targetRatio >= 1f) {
-                    val h = (halfSpan / targetRatio).coerceIn(0.1f, 0.5f)
-                    NormalizedRect(0.5f - halfSpan, 0.5f - h, 0.5f + halfSpan, 0.5f + h)
-                } else {
-                    val w = (halfSpan * targetRatio).coerceIn(0.1f, 0.5f)
-                    NormalizedRect(0.5f - w, 0.5f - halfSpan, 0.5f + w, 0.5f + halfSpan)
+
+            val resolvedRatio = when {
+                ratio == CropAspectRatio.ORIGINAL -> {
+                    val bmp = state.cropPreviewBitmap
+                    if (bmp != null && bmp.height > 0) bmp.width.toFloat() / bmp.height.toFloat() else null
                 }
+                else -> ratio.ratio
+            }
+            val displayRect = if (ratio == CropAspectRatio.FREE || ratio == CropAspectRatio.ORIGINAL) {
+                NormalizedRect()
+            } else if (resolvedRatio != null && resolvedRatio > 0f) {
+                val previewBmp = state.cropPreviewBitmap
+                val imgAspect = if (previewBmp != null && previewBmp.height > 0) {
+                    previewBmp.width.toFloat() / previewBmp.height.toFloat()
+                } else 1f
+                // Compute normalized rect whose visual pixel ratio (w*imgW)/(h*imgH) equals resolvedRatio
+                val normRatio = (resolvedRatio / imgAspect).coerceIn(0.08f, 12f)
+                val w: Float
+                val h: Float
+                if (normRatio >= 1f) {
+                    w = 0.90f
+                    h = (w / normRatio).coerceIn(0.08f, 0.90f)
+                } else {
+                    h = 0.90f
+                    w = (h * normRatio).coerceIn(0.08f, 0.90f)
+                }
+                NormalizedRect(0.5f - w * 0.5f, 0.5f - h * 0.5f, 0.5f + w * 0.5f, 0.5f + h * 0.5f)
             } else {
                 NormalizedRect()
             }
+            val turns = cropQuarterTurnsForSelectedLayer(snap, targetId)
+            val nextRect = displayToRawCropRect(displayRect, turns)
             val nextTransform = snap.transform.copy(aspectRatio = ratio)
             val nextSnap = snap.copy(
                 transform = nextTransform,
@@ -1234,6 +1358,7 @@ class EditorViewModel : ViewModel() {
             transformMerged = { it.copy(straightenDegrees = clamped) }
         )
         if (updated) {
+            refreshCropPreviewBitmap()
             commitWorkingIfIdle()
             bumpStudioRefresh()
         }
@@ -1245,6 +1370,10 @@ class EditorViewModel : ViewModel() {
             transformMerged = { it.copy(straightenDegrees = 0f, cropRect = NormalizedRect()) }
         )
         if (updated) {
+            _uiState.update { state ->
+                state.copy(workingSnapshot = state.workingSnapshot.copy(transform = state.workingSnapshot.transform.copy(aspectRatio = CropAspectRatio.FREE)))
+            }
+            refreshCropPreviewBitmap()
             commitWorkingIfIdle()
             bumpStudioRefresh()
         }
@@ -3040,6 +3169,10 @@ class EditorViewModel : ViewModel() {
                 fxTargetLayerId = layerId
             )
         }
+        refreshThumbnailsForSelection()
+        if (_uiState.value.activeTool == EditorToolType.CROP) {
+            refreshCropPreviewBitmap()
+        }
     }
 
     fun deselectOverlayLayer() {
@@ -3453,6 +3586,14 @@ class EditorViewModel : ViewModel() {
             EditorSessionManager.updateActiveSnapshot(nextSnap, markDirty = nextSnap.hasChanges())
         }
         panelBaselineSnapshot = nextSnap
+        val nextTransparent = nextSnap.background.isTransparent()
+        val nextBgColor = if (nextSnap.background.mode == BackgroundMode.SOLID ||
+            nextSnap.background.mode == BackgroundMode.CUSTOM_COLOR
+        ) {
+            nextSnap.background.solidColor
+        } else {
+            Color.TRANSPARENT
+        }
         _uiState.update { state ->
             state.copy(
                 workingSnapshot = nextSnap,
@@ -3460,6 +3601,9 @@ class EditorViewModel : ViewModel() {
                 selectedOverlayLayerId = selectedOverlayId,
                 fxTargetLayerId = selectedOverlayId?.takeIf { nextSnap.hasOverlayOrGroupId(it) },
                 selectedLayerIds = selectedLayerIds,
+                isTransparentCanvas = nextTransparent,
+                canvasBackgroundColor = nextBgColor,
+                hasAlpha = nextTransparent,
                 canUndo = historyManager.canUndo(),
                 canRedo = historyManager.canRedo(),
                 isExportedClean = if (nextSnap != base) false else state.isExportedClean
@@ -3621,6 +3765,7 @@ class EditorViewModel : ViewModel() {
                 nextSnap = boundedSnap,
                 selectedOverlayId = newLayers.last().id
             )
+            refreshThumbnailsForSelection()
             _uiState.update { it.copy(isComparingBefore = false) }
             onComplete?.invoke(newLayers.size)
         }
@@ -3628,7 +3773,8 @@ class EditorViewModel : ViewModel() {
 
     fun toggleLayerVisibility(item: EditorLayerItem) {
         val nextSnap = LayerOperationsManager.toggleVisibility(_uiState.value.workingSnapshot, item.id)
-        commitLayerSnapshot(nextSnap = nextSnap, needsBitmapRender = false)
+        val isBg = item.id == EditorLayerItem.LAYER_BACKGROUND_ID
+        commitLayerSnapshot(nextSnap = nextSnap, needsBitmapRender = isBg)
     }
 
     fun batchSetSelectedVisibility(visible: Boolean) {
@@ -3746,12 +3892,14 @@ class EditorViewModel : ViewModel() {
         val state = _uiState.value
         val nextSnap = LayerOperationsManager.deleteByIds(state.workingSnapshot, setOf(layerId))
         val nextSel = if (state.selectedOverlayLayerId == layerId) nextSnap.effectiveOverlayOrder().lastOrNull() else state.selectedOverlayLayerId
+        val isBg = layerId == EditorLayerItem.LAYER_BACKGROUND_ID
         commitLayerSnapshot(
             nextSnap = nextSnap,
             selectedOverlayId = nextSel,
             selectedLayerIds = state.selectedLayerIds - layerId,
-            needsBitmapRender = false
+            needsBitmapRender = isBg
         )
+        refreshThumbnailsForSelection()
     }
 
     fun analyzeMergeSelected(): LayerOperationsManager.MergeSelectionAnalysis {
@@ -3955,7 +4103,299 @@ class EditorViewModel : ViewModel() {
         _uiState.update { it.copy(isExportedClean = clean) }
     }
 
-    // --- Internal Rendering ---
+    // --- Crop, Thumbnail & Render Helpers ---
+
+    private fun applyProportionalCropDimensions(
+        baseline: EditorSnapshot,
+        updated: EditorSnapshot,
+        targetId: String?,
+        state: EditorUiState
+    ): EditorSnapshot {
+        if (targetId == null) return updated
+        val docW = effectiveDocWidth(state)
+        val docH = effectiveDocHeight(state)
+        val oldImg = baseline.findImageOverlay(targetId)
+        val curImg = updated.findImageOverlay(targetId)
+        if (oldImg != null && curImg != null && oldImg.cropRect != curImg.cropRect) {
+            val scaleX = curImg.cropRect.width / oldImg.cropRect.width.coerceAtLeast(0.05f)
+            val scaleY = curImg.cropRect.height / oldImg.cropRect.height.coerceAtLeast(0.05f)
+            var nextW = oldImg.widthRatio * scaleX
+            var nextH = oldImg.heightRatio * scaleY
+            val minDim = min(nextW, nextH)
+            if (minDim < 0.06f && minDim > 0f) {
+                val boost = 0.06f / minDim
+                nextW *= boost
+                nextH *= boost
+            }
+            val resizedLayer = curImg.copy(
+                widthRatio = nextW.coerceIn(0.06f, 4f),
+                heightRatio = nextH.coerceIn(0.06f, 4f)
+            )
+            val swapped = updated.copy(
+                imageOverlays = updated.imageOverlays.map { if (it.id == targetId) resizedLayer else it }
+            )
+            return ObjectTransformManager.enforceCanvasBoundary(swapped, targetId, docW, docH)
+        }
+        val oldMerged = baseline.findMergedLayer(targetId)
+        val curMerged = updated.findMergedLayer(targetId)
+        if (oldMerged != null && curMerged != null && oldMerged.cropRect != curMerged.cropRect) {
+            val scaleX = curMerged.cropRect.width / oldMerged.cropRect.width.coerceAtLeast(0.05f)
+            val scaleY = curMerged.cropRect.height / oldMerged.cropRect.height.coerceAtLeast(0.05f)
+            var nextW = oldMerged.widthRatio * scaleX
+            var nextH = oldMerged.heightRatio * scaleY
+            val minDim = min(nextW, nextH)
+            if (minDim < 0.06f && minDim > 0f) {
+                val boost = 0.06f / minDim
+                nextW *= boost
+                nextH *= boost
+            }
+            val resizedLayer = curMerged.copy(
+                widthRatio = nextW.coerceIn(0.06f, 4f),
+                heightRatio = nextH.coerceIn(0.06f, 4f)
+            )
+            val swapped = updated.copy(
+                mergedLayers = updated.mergedLayers.map { if (it.id == targetId) resizedLayer else it }
+            )
+            return ObjectTransformManager.enforceCanvasBoundary(swapped, targetId, docW, docH)
+        }
+        return updated
+    }
+
+    private fun refreshCropPreviewBitmap() {
+        val state = _uiState.value
+        if (state.activeTool != EditorToolType.CROP) return
+        val targetId = state.selectedOverlayLayerId
+        val snap = state.workingSnapshot
+        val imgLayer = snap.findImageOverlay(targetId)
+        val mergedLayer = snap.findMergedLayer(targetId)
+        val path = imgLayer?.cachedImagePath ?: mergedLayer?.bakedPngPath
+        if (path.isNullOrBlank()) {
+            cropPreviewJob?.cancel()
+            _uiState.update { it.copy(cropPreviewBitmap = null) }
+            return
+        }
+        val turns = cropQuarterTurnsForSelectedLayer(snap, targetId)
+        val straighten = imgLayer?.straightenDegrees ?: mergedLayer?.straightenDegrees ?: 0f
+        val flipH = imgLayer?.flipHorizontal ?: mergedLayer?.flipHorizontal ?: false
+        val flipV = imgLayer?.flipVertical ?: mergedLayer?.flipVertical ?: false
+        val adj = imgLayer?.adjustments ?: mergedLayer?.adjustments ?: AdjustmentState()
+        val flt = imgLayer?.filter ?: mergedLayer?.filter ?: FilterState()
+
+        // Fast synchronous path if bitmap is already cached in memory and needs no expensive color pixel loop
+        val cachedRaw = ImageOverlayRenderer.peekCachedRawBitmap(path)
+        val filterMatrix = ImageFilterManager.buildFilterColorMatrix(flt)
+        val needsColor = !adj.isDefault() || filterMatrix != null || adj.vignette > 0.5f
+        val transform = TransformState(
+            rotationDegrees = turns,
+            straightenDegrees = straighten,
+            flipHorizontal = flipH,
+            flipVertical = flipV,
+            cropRect = NormalizedRect()
+        )
+        if (cachedRaw != null && !cachedRaw.isRecycled && !needsColor && transform.isDefault()) {
+            _uiState.update { it.copy(cropPreviewBitmap = cachedRaw) }
+            return
+        }
+
+        cropPreviewJob?.cancel()
+        cropPreviewJob = viewModelScope.launch {
+            val built = withContext(Dispatchers.Default) {
+                val raw = cachedRaw?.takeIf { !it.isRecycled } ?: decodeSampledBitmapFromFile(path, maxSide = 960)
+                    ?: return@withContext null
+                val transformed = if (!transform.isDefault()) {
+                    ImageTransformManager.applyTransform(raw, transform)
+                } else {
+                    raw
+                }
+                val finalBmp = if (needsColor) {
+                    val out = ImageAdjustmentManager.applyAdjustments(
+                        source = transformed,
+                        adj = adj,
+                        extraColorMatrix = filterMatrix,
+                        totalVignette = adj.vignette
+                    )
+                    if (transformed !== raw && transformed !== out && !transformed.isRecycled) {
+                        transformed.recycle()
+                    }
+                    out
+                } else {
+                    transformed
+                }
+                if (raw !== cachedRaw && raw !== finalBmp && !raw.isRecycled) {
+                    raw.recycle()
+                }
+                finalBmp
+            }
+            if (_uiState.value.activeTool == EditorToolType.CROP) {
+                _uiState.update { it.copy(cropPreviewBitmap = built) }
+            } else if (built != null && built !== cachedRaw && !built.isRecycled) {
+                built.recycle()
+            }
+        }
+    }
+
+    private fun decodeSampledBitmapFromFile(path: String, maxSide: Int): Bitmap? {
+        if (path.isBlank()) return null
+        val f = File(path)
+        if (!f.exists()) return null
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, opts)
+        if (opts.outWidth <= 0 || opts.outHeight <= 0) return null
+        var sample = 1
+        while (max(opts.outWidth, opts.outHeight) / sample > maxSide) {
+            sample *= 2
+        }
+        val dec = BitmapFactory.Options().apply {
+            inSampleSize = sample
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return runCatching { BitmapFactory.decodeFile(path, dec) }.getOrNull()
+    }
+
+    fun renderTargetLayerPreviewBitmap(context: Context, maxSide: Int = 380): Bitmap? {
+        val state = _uiState.value
+        val snap = state.workingSnapshot
+        val targetId = state.fxTargetLayerId ?: state.selectedOverlayLayerId
+            ?: snap.imageOverlays.lastOrNull()?.id
+            ?: snap.mergedLayers.lastOrNull()?.id
+            ?: return null
+        val img = snap.findImageOverlay(targetId)
+        val merged = snap.findMergedLayer(targetId)
+        val path = img?.cachedImagePath ?: merged?.bakedPngPath
+        if (!path.isNullOrBlank()) {
+            val raw = ImageOverlayRenderer.peekCachedRawBitmap(path)?.takeIf { !it.isRecycled }
+                ?: decodeSampledBitmapFromFile(path, maxSide)
+            if (raw != null && !raw.isRecycled) {
+                val cropRect = img?.cropRect ?: merged?.cropRect ?: NormalizedRect()
+                val straighten = img?.straightenDegrees ?: merged?.straightenDegrees ?: 0f
+                val flipH = img?.flipHorizontal ?: merged?.flipHorizontal ?: false
+                val flipV = img?.flipVertical ?: merged?.flipVertical ?: false
+                val tr = TransformState(
+                    straightenDegrees = straighten,
+                    flipHorizontal = flipH,
+                    flipVertical = flipV,
+                    cropRect = cropRect
+                )
+                val cropped = if (!tr.isDefault()) ImageTransformManager.applyTransform(raw, tr) else raw
+                val scale = min(1f, maxSide.toFloat() / max(cropped.width, cropped.height).toFloat().coerceAtLeast(1f))
+                val sw = (cropped.width * scale).roundToInt().coerceAtLeast(32)
+                val sh = (cropped.height * scale).roundToInt().coerceAtLeast(32)
+                val scaled = Bitmap.createScaledBitmap(cropped, sw, sh, true)
+                if (cropped !== raw && cropped !== scaled && !cropped.isRecycled) cropped.recycle()
+                if (raw !== ImageOverlayRenderer.peekCachedRawBitmap(path) && raw !== scaled && !raw.isRecycled) raw.recycle()
+                return scaled
+            }
+        }
+        return ImageOverlayRenderer.renderSingleLayerToBitmap(context.applicationContext, snap, targetId, maxSide)
+    }
+
+    fun refreshThumbnailsForSelection(force: Boolean = false) {
+        val state = _uiState.value
+        val snap = state.workingSnapshot
+        val rasterId = state.selectedOverlayLayerId?.takeIf {
+            snap.findImageOverlay(it) != null || snap.findMergedLayer(it) != null
+        } ?: state.fxTargetLayerId?.takeIf {
+            snap.findImageOverlay(it) != null || snap.findMergedLayer(it) != null
+        } ?: snap.imageOverlays.lastOrNull()?.id ?: snap.mergedLayers.lastOrNull()?.id
+
+        val fxLayerId = state.fxTargetLayerId ?: state.selectedOverlayLayerId ?: rasterId
+        val img = snap.findImageOverlay(rasterId)
+        val merged = snap.findMergedLayer(rasterId)
+        val rasterPath = img?.cachedImagePath ?: merged?.bakedPngPath ?: ""
+        val cropKey = img?.cropRect?.hashCode() ?: merged?.cropRect?.hashCode() ?: 0
+        val newKey = "$rasterId|$fxLayerId|$rasterPath|$cropKey"
+        if (!force && newKey == lastThumbnailKey && state.filterThumbnails.isNotEmpty() && state.effectThumbnails.isNotEmpty()) {
+            return
+        }
+        lastThumbnailKey = newKey
+
+        val fallbackPreview = state.originalPreviewBitmap
+        val appCtx = appContextRef
+
+        filterThumbJob?.cancel()
+        effectThumbJob?.cancel()
+        filterThumbJob = viewModelScope.launch {
+            val baseSample = withContext(Dispatchers.Default) {
+                var bmp: Bitmap? = null
+                if (rasterPath.isNotBlank()) {
+                    val raw = decodeSampledBitmapFromFile(rasterPath, maxSide = 160)
+                    if (raw != null && !raw.isRecycled) {
+                        val crop = img?.cropRect ?: merged?.cropRect ?: NormalizedRect()
+                        val flipH = img?.flipHorizontal ?: merged?.flipHorizontal ?: false
+                        val flipV = img?.flipVertical ?: merged?.flipVertical ?: false
+                        val tr = TransformState(flipHorizontal = flipH, flipVertical = flipV, cropRect = crop)
+                        val transformed = if (!tr.isDefault()) ImageTransformManager.applyTransform(raw, tr) else raw
+                        val sq = Bitmap.createScaledBitmap(transformed, 96, 96, true)
+                        if (transformed !== raw && !transformed.isRecycled) transformed.recycle()
+                        if (raw !== sq && !raw.isRecycled) raw.recycle()
+                        bmp = sq
+                    }
+                }
+                if (bmp == null || !hasAnyOpaquePixel(bmp)) {
+                    if (bmp != null && !bmp.isRecycled) bmp.recycle()
+                    val renderedTarget = if (appCtx != null && fxLayerId != null) {
+                        ImageOverlayRenderer.renderSingleLayerToBitmap(appCtx, snap, fxLayerId, 160)
+                    } else null
+                    if (renderedTarget != null && !renderedTarget.isRecycled && hasAnyOpaquePixel(renderedTarget)) {
+                        val sq = Bitmap.createScaledBitmap(renderedTarget, 96, 96, true)
+                        if (renderedTarget !== sq && !renderedTarget.isRecycled) renderedTarget.recycle()
+                        bmp = sq
+                    } else {
+                        if (renderedTarget != null && !renderedTarget.isRecycled) renderedTarget.recycle()
+                        bmp = if (fallbackPreview != null && !fallbackPreview.isRecycled && !EffectRenderer.isBlankOrUniform(fallbackPreview)) {
+                            Bitmap.createScaledBitmap(fallbackPreview, 96, 96, true)
+                        } else {
+                            EffectRenderer.createSamplePreviewBitmap(96, 96)
+                        }
+                    }
+                }
+                bmp
+            }
+            if (baseSample.isRecycled) return@launch
+
+            val filterThumbs = withContext(Dispatchers.Default) {
+                FilterPreset.entries.map { preset ->
+                    FilterPreviewItem(
+                        preset = preset,
+                        thumbnail = if (!baseSample.isRecycled) ImageFilterManager.generateThumbnail(baseSample, preset) else null
+                    )
+                }
+            }
+            val effectBase = withContext(Dispatchers.Default) {
+                if (!baseSample.isRecycled) Bitmap.createScaledBitmap(baseSample, 84, 84, true) else null
+            }
+            val effectMap = withContext(Dispatchers.Default) {
+                val map = linkedMapOf<VisualEffectType, Bitmap>()
+                if (effectBase != null && !effectBase.isRecycled) {
+                    VisualEffectType.entries.forEach { fx ->
+                        map[fx] = EffectRenderer.generateEffectThumbnail(effectBase, fx)
+                    }
+                }
+                map
+            }
+            if (!baseSample.isRecycled) baseSample.recycle()
+            if (effectBase != null && !effectBase.isRecycled) effectBase.recycle()
+
+            _uiState.update {
+                it.copy(
+                    filterThumbnails = filterThumbs,
+                    effectThumbnails = effectMap
+                )
+            }
+        }
+    }
+
+    private fun hasAnyOpaquePixel(bmp: Bitmap): Boolean {
+        if (bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) return false
+        for (ry in 0 until 5) {
+            val y = ((ry + 0.5f) / 5f * bmp.height).toInt().coerceIn(0, bmp.height - 1)
+            for (rx in 0 until 5) {
+                val x = ((rx + 0.5f) / 5f * bmp.width).toInt().coerceIn(0, bmp.width - 1)
+                if (Color.alpha(bmp.getPixel(x, y)) > 8) return true
+            }
+        }
+        return false
+    }
 
     private fun scheduleRender(immediate: Boolean) {
         val source = _uiState.value.originalPreviewBitmap ?: return
@@ -3978,7 +4418,22 @@ class EditorViewModel : ViewModel() {
                     includeOverlays = false
                 )
             }
-            _uiState.update { it.copy(renderedBitmap = rendered) }
+            val nextTransparent = snapshotToRender.background.isTransparent()
+            val nextBgColor = if (snapshotToRender.background.mode == BackgroundMode.SOLID ||
+                snapshotToRender.background.mode == BackgroundMode.CUSTOM_COLOR
+            ) {
+                snapshotToRender.background.solidColor
+            } else {
+                Color.TRANSPARENT
+            }
+            _uiState.update {
+                it.copy(
+                    renderedBitmap = rendered,
+                    isTransparentCanvas = nextTransparent,
+                    canvasBackgroundColor = nextBgColor,
+                    hasAlpha = nextTransparent
+                )
+            }
         }
     }
 
@@ -4035,6 +4490,7 @@ class EditorViewModel : ViewModel() {
     override fun onCleared() {
         super.onCleared()
         renderJob?.cancel()
+        cropPreviewJob?.cancel()
         filterThumbJob?.cancel()
         effectThumbJob?.cancel()
         _uiState.value.filterThumbnails.forEach { item ->

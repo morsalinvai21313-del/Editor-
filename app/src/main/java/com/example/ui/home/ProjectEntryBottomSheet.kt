@@ -33,7 +33,7 @@ class ProjectEntryBottomSheet : BottomSheetDialogFragment() {
     private val binding get() = _binding!!
 
     private var selectedPreset: PixoraCanvasPreset = PixoraCanvasPreset.SQUARE_1_1
-    private var selectedBgOption: PixoraCanvasBgOption = PixoraCanvasBgOption.DARK_OBSIDIAN
+    private var selectedBgOption: PixoraCanvasBgOption = PixoraCanvasBgOption.TRANSPARENT
     private var customBgColor: Int = 0xFF1F2430.toInt()
     private var suppressDimWatcher = false
 
