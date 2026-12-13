@@ -263,19 +263,34 @@ class TextEffectsBinder(
             }
         }
         em.sliderEmbossAngle.addOnChangeListener { _, v, f ->
-            if (f && !suppressCheck()) viewModel.updateSelectedTextEmboss { it.copy(directionDegrees = v) }
+            if (f && !suppressCheck()) viewModel.updateSelectedTextEmboss {
+                val m = if (it.mode == TextEmbossMode.NONE) TextEmbossMode.EMBOSS else it.mode
+                it.copy(mode = m, directionDegrees = v)
+            }
         }
         em.sliderEmbossIntensity.addOnChangeListener { _, v, f ->
-            if (f && !suppressCheck()) viewModel.updateSelectedTextEmboss { it.copy(intensity = v / 100f) }
+            if (f && !suppressCheck()) viewModel.updateSelectedTextEmboss {
+                val m = if (it.mode == TextEmbossMode.NONE) TextEmbossMode.EMBOSS else it.mode
+                it.copy(mode = m, intensity = v / 100f)
+            }
         }
         em.sliderEmbossDepth.addOnChangeListener { _, v, f ->
-            if (f && !suppressCheck()) viewModel.updateSelectedTextEmboss { it.copy(depth = v) }
+            if (f && !suppressCheck()) viewModel.updateSelectedTextEmboss {
+                val m = if (it.mode == TextEmbossMode.NONE) TextEmbossMode.EMBOSS else it.mode
+                it.copy(mode = m, depth = v)
+            }
         }
         em.sliderEmbossRelief.addOnChangeListener { _, v, f ->
-            if (f && !suppressCheck()) viewModel.updateSelectedTextEmboss { it.copy(reliefStrength = v / 100f) }
+            if (f && !suppressCheck()) viewModel.updateSelectedTextEmboss {
+                val m = if (it.mode == TextEmbossMode.NONE) TextEmbossMode.EMBOSS else it.mode
+                it.copy(mode = m, reliefStrength = v / 100f)
+            }
         }
         em.sliderEmbossContrast.addOnChangeListener { _, v, f ->
-            if (f && !suppressCheck()) viewModel.updateSelectedTextEmboss { it.copy(surfaceContrast = v / 100f) }
+            if (f && !suppressCheck()) viewModel.updateSelectedTextEmboss {
+                val m = if (it.mode == TextEmbossMode.NONE) TextEmbossMode.EMBOSS else it.mode
+                it.copy(mode = m, surfaceContrast = v / 100f)
+            }
         }
     }
 

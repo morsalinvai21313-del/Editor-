@@ -139,16 +139,67 @@ class LayersPanelController(
         binding.btnDeselectAllLayers.setOnClickListener { viewModel.deselectAllLayers() }
 
         binding.btnBatchLockLayers.setOnClickListener {
-            viewModel.batchSetSelectedLockMode(LayerLockMode.ALL)
+            val ids = activeSelectionIds()
+            if (ids.isNotEmpty()) {
+                val state = viewModel.uiState.value
+                if (state.selectedLayerIds.isNotEmpty()) {
+                    viewModel.batchSetSelectedLockMode(LayerLockMode.ALL)
+                } else {
+                    ids.forEach { viewModel.setLayerLockMode(it, LayerLockMode.ALL) }
+                }
+            }
         }
         binding.btnBatchUnlockLayers.setOnClickListener {
-            viewModel.batchSetSelectedLockMode(LayerLockMode.NONE)
+            val ids = activeSelectionIds()
+            if (ids.isNotEmpty()) {
+                val state = viewModel.uiState.value
+                if (state.selectedLayerIds.isNotEmpty()) {
+                    viewModel.batchSetSelectedLockMode(LayerLockMode.NONE)
+                } else {
+                    ids.forEach { viewModel.setLayerLockMode(it, LayerLockMode.NONE) }
+                }
+            }
         }
         binding.btnBatchHideLayers.setOnClickListener {
-            viewModel.batchSetSelectedVisibility(visible = false)
+            val state = viewModel.uiState.value
+            if (state.selectedLayerIds.isNotEmpty()) {
+                viewModel.batchSetSelectedVisibility(visible = false)
+            } else {
+                val sel = state.selectedOverlayLayerId
+                val item = state.workingSnapshot.buildOrderedLayers(state.originalWidth, state.originalHeight)
+                    .firstOrNull { it.id == sel }
+                if (item != null && item.isVisible) {
+                    viewModel.toggleLayerVisibility(item)
+                }
+            }
         }
         binding.btnBatchShowLayers.setOnClickListener {
-            viewModel.batchSetSelectedVisibility(visible = true)
+            val state = viewModel.uiState.value
+            if (state.selectedLayerIds.isNotEmpty()) {
+                viewModel.batchSetSelectedVisibility(visible = true)
+            } else {
+                val sel = state.selectedOverlayLayerId
+                val item = state.workingSnapshot.buildOrderedLayers(state.originalWidth, state.originalHeight)
+                    .firstOrNull { it.id == sel }
+                if (item != null && !item.isVisible) {
+                    viewModel.toggleLayerVisibility(item)
+                }
+            }
+        }
+        binding.btnBatchDuplicateLayers.setOnClickListener {
+            viewModel.duplicateSelectedLayers()
+        }
+        binding.btnBatchRenameLayer.setOnClickListener {
+            val state = viewModel.uiState.value
+            val targetId = state.selectedLayerIds.firstOrNull() ?: state.selectedOverlayLayerId ?: return@setOnClickListener
+            val item = state.workingSnapshot.buildOrderedLayers(state.originalWidth, state.originalHeight)
+                .firstOrNull { it.id == targetId } ?: return@setOnClickListener
+            if (item !is EditorLayerItem.BackgroundLayer) {
+                showRenameDialog(item)
+            }
+        }
+        binding.btnBatchDeleteLayers.setOnClickListener {
+            viewModel.deleteSelectedLayersBatch()
         }
 
         binding.btnGroupLayers.setOnClickListener {
@@ -176,8 +227,21 @@ class LayersPanelController(
             showMergeOptionsMenu()
         }
 
+        binding.btnMergeVisibleOverlays.setOnClickListener {
+            startMergeVisibleFlow()
+        }
+
         binding.btnLayersCancel.setOnClickListener { viewModel.closeActiveToolPanel(commit = false) }
         binding.btnLayersApply.setOnClickListener { viewModel.closeActiveToolPanel(commit = true) }
+    }
+
+    private fun activeSelectionIds(): Set<String> {
+        val state = viewModel.uiState.value
+        return if (state.selectedLayerIds.isNotEmpty()) {
+            state.selectedLayerIds
+        } else {
+            setOfNotNull(state.selectedOverlayLayerId)
+        }
     }
 
     fun render(state: EditorUiState) {
@@ -198,7 +262,8 @@ class LayersPanelController(
             ""
         }
 
-        binding.batchLayerActionStrip.visibility = if (selectedCount > 0) View.VISIBLE else View.GONE
+        val hasAnySelection = selectedCount > 0 || state.selectedOverlayLayerId != null
+        binding.batchLayerActionStrip.visibility = if (hasAnySelection) View.VISIBLE else View.GONE
 
         val canGroup = selectedCount >= 2
         binding.btnGroupLayers.alpha = if (canGroup) 1f else 0.5f
@@ -213,6 +278,11 @@ class LayersPanelController(
         val mergeEnabled = state.hasImage && state.workingSnapshot.effectiveOverlayOrder().isNotEmpty()
         binding.btnMergeOverlays.isEnabled = mergeEnabled
         binding.btnMergeOverlays.alpha = if (mergeEnabled) 1f else 0.4f
+
+        val visibleCount = LayerOperationsManager.findVisibleOverlayIds(state.workingSnapshot).size
+        val mergeVisibleEnabled = state.hasImage && visibleCount >= 2
+        binding.btnMergeVisibleOverlays.isEnabled = mergeVisibleEnabled
+        binding.btnMergeVisibleOverlays.alpha = if (mergeVisibleEnabled) 1f else 0.4f
 
         layerAdapter.submitLayers(layers, state.selectedOverlayLayerId, state.selectedLayerIds)
     }

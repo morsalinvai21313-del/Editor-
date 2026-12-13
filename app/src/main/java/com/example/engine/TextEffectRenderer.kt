@@ -915,12 +915,12 @@ object TextEffectRenderer {
         val emboss: TextEmbossStyle = layer.emboss
         val rad = emboss.directionDegrees * (PI / 180.0)
         val sign = if (emboss.mode == TextEmbossMode.ENGRAVE || emboss.mode == TextEmbossMode.INNER_SHADOW) -1f else 1f
-        val stepPx = (emboss.depth * unitScale * 0.65f).coerceAtLeast(1f)
+        val stepPx = (emboss.depth * unitScale * 0.9f).coerceAtLeast(1.8f)
         val lx = cos(rad).toFloat() * stepPx * sign
         val ly = sin(rad).toFloat() * stepPx * sign
 
-        val w = (textBounds.width() + stepPx * 6f + 24f).roundToInt().coerceIn(32, 1600)
-        val h = (textBounds.height() + stepPx * 6f + 24f).roundToInt().coerceIn(32, 1600)
+        val w = (max(textBounds.width(), m.contentWidth) + stepPx * 8f + 36f).roundToInt().coerceIn(32, 1600)
+        val h = (max(textBounds.height(), m.contentHeight) + stepPx * 8f + 36f).roundToInt().coerceIn(32, 1600)
         val scratch = runCatching { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return
         val sCanvas = Canvas(scratch)
         val maskPaint = TextPaint(m.textPaint).apply { color = Color.WHITE; style = Paint.Style.FILL }
@@ -930,19 +930,34 @@ object TextEffectRenderer {
         drawBlock(sCanvas, maskPaint)
         sCanvas.restore()
 
-        val reliefAlpha = (emboss.intensity * emboss.reliefStrength * layer.opacity).coerceIn(0.05f, 1f)
-        val shadowAlpha = (reliefAlpha * (0.65f + emboss.surfaceContrast * 0.35f)).coerceIn(0.05f, 1f)
-        val blurPx = (stepPx * (1.25f - emboss.surfaceContrast * 0.6f)).coerceAtLeast(0.8f)
+        val reliefAlpha = (emboss.intensity * (0.45f + emboss.reliefStrength * 0.55f) * layer.opacity)
+            .coerceIn(0.18f, 1f)
+        val shadowAlpha = (emboss.intensity * (0.55f + emboss.surfaceContrast * 0.45f) * layer.opacity)
+            .coerceIn(0.24f, 1f)
+        val blurPx = (stepPx * (1.15f - emboss.surfaceContrast * 0.55f)).coerceAtLeast(1.2f)
 
         if (emboss.mode == TextEmbossMode.OUTER_SHADOW) {
-            val outPaint = TextPaint(m.textPaint).apply {
-                color = ColorStudioManager.withAlpha(emboss.shadowColor, shadowAlpha)
-                maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.OUTER)
+            val alphaMask = runCatching { scratch.extractAlpha() }.getOrNull()
+            if (alphaMask != null) {
+                val outPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    color = ColorStudioManager.withAlpha(emboss.shadowColor, shadowAlpha)
+                    maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+                }
+                canvas.save()
+                canvas.translate(-lx * 1.15f, -ly * 1.15f)
+                canvas.drawBitmap(alphaMask, -w / 2f, -h / 2f, outPaint)
+                canvas.restore()
+                alphaMask.recycle()
+            } else {
+                val outPaint = TextPaint(m.textPaint).apply {
+                    color = ColorStudioManager.withAlpha(emboss.shadowColor, shadowAlpha)
+                    maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+                }
+                canvas.save()
+                canvas.translate(-lx * 1.15f, -ly * 1.15f)
+                drawBlock(canvas, outPaint)
+                canvas.restore()
             }
-            canvas.save()
-            canvas.translate(-lx, -ly)
-            drawBlock(canvas, outPaint)
-            canvas.restore()
             scratch.recycle()
             return
         }
@@ -954,52 +969,76 @@ object TextEffectRenderer {
         }
         val rCanvas = Canvas(reliefBmp)
 
-        val hiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ColorStudioManager.withAlpha(emboss.highlightColor, reliefAlpha)
-            maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
-        }
-        val shPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ColorStudioManager.withAlpha(emboss.shadowColor, shadowAlpha)
-            maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
-        }
-
-        if (emboss.mode != TextEmbossMode.INNER_SHADOW) {
-            val hiLayer = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            val hlC = Canvas(hiLayer)
-            hlC.drawBitmap(scratch, 0f, 0f, null)
-            val cutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
-            }
-            hlC.drawBitmap(scratch, -lx, -ly, cutPaint)
+        // When base text is bright/white and highlight is also near-white, add subtle sculpted bevel tone
+        // so Emboss / Bevel light side stays distinctly visible without requiring 3D extrusion.
+        val fillLuminance = Color.luminance(layer.colorInt)
+        val hiLuminance = Color.luminance(emboss.highlightColor)
+        if (!layer.gradient.enabled && fillLuminance > 0.72f && hiLuminance > 0.85f &&
+            emboss.mode != TextEmbossMode.INNER_SHADOW
+        ) {
             val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = ColorStudioManager.withAlpha(emboss.highlightColor, reliefAlpha)
-                xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+                color = darkenOrMix(emboss.shadowColor, 0.25f)
+                alpha = (reliefAlpha * 42f).roundToInt().coerceIn(10, 56)
             }
-            hlC.drawRect(0f, 0f, w.toFloat(), h.toFloat(), tintPaint)
-            rCanvas.drawBitmap(hiLayer, 0f, 0f, hiPaint)
-            hiLayer.recycle()
+            rCanvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), tintPaint)
         }
 
-        val shLayer = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val slC = Canvas(shLayer)
-        slC.drawBitmap(scratch, 0f, 0f, null)
-        val cutPaint2 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val cutPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
         }
-        slC.drawBitmap(scratch, lx, ly, cutPaint2)
-        val tintPaint2 = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ColorStudioManager.withAlpha(emboss.shadowColor, shadowAlpha)
-            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_IN)
+
+        // 1. Dark recessed edge / inner shadow cutout (extracted to ALPHA_8 so BlurMaskFilter truly blurs!)
+        val shEdge = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val slC = Canvas(shEdge)
+        slC.drawBitmap(scratch, 0f, 0f, null)
+        slC.drawBitmap(scratch, lx, ly, cutPaint)
+        val shAlphaMask = runCatching { shEdge.extractAlpha() }.getOrNull()
+        shEdge.recycle()
+        if (shAlphaMask != null) {
+            val shBlurPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                color = ColorStudioManager.withAlpha(emboss.shadowColor, shadowAlpha)
+                maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+            }
+            rCanvas.drawBitmap(shAlphaMask, 0f, 0f, shBlurPaint)
+            // Add crisp bevel ridge for BEVEL / EMBOSS so depth feels razor-sharp at any contrast
+            if (emboss.mode == TextEmbossMode.BEVEL || emboss.mode == TextEmbossMode.EMBOSS) {
+                val crispPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    color = ColorStudioManager.withAlpha(emboss.shadowColor, (shadowAlpha * 0.55f).coerceIn(0.1f, 0.85f))
+                }
+                rCanvas.drawBitmap(shAlphaMask, 0f, 0f, crispPaint)
+            }
+            shAlphaMask.recycle()
         }
-        slC.drawRect(0f, 0f, w.toFloat(), h.toFloat(), tintPaint2)
-        rCanvas.drawBitmap(shLayer, 0f, 0f, shPaint)
-        shLayer.recycle()
+
+        // 2. Highlight sculpted bevel cutout
+        if (emboss.mode != TextEmbossMode.INNER_SHADOW) {
+            val hiEdge = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val hlC = Canvas(hiEdge)
+            hlC.drawBitmap(scratch, 0f, 0f, null)
+            hlC.drawBitmap(scratch, -lx, -ly, cutPaint)
+            val hiAlphaMask = runCatching { hiEdge.extractAlpha() }.getOrNull()
+            hiEdge.recycle()
+            if (hiAlphaMask != null) {
+                val hiBlurPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                    color = ColorStudioManager.withAlpha(emboss.highlightColor, reliefAlpha)
+                    maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+                }
+                rCanvas.drawBitmap(hiAlphaMask, 0f, 0f, hiBlurPaint)
+                if (emboss.mode == TextEmbossMode.BEVEL) {
+                    val crispHiPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+                        color = ColorStudioManager.withAlpha(emboss.highlightColor, (reliefAlpha * 0.65f).coerceIn(0.1f, 0.9f))
+                    }
+                    rCanvas.drawBitmap(hiAlphaMask, 0f, 0f, crispHiPaint)
+                }
+                hiAlphaMask.recycle()
+            }
+        }
 
         val clipMask = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
         }
         rCanvas.drawBitmap(scratch, 0f, 0f, clipMask)
-        canvas.drawBitmap(reliefBmp, -w / 2f, -h / 2f, Paint(Paint.ANTI_ALIAS_FLAG))
+        canvas.drawBitmap(reliefBmp, -w / 2f, -h / 2f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
 
         reliefBmp.recycle()
         scratch.recycle()

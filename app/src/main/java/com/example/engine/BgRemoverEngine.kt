@@ -14,19 +14,22 @@ data class BgRemoverParams(
     val sampledY: Int = -1,
     val targetColor: Int = Color.WHITE,
     val hasSelectedColor: Boolean = false,
-    val tolerance: Float = 24f,
-    val threshold: Float = 45f,
-    val feather: Float = 18f,
-    val edgeSmooth: Float = 25f,
+    val tolerance: Float = 28f,
+    val threshold: Float = 50f,
+    val feather: Float = 22f,
+    val edgeSmooth: Float = 30f,
+    val edgeRefinement: Float = 0f,
     val opacity: Float = 100f,
     val contiguousMode: Boolean = true,
-    val globalColorMode: Boolean = false
+    val globalColorMode: Boolean = false,
+    val softRemoval: Boolean = true
 )
 
 data class RestoreBrushParams(
     val sizePx: Float = 44f,
     val hardness: Float = 75f,
-    val feather: Float = 25f
+    val feather: Float = 25f,
+    val opacity: Float = 100f
 )
 
 class BgRemoverEngine(sourceBitmap: Bitmap) {
@@ -43,6 +46,8 @@ class BgRemoverEngine(sourceBitmap: Bitmap) {
     private val bfsQueue: IntArray = IntArray(pixelCount)
     private val visitedMask: ByteArray = ByteArray(pixelCount)
     private val dilatedMask: ByteArray = ByteArray(pixelCount)
+    private val workBufA: IntArray = IntArray(pixelCount)
+    private val workBufB: IntArray = IntArray(pixelCount)
 
     private val undoStack = ArrayDeque<ByteArray>()
     private val redoStack = ArrayDeque<ByteArray>()
@@ -69,12 +74,67 @@ class BgRemoverEngine(sourceBitmap: Bitmap) {
 
     fun canRedo(): Boolean = synchronized(lock) { redoStack.isNotEmpty() }
 
+    fun findFirstOpaquePixel(): Pair<Int, Int>? = synchronized(lock) {
+        for (y in 0 until height) {
+            val rowOff = y * width
+            for (x in 0 until width) {
+                if ((baseAlpha[rowOff + x].toInt() and 0xFF) > 10) {
+                    return@synchronized x to y
+                }
+            }
+        }
+        null
+    }
+
     fun sampleColorAt(px: Int, py: Int): Int = synchronized(lock) {
         val cx = px.coerceIn(0, width - 1)
         val cy = py.coerceIn(0, height - 1)
         val idx = cy * width + cx
         val rgb = origPixels[idx] and 0x00FFFFFF
         (0xFF shl 24) or rgb
+    }
+
+    fun snapshotBaseAlpha(): ByteArray = synchronized(lock) { baseAlpha.copyOf() }
+
+    fun restoreSnapshotSilent(alpha: ByteArray) = synchronized(lock) {
+        if (alpha.size == pixelCount) {
+            baseAlpha = alpha.copyOf()
+        }
+    }
+
+    fun replaceCommitFromBaseline(baselineAlpha: ByteArray, params: BgRemoverParams): Boolean = synchronized(lock) {
+        if (baselineAlpha.size != pixelCount || !params.hasSelectedColor) return@synchronized false
+        val savedBase = baseAlpha
+        baseAlpha = baselineAlpha.copyOf()
+        val next = computePreviewAlpha(params)
+        baseAlpha = next
+        if (undoStack.isEmpty()) {
+            pushUndoState(baselineAlpha.copyOf())
+        }
+        !next.contentEquals(savedBase)
+    }
+
+    fun rebuildFromRules(rules: List<BgRemoverParams>, pushUndo: Boolean = true): Boolean = synchronized(lock) {
+        val prev = baseAlpha.copyOf()
+        val rebuilt = ByteArray(pixelCount) { idx -> origAlpha[idx].toByte() }
+        if (rules.isEmpty()) {
+            baseAlpha = rebuilt
+            if (pushUndo && !rebuilt.contentEquals(prev)) {
+                pushUndoState(prev)
+                return@synchronized true
+            }
+            return@synchronized !rebuilt.contentEquals(prev)
+        }
+        baseAlpha = rebuilt
+        for (rule in rules) {
+            if (!rule.hasSelectedColor) continue
+            baseAlpha = computePreviewAlpha(rule)
+        }
+        val changed = !baseAlpha.contentEquals(prev)
+        if (pushUndo && changed) {
+            pushUndoState(prev)
+        }
+        changed
     }
 
     fun computePreviewAlpha(
@@ -85,13 +145,24 @@ class BgRemoverEngine(sourceBitmap: Bitmap) {
             return@synchronized baseAlpha.copyOf()
         }
         val tol = params.tolerance.coerceIn(0f, 100f)
-        val featherBand = params.feather.coerceIn(0f, 100f) * 0.45f
-        val maxSearchDist = tol + featherBand
-        val thresholdRatio = (params.threshold.coerceIn(0f, 100f) / 100f)
-        val coreDist = tol * thresholdRatio
-        val opacityFactor = (params.opacity.coerceIn(0f, 100f) / 100f)
+        val thresholdRatio = params.threshold.coerceIn(0f, 100f) / 100f
+        val opacityFactor = params.opacity.coerceIn(0f, 100f) / 100f
         if (opacityFactor <= 0.001f) {
             return@synchronized baseAlpha.copyOf()
+        }
+
+        // In Soft mode, Threshold governs the transition ramp hardness (low threshold = wide soft ramp).
+        // In Hard mode, Threshold shifts the crisp cutoff sensitivity cleanly.
+        val maxSearchDist = if (params.softRemoval) {
+            val softTail = (1f - thresholdRatio) * (4f + tol * 0.45f) + (params.feather.coerceIn(0f, 100f) * 0.25f)
+            (tol + softTail).coerceIn(1f, 125f)
+        } else {
+            (tol * (0.65f + thresholdRatio * 0.55f)).coerceIn(0.5f, 115f)
+        }
+        val coreDist = if (params.softRemoval) {
+            tol * (0.15f + thresholdRatio * 0.85f)
+        } else {
+            maxSearchDist
         }
 
         val tr = Color.red(params.targetColor)
@@ -105,89 +176,61 @@ class BgRemoverEngine(sourceBitmap: Bitmap) {
 
         visitedMask.fill(0)
 
-        if (useContiguous) {
+        if (useContiguous && !useGlobal) {
             val seedIdx = params.sampledY * width + params.sampledX
             val seedA = baseAlpha[seedIdx].toInt() and 0xFF
-            if (seedA <= 0 && !useGlobal) {
+            if (seedA <= 0) {
                 return@synchronized baseAlpha.copyOf()
             }
-            if (seedA > 0) {
-                var head = 0
-                var tail = 0
-                bfsQueue[tail++] = seedIdx
-                visitedMask[seedIdx] = 1
+            val bfsThreshold = maxSearchDist
+            var head = 0
+            var tail = 0
+            bfsQueue[tail++] = seedIdx
+            visitedMask[seedIdx] = 1
 
-                while (head < tail) {
-                    if ((head and 0x7FF) == 0 && isCancelled()) {
-                        return@synchronized baseAlpha.copyOf()
-                    }
-                    val idx = bfsQueue[head++]
-                    val x = idx % width
-                    val y = idx / width
+            while (head < tail) {
+                if ((head and 0x7FF) == 0 && isCancelled()) {
+                    return@synchronized baseAlpha.copyOf()
+                }
+                val idx = bfsQueue[head++]
+                val x = idx % width
+                val y = idx / width
 
-                    if (x > 0) {
-                        val n = idx - 1
-                        if (visitedMask[n] == 0.toByte() && (baseAlpha[n].toInt() and 0xFF) > 0 &&
-                            perceptualColorDistance(origPixels[n], tr, tg, tb) <= tol
-                        ) {
-                            visitedMask[n] = 1
-                            if (tail < pixelCount) bfsQueue[tail++] = n
-                        }
-                    }
-                    if (x + 1 < width) {
-                        val n = idx + 1
-                        if (visitedMask[n] == 0.toByte() && (baseAlpha[n].toInt() and 0xFF) > 0 &&
-                            perceptualColorDistance(origPixels[n], tr, tg, tb) <= tol
-                        ) {
-                            visitedMask[n] = 1
-                            if (tail < pixelCount) bfsQueue[tail++] = n
-                        }
-                    }
-                    if (y > 0) {
-                        val n = idx - width
-                        if (visitedMask[n] == 0.toByte() && (baseAlpha[n].toInt() and 0xFF) > 0 &&
-                            perceptualColorDistance(origPixels[n], tr, tg, tb) <= tol
-                        ) {
-                            visitedMask[n] = 1
-                            if (tail < pixelCount) bfsQueue[tail++] = n
-                        }
-                    }
-                    if (y + 1 < height) {
-                        val n = idx + width
-                        if (visitedMask[n] == 0.toByte() && (baseAlpha[n].toInt() and 0xFF) > 0 &&
-                            perceptualColorDistance(origPixels[n], tr, tg, tb) <= tol
-                        ) {
-                            visitedMask[n] = 1
-                            if (tail < pixelCount) bfsQueue[tail++] = n
-                        }
+                if (x > 0) {
+                    val n = idx - 1
+                    if (visitedMask[n] == 0.toByte() && (baseAlpha[n].toInt() and 0xFF) > 0 &&
+                        perceptualColorDistance(origPixels[n], tr, tg, tb) <= bfsThreshold
+                    ) {
+                        visitedMask[n] = 1
+                        if (tail < pixelCount) bfsQueue[tail++] = n
                     }
                 }
-            }
-
-            if (featherBand > 0.5f && !useGlobal) {
-                val dilateSteps = ceil((params.feather / 25f).toDouble()).toInt().coerceIn(1, 4)
-                repeat(dilateSteps) {
-                    if (isCancelled()) return@synchronized baseAlpha.copyOf()
-                    System.arraycopy(visitedMask, 0, dilatedMask, 0, pixelCount)
-                    for (y in 0 until height) {
-                        val rowOffset = y * width
-                        for (x in 0 until width) {
-                            val idx = rowOffset + x
-                            if (visitedMask[idx] != 0.toByte()) continue
-                            val hasVisitedNeighbor =
-                                (x > 0 && visitedMask[idx - 1] != 0.toByte()) ||
-                                    (x + 1 < width && visitedMask[idx + 1] != 0.toByte()) ||
-                                    (y > 0 && visitedMask[idx - width] != 0.toByte()) ||
-                                    (y + 1 < height && visitedMask[idx + width] != 0.toByte())
-                            if (hasVisitedNeighbor) {
-                                val dist = perceptualColorDistance(origPixels[idx], tr, tg, tb)
-                                if (dist <= maxSearchDist) {
-                                    dilatedMask[idx] = 1
-                                }
-                            }
-                        }
+                if (x + 1 < width) {
+                    val n = idx + 1
+                    if (visitedMask[n] == 0.toByte() && (baseAlpha[n].toInt() and 0xFF) > 0 &&
+                        perceptualColorDistance(origPixels[n], tr, tg, tb) <= bfsThreshold
+                    ) {
+                        visitedMask[n] = 1
+                        if (tail < pixelCount) bfsQueue[tail++] = n
                     }
-                    System.arraycopy(dilatedMask, 0, visitedMask, 0, pixelCount)
+                }
+                if (y > 0) {
+                    val n = idx - width
+                    if (visitedMask[n] == 0.toByte() && (baseAlpha[n].toInt() and 0xFF) > 0 &&
+                        perceptualColorDistance(origPixels[n], tr, tg, tb) <= bfsThreshold
+                    ) {
+                        visitedMask[n] = 1
+                        if (tail < pixelCount) bfsQueue[tail++] = n
+                    }
+                }
+                if (y + 1 < height) {
+                    val n = idx + width
+                    if (visitedMask[n] == 0.toByte() && (baseAlpha[n].toInt() and 0xFF) > 0 &&
+                        perceptualColorDistance(origPixels[n], tr, tg, tb) <= bfsThreshold
+                    ) {
+                        visitedMask[n] = 1
+                        if (tail < pixelCount) bfsQueue[tail++] = n
+                    }
                 }
             }
         }
@@ -196,6 +239,7 @@ class BgRemoverEngine(sourceBitmap: Bitmap) {
 
         val outAlpha = baseAlpha.copyOf()
         val rampSpan = (maxSearchDist - coreDist).coerceAtLeast(0.01f)
+        var anyRemoved = false
 
         for (i in 0 until pixelCount) {
             if ((i and 0xFFF) == 0 && isCancelled()) {
@@ -206,27 +250,67 @@ class BgRemoverEngine(sourceBitmap: Bitmap) {
 
             val dist = perceptualColorDistance(origPixels[i], tr, tg, tb)
             val matchesGlobal = useGlobal && dist <= maxSearchDist
-            val matchesContiguous = useContiguous && visitedMask[i] != 0.toByte() && dist <= maxSearchDist
+            val matchesContiguous = useContiguous && !useGlobal && visitedMask[i] != 0.toByte()
             if (!matchesGlobal && !matchesContiguous) continue
 
-            val removalRatio = when {
-                dist <= coreDist -> 1f
-                dist >= maxSearchDist -> 0f
-                else -> {
-                    val t = ((dist - coreDist) / rampSpan).coerceIn(0f, 1f)
-                    // Smoothstep falloff
-                    1f - (t * t * (3f - 2f * t))
+            val removalRatio = if (!params.softRemoval) {
+                if (dist <= maxSearchDist) 1f else 0f
+            } else {
+                when {
+                    dist <= coreDist -> 1f
+                    dist >= maxSearchDist -> 0f
+                    else -> {
+                        val t = ((dist - coreDist) / rampSpan).coerceIn(0f, 1f)
+                        1f - (t * t * (3f - 2f * t))
+                    }
                 }
             }
-            val effCut = (removalRatio * opacityFactor).coerceIn(0f, 1f)
-            val nextA = (curA * (1f - effCut)).roundToInt().coerceIn(0, 255)
-            outAlpha[i] = nextA.toByte()
+            if (removalRatio > 0f) {
+                val effCut = (removalRatio * opacityFactor).coerceIn(0f, 1f)
+                val nextA = (curA * (1f - effCut)).roundToInt().coerceIn(0, 255)
+                if (nextA < curA) {
+                    outAlpha[i] = nextA.toByte()
+                    dilatedMask[i] = 1
+                    anyRemoved = true
+                } else {
+                    dilatedMask[i] = 0
+                }
+            } else {
+                dilatedMask[i] = 0
+            }
         }
 
+        if (!anyRemoved) {
+            dilatedMask.fill(0)
+            return@synchronized outAlpha
+        }
+
+        // Spatial Feather: fast O(W*H) separable box blur around cutout boundaries
+        if (params.feather > 0.5f && !isCancelled()) {
+            val maxFeatherRadius = (min(width, height) * 0.045f).roundToInt().coerceIn(3, 22)
+            val radius = ((params.feather / 100f) * maxFeatherRadius).roundToInt().coerceAtLeast(1)
+            applySpatialBoundaryFeather(outAlpha, baseAlpha, dilatedMask, radius, params.opacity)
+        }
+
+        // Edge Refinement: contracts and cleans lingering semi-transparent fringe halos
+        if (params.edgeRefinement > 1f && !isCancelled()) {
+            val refineStrength = (params.edgeRefinement / 100f).coerceIn(0f, 1f)
+            applyEdgeRefinement(outAlpha, baseAlpha, refineStrength)
+        }
+
+        // Edge Smooth: multi-pass anisotropic boundary anti-aliasing
         if (params.edgeSmooth > 1f && !isCancelled()) {
-            applyEdgeSmoothing(outAlpha, baseAlpha, (params.edgeSmooth / 100f) * 0.85f)
+            val normSmooth = (params.edgeSmooth / 100f).coerceIn(0f, 1f)
+            val passes = (1 + (normSmooth * 2f).roundToInt()).coerceIn(1, 3)
+            val weight = (0.35f + normSmooth * 0.6f).coerceIn(0.1f, 0.95f)
+            repeat(passes) {
+                if (!isCancelled()) {
+                    applyEdgeSmoothing(outAlpha, baseAlpha, weight)
+                }
+            }
         }
 
+        dilatedMask.fill(0)
         outAlpha
     }
 
@@ -253,11 +337,12 @@ class BgRemoverEngine(sourceBitmap: Bitmap) {
         val radius = (brush.sizePx * 0.5f).coerceIn(2f, max(width, height).toFloat())
         val distTotal = hypot((toX - fromX).toDouble(), (toY - fromY).toDouble()).toFloat()
         val stepPx = max(1f, radius * 0.30f)
-        val steps = max(1, ceil((distTotal / stepPx).toDouble()).toInt())
+        val steps = if (distTotal < 0.001f) 0 else max(1, ceil((distTotal / stepPx).toDouble()).toInt())
 
         val hardFrac = (brush.hardness / 100f).coerceIn(0.05f, 0.98f)
         val featherScale = 1f - (brush.feather / 100f).coerceIn(0f, 1f) * 0.55f
         val innerRadiusRatio = (hardFrac * featherScale).coerceIn(0.02f, 0.96f)
+        val opacityScale = (brush.opacity / 100f).coerceIn(0.05f, 1f)
 
         var anyChanged = false
         for (s in 0..steps) {
@@ -277,12 +362,12 @@ class BgRemoverEngine(sourceBitmap: Bitmap) {
                     val d = hypot((x - cx).toDouble(), dy.toDouble()).toFloat()
                     if (d > radius) continue
                     val normD = d / radius
-                    val strength = if (normD <= innerRadiusRatio) {
+                    val strength = (if (normD <= innerRadiusRatio) {
                         1f
                     } else {
                         val f = ((normD - innerRadiusRatio) / (1f - innerRadiusRatio).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
                         1f - (f * f * (3f - 2f * f))
-                    }
+                    }) * opacityScale
                     val idx = rowOff + x
                     val curA = baseAlpha[idx].toInt() and 0xFF
                     val targetA = origAlpha[idx]
@@ -368,32 +453,136 @@ class BgRemoverEngine(sourceBitmap: Bitmap) {
         redoStack.clear()
     }
 
+    private fun applySpatialBoundaryFeather(
+        alpha: ByteArray,
+        beforeAlpha: ByteArray,
+        removedFlag: ByteArray,
+        radius: Int,
+        opacityPct: Float
+    ) {
+        if (width < 3 || height < 3 || radius < 1) return
+        val opFactor = (opacityPct / 100f).coerceIn(0f, 1f)
+        // Compute 2-pass sliding-window average of both current alpha and removed-region density
+        // so distant untouched opaque pixels are never softened, while cutout edges get smooth halo fade.
+        val winSize = radius * 2 + 1
+
+        // Horizontal pass: alpha -> workBufA, removedFlag*255 -> renderBuffer (temp)
+        for (y in 0 until height) {
+            val rowOff = y * width
+            var sumA = 0
+            var sumR = 0
+            for (k in -radius..radius) {
+                val sx = k.coerceIn(0, width - 1)
+                val sIdx = rowOff + sx
+                sumA += alpha[sIdx].toInt() and 0xFF
+                sumR += if (removedFlag[sIdx] != 0.toByte()) 255 else 0
+            }
+            for (x in 0 until width) {
+                val idx = rowOff + x
+                workBufA[idx] = sumA / winSize
+                renderBuffer[idx] = sumR / winSize
+                val outX = (x - radius).coerceIn(0, width - 1)
+                val inX = (x + radius + 1).coerceIn(0, width - 1)
+                val outIdx = rowOff + outX
+                val inIdx = rowOff + inX
+                sumA += (alpha[inIdx].toInt() and 0xFF) - (alpha[outIdx].toInt() and 0xFF)
+                sumR += (if (removedFlag[inIdx] != 0.toByte()) 255 else 0) - (if (removedFlag[outIdx] != 0.toByte()) 255 else 0)
+            }
+        }
+
+        // Vertical pass
+        for (x in 0 until width) {
+            var sumA = 0
+            var sumR = 0
+            for (k in -radius..radius) {
+                val sy = k.coerceIn(0, height - 1)
+                val sIdx = sy * width + x
+                sumA += workBufA[sIdx]
+                sumR += renderBuffer[sIdx]
+            }
+            for (y in 0 until height) {
+                val idx = y * width + x
+                val blurredA = sumA / winSize
+                val maskDensity = (sumR / winSize) / 255f
+                if (maskDensity > 0.01f) {
+                    val curA = alpha[idx].toInt() and 0xFF
+                    val origA = beforeAlpha[idx].toInt() and 0xFF
+                    // Blend blurred edge cleanly using mask proximity (and never raise above baseAlpha)
+                    val targetA = (curA + (blurredA - curA) * opFactor * min(1f, maskDensity * 2.2f))
+                        .roundToInt()
+                        .coerceIn(0, origA)
+                    alpha[idx] = targetA.toByte()
+                }
+                val outY = (y - radius).coerceIn(0, height - 1)
+                val inY = (y + radius + 1).coerceIn(0, height - 1)
+                val outIdx = outY * width + x
+                val inIdx = inY * width + x
+                sumA += workBufA[inIdx] - workBufA[outIdx]
+                sumR += renderBuffer[inIdx] - renderBuffer[outIdx]
+            }
+        }
+    }
+
+    private fun applyEdgeRefinement(
+        alpha: ByteArray,
+        beforeAlpha: ByteArray,
+        strength: Float
+    ) {
+        if (width < 3 || height < 3 || strength <= 0.01f) return
+        val passes = if (strength >= 0.65f) 2 else 1
+        repeat(passes) {
+            for (i in 0 until pixelCount) {
+                workBufB[i] = alpha[i].toInt() and 0xFF
+            }
+            for (y in 1 until height - 1) {
+                val rowOff = y * width
+                for (x in 1 until width - 1) {
+                    val idx = rowOff + x
+                    val c = workBufB[idx]
+                    val origC = beforeAlpha[idx].toInt() and 0xFF
+                    if (c == 0) continue
+                    val l = workBufB[idx - 1]
+                    val r = workBufB[idx + 1]
+                    val u = workBufB[idx - width]
+                    val d = workBufB[idx + width]
+                    val minN = min(min(l, r), min(u, d))
+                    if (minN < c) {
+                        // Trim anti-aliased fringe halo proportional to refinement strength
+                        val refined = (c - (c - minN) * (strength * 0.55f)).roundToInt().coerceIn(0, origC)
+                        alpha[idx] = (if (refined < 18 && minN == 0) 0 else refined).toByte()
+                    }
+                }
+            }
+        }
+    }
+
     private fun applyEdgeSmoothing(
         alpha: ByteArray,
         beforeAlpha: ByteArray,
         weight: Float
     ) {
         if (width < 3 || height < 3 || weight <= 0.01f) return
-        System.arraycopy(alpha, 0, dilatedMask, 0, pixelCount)
+        for (i in 0 until pixelCount) {
+            workBufB[i] = alpha[i].toInt() and 0xFF
+        }
         for (y in 1 until height - 1) {
             val rowOff = y * width
             for (x in 1 until width - 1) {
                 val idx = rowOff + x
-                val c = dilatedMask[idx].toInt() and 0xFF
+                val c = workBufB[idx]
                 val origC = beforeAlpha[idx].toInt() and 0xFF
-                // Smooth only near cutout boundaries to keep interior & hair crisp
-                val l = dilatedMask[idx - 1].toInt() and 0xFF
-                val r = dilatedMask[idx + 1].toInt() and 0xFF
-                val u = dilatedMask[idx - width].toInt() and 0xFF
-                val d = dilatedMask[idx + width].toInt() and 0xFF
+                val l = workBufB[idx - 1]
+                val r = workBufB[idx + 1]
+                val u = workBufB[idx - width]
+                val d = workBufB[idx + width]
                 val minN = min(min(l, r), min(u, d))
                 val maxN = max(max(l, r), max(u, d))
-                if (maxN - minN < 12 && c == origC) continue
+                if (maxN - minN < 8 && c == origC) continue
 
-                val ul = dilatedMask[idx - width - 1].toInt() and 0xFF
-                val ur = dilatedMask[idx - width + 1].toInt() and 0xFF
-                val dl = dilatedMask[idx + width - 1].toInt() and 0xFF
-                val dr = dilatedMask[idx + width + 1].toInt() and 0xFF
+                val ul = workBufB[idx - width - 1]
+                val ur = workBufB[idx - width + 1]
+                val dl = workBufB[idx + width - 1]
+                val dr = workBufB[idx + width + 1]
                 val avg = (c * 4 + (l + r + u + d) * 2 + (ul + ur + dl + dr)) / 16f
                 val blended = (c + (avg - c) * weight).roundToInt().coerceIn(0, origC)
                 alpha[idx] = blended.toByte()

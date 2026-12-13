@@ -228,6 +228,7 @@ class PixoraDynamicWorkspaceV11Test {
                 ContextualToolActionId.TXT_SPACING,
                 ContextualToolActionId.TXT_ROTATION,
                 ContextualToolActionId.TXT_OPACITY,
+                ContextualToolActionId.TXT_COLOR_REMOVER,
                 ContextualToolActionId.COMMON_COPY,
                 ContextualToolActionId.COMMON_DELETE
             ),
@@ -263,6 +264,7 @@ class PixoraDynamicWorkspaceV11Test {
                 ContextualToolActionId.SHP_EXTRUDE,
                 ContextualToolActionId.SHP_ROTATION,
                 ContextualToolActionId.SHP_SIZE_POSITION,
+                ContextualToolActionId.SHP_COLOR_REMOVER,
                 ContextualToolActionId.COMMON_COPY,
                 ContextualToolActionId.COMMON_DELETE
             ),
@@ -304,6 +306,7 @@ class PixoraDynamicWorkspaceV11Test {
                 ContextualToolActionId.STK_RESIZE,
                 ContextualToolActionId.STK_ROTATE,
                 ContextualToolActionId.STK_FLIP,
+                ContextualToolActionId.STK_COLOR_REMOVER,
                 ContextualToolActionId.COMMON_COPY,
                 ContextualToolActionId.COMMON_DELETE
             ),

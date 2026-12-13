@@ -551,31 +551,31 @@ object LayerOperationsManager {
                 usePreviewCache = false
             )
 
-            // Generous padding prevents shadow, glow, bevel, and 3D extrusion clipping while clamping safely
-            val padPx = max(w, h) * 0.045f
-            val union = RectF()
-            boxes.forEach { box ->
-                if (!box.bounds.isEmpty) union.union(box.bounds)
-            }
-            if (union.isEmpty) {
-                union.set(0f, 0f, w.toFloat(), h.toFloat())
-            } else {
-                union.inset(-padPx, -padPx)
-                union.intersect(0f, 0f, w.toFloat(), h.toFloat())
-            }
+            // Scan actual non-transparent rendered alpha bounds so rotations, shadows, glow,
+            // outlines, and 3D extrusions never get clipped or shifted relative to canvas.
+            val union = computeAlphaBoundingRect(fullBmp, boxes)
+                ?: RectF(0f, 0f, w.toFloat(), h.toFloat())
+            union.inset(-2f, -2f)
+            union.intersect(0f, 0f, w.toFloat(), h.toFloat())
 
-            val cropX = union.left.roundToInt().coerceIn(0, w - 2)
-            val cropY = union.top.roundToInt().coerceIn(0, h - 2)
-            val cropW = union.width().roundToInt().coerceIn(2, w - cropX)
-            val cropH = union.height().roundToInt().coerceIn(2, h - cropY)
+            val cropX = union.left.toInt().coerceIn(0, w - 2)
+            val cropY = union.top.toInt().coerceIn(0, h - 2)
+            val cropW = (kotlin.math.ceil(union.right.toDouble()).toInt() - cropX).coerceIn(2, w - cropX)
+            val cropH = (kotlin.math.ceil(union.bottom.toDouble()).toInt() - cropY).coerceIn(2, h - cropY)
 
             val localCropped = Bitmap.createBitmap(fullBmp, cropX, cropY, cropW, cropH)
             croppedBmp = localCropped
 
             val dir = File(context.cacheDir, "merged_layers").apply { if (!exists()) mkdirs() }
             val outFile = File(dir, "merged_${UUID.randomUUID()}.png")
-            FileOutputStream(outFile).use { out ->
-                localCropped.compress(Bitmap.CompressFormat.PNG, 100, out)
+            val compressedOk = FileOutputStream(outFile).use { out ->
+                val ok = localCropped.compress(Bitmap.CompressFormat.PNG, 100, out)
+                out.flush()
+                ok
+            }
+            if (!compressedOk || !outFile.exists() || outFile.length() <= 0L) {
+                runCatching { outFile.delete() }
+                return null
             }
 
             val centerNormX = ((cropX + cropW * 0.5f) / w.toFloat()).coerceIn(0.001f, 0.999f)
@@ -640,6 +640,36 @@ object LayerOperationsManager {
         }
     }
 
+    private fun computeAlphaBoundingRect(bmp: Bitmap, fallbackBoxes: List<OverlayHitBox>): RectF? {
+        val w = bmp.width
+        val h = bmp.height
+        if (w <= 0 || h <= 0 || bmp.isRecycled) return null
+        val row = IntArray(w)
+        var minX = w
+        var minY = h
+        var maxX = -1
+        var maxY = -1
+        for (y in 0 until h) {
+            bmp.getPixels(row, 0, w, 0, y, w, 1)
+            for (x in 0 until w) {
+                if (((row[x] ushr 24) and 0xFF) > 0) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+        if (maxX >= minX && maxY >= minY) {
+            return RectF(minX.toFloat(), minY.toFloat(), (maxX + 1).toFloat(), (maxY + 1).toFloat())
+        }
+        val union = RectF()
+        fallbackBoxes.forEach { box ->
+            if (!box.bounds.isEmpty) union.union(box.bounds)
+        }
+        return if (union.isEmpty) null else union
+    }
+
     fun flattenProjectSnapshot(
         context: Context,
         snapshot: EditorSnapshot,
@@ -655,8 +685,14 @@ object LayerOperationsManager {
         return try {
             val dir = File(context.cacheDir, "flattened_layers").apply { if (!exists()) mkdirs() }
             val outFile = File(dir, "flattened_${UUID.randomUUID()}.png")
-            FileOutputStream(outFile).use { out ->
-                flattenedBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            val compressedOk = FileOutputStream(outFile).use { out ->
+                val ok = flattenedBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                out.flush()
+                ok
+            }
+            if (!compressedOk || !outFile.exists() || outFile.length() <= 0L) {
+                runCatching { outFile.delete() }
+                return null
             }
             val w = flattenedBmp.width.coerceAtLeast(1)
             val h = flattenedBmp.height.coerceAtLeast(1)
@@ -682,6 +718,168 @@ object LayerOperationsManager {
             if (flattenedBmp !== sourceBitmap && !flattenedBmp.isRecycled) {
                 flattenedBmp.recycle()
             }
+        }
+    }
+
+    data class RasterizedBgRemoverTarget(
+        val layerId: String,
+        val sourcePngPath: String,
+        val centerNormX: Float,
+        val centerNormY: Float,
+        val widthRatio: Float,
+        val heightRatio: Float,
+        val displayName: String,
+        val opacity: Float,
+        val blendMode: com.example.model.LayerBlendMode,
+        val parentGroupId: String?,
+        val lockMode: LayerLockMode,
+        val isVisible: Boolean
+    )
+
+    fun rasterizeSingleOverlayForBgRemover(
+        context: Context,
+        snapshot: EditorSnapshot,
+        layerId: String,
+        canvasWidth: Int,
+        canvasHeight: Int
+    ): RasterizedBgRemoverTarget? {
+        snapshot.findImageOverlay(layerId)?.let { img ->
+            if (img.cachedImagePath.isBlank() || !File(img.cachedImagePath).exists()) return null
+            return RasterizedBgRemoverTarget(
+                layerId = layerId,
+                sourcePngPath = img.cachedImagePath,
+                centerNormX = img.x,
+                centerNormY = img.y,
+                widthRatio = img.widthRatio,
+                heightRatio = img.heightRatio,
+                displayName = img.customName?.takeIf { it.isNotBlank() } ?: "Image Layer",
+                opacity = img.opacity,
+                blendMode = img.blendMode,
+                parentGroupId = img.parentGroupId,
+                lockMode = img.lockMode,
+                isVisible = img.isVisible
+            )
+        }
+        snapshot.findMergedLayer(layerId)?.let { merged ->
+            if (merged.bakedPngPath.isBlank() || !File(merged.bakedPngPath).exists()) return null
+            return RasterizedBgRemoverTarget(
+                layerId = layerId,
+                sourcePngPath = merged.bakedPngPath,
+                centerNormX = merged.x,
+                centerNormY = merged.y,
+                widthRatio = merged.widthRatio,
+                heightRatio = merged.heightRatio,
+                displayName = merged.customName?.takeIf { it.isNotBlank() } ?: "Merged Layer",
+                opacity = merged.opacity,
+                blendMode = merged.blendMode,
+                parentGroupId = merged.parentGroupId,
+                lockMode = merged.lockMode,
+                isVisible = merged.isVisible
+            )
+        }
+
+        val shapeLayer = snapshot.findShapeLayer(layerId)
+        val stickerLayer = snapshot.findStickerLayer(layerId)
+        val textLayer = snapshot.findTextLayer(layerId)
+        if (shapeLayer == null && stickerLayer == null && textLayer == null) return null
+
+        val origOpacity = shapeLayer?.opacity ?: stickerLayer?.opacity ?: textLayer?.opacity ?: 1f
+        val origBlendMode = shapeLayer?.blendMode ?: stickerLayer?.blendMode ?: textLayer?.blendMode
+            ?: com.example.model.LayerBlendMode.NORMAL
+        val origParentGroupId = shapeLayer?.parentGroupId ?: stickerLayer?.parentGroupId ?: textLayer?.parentGroupId
+        val origLockMode = shapeLayer?.lockMode ?: stickerLayer?.lockMode ?: textLayer?.lockMode ?: LayerLockMode.NONE
+        val origVisible = shapeLayer?.isVisible ?: stickerLayer?.isVisible ?: textLayer?.isVisible ?: true
+        val displayName = shapeLayer?.customName?.takeIf { it.isNotBlank() }
+            ?: shapeLayer?.type?.let { "Cutout ${it.name.lowercase().replaceFirstChar(Char::titlecase)}" }
+            ?: stickerLayer?.customName?.takeIf { it.isNotBlank() }
+            ?: stickerLayer?.labelRes?.takeIf { it != 0 }?.let { runCatching { context.getString(it) }.getOrNull() }
+            ?: stickerLayer?.let { "Cutout Sticker" }
+            ?: textLayer?.customName?.takeIf { it.isNotBlank() }
+            ?: textLayer?.text?.takeIf { it.isNotBlank() }?.take(20)
+            ?: "Cutout Layer"
+
+        val rawW = canvasWidth.coerceAtLeast(256)
+        val rawH = canvasHeight.coerceAtLeast(256)
+        val maxRaw = max(rawW, rawH).toFloat()
+        val scaleToOptimal = if (maxRaw < 1080f) (1080f / maxRaw) else if (maxRaw > 1600f) (1600f / maxRaw) else 1f
+        val w = (rawW * scaleToOptimal).roundToInt().coerceIn(256, 1600)
+        val h = (rawH * scaleToOptimal).roundToInt().coerceIn(256, 1600)
+
+        val fullBmp = runCatching { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return null
+        var croppedBmp: Bitmap? = null
+        return try {
+            val fullCanvas = Canvas(fullBmp)
+            val isolatedSnap = snapshot.copy(
+                textLayers = textLayer?.let {
+                    listOf(it.copy(isVisible = true, opacity = 1f, parentGroupId = null, blendMode = com.example.model.LayerBlendMode.NORMAL))
+                } ?: emptyList(),
+                shapeLayers = shapeLayer?.let {
+                    listOf(it.copy(isVisible = true, opacity = 1f, parentGroupId = null, blendMode = com.example.model.LayerBlendMode.NORMAL))
+                } ?: emptyList(),
+                stickerLayers = stickerLayer?.let {
+                    listOf(it.copy(isVisible = true, opacity = 1f, parentGroupId = null, blendMode = com.example.model.LayerBlendMode.NORMAL))
+                } ?: emptyList(),
+                imageOverlays = emptyList(),
+                mergedLayers = emptyList(),
+                groups = emptyList(),
+                overlayOrder = listOf(layerId),
+                effectStack = snapshot.effectsForTarget(layerId)
+            )
+            val boxes = ImageOverlayRenderer.drawOverlays(
+                context = context,
+                canvas = fullCanvas,
+                imageRect = RectF(0f, 0f, w.toFloat(), h.toFloat()),
+                snapshot = isolatedSnap,
+                usePreviewCache = false
+            )
+            val union = computeAlphaBoundingRect(fullBmp, boxes)
+                ?: RectF(0f, 0f, w.toFloat(), h.toFloat())
+            union.inset(-2f, -2f)
+            union.intersect(0f, 0f, w.toFloat(), h.toFloat())
+
+            val cropX = union.left.toInt().coerceIn(0, w - 2)
+            val cropY = union.top.toInt().coerceIn(0, h - 2)
+            val cropW = (kotlin.math.ceil(union.right.toDouble()).toInt() - cropX).coerceIn(2, w - cropX)
+            val cropH = (kotlin.math.ceil(union.bottom.toDouble()).toInt() - cropY).coerceIn(2, h - cropY)
+
+            val localCropped = Bitmap.createBitmap(fullBmp, cropX, cropY, cropW, cropH)
+            croppedBmp = localCropped
+
+            val dir = File(context.cacheDir, "bg_remover_src").apply { if (!exists()) mkdirs() }
+            val outFile = File(dir, "src_${UUID.randomUUID()}.png")
+            val compressedOk = FileOutputStream(outFile).use { out ->
+                val ok = localCropped.compress(Bitmap.CompressFormat.PNG, 100, out)
+                out.flush()
+                ok
+            }
+            if (!compressedOk || !outFile.exists() || outFile.length() <= 0L) {
+                runCatching { outFile.delete() }
+                return null
+            }
+
+            val centerNormX = ((cropX + cropW * 0.5f) / w.toFloat()).coerceIn(0.001f, 0.999f)
+            val centerNormY = ((cropY + cropH * 0.5f) / h.toFloat()).coerceIn(0.001f, 0.999f)
+            val shortSide = min(w, h).toFloat().coerceAtLeast(1f)
+            val widthRatio = (cropW / shortSide).coerceIn(0.005f, 4.0f)
+            val heightRatio = (cropH / shortSide).coerceIn(0.005f, 4.0f)
+
+            RasterizedBgRemoverTarget(
+                layerId = layerId,
+                sourcePngPath = outFile.absolutePath,
+                centerNormX = centerNormX,
+                centerNormY = centerNormY,
+                widthRatio = widthRatio,
+                heightRatio = heightRatio,
+                displayName = displayName,
+                opacity = origOpacity,
+                blendMode = origBlendMode,
+                parentGroupId = origParentGroupId,
+                lockMode = origLockMode,
+                isVisible = origVisible
+            )
+        } finally {
+            if (!fullBmp.isRecycled) fullBmp.recycle()
+            if (croppedBmp != null && !croppedBmp.isRecycled) croppedBmp.recycle()
         }
     }
 

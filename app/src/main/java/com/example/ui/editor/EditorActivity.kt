@@ -626,16 +626,27 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                 showTextInputDialog(isEditing = cur.isNotEmpty(), forceNew = cur.isEmpty(), initial = cur)
                 return
             }
-            ContextualToolActionId.IMG_CUSTOM_BG_REMOVER -> {
+            ContextualToolActionId.IMG_CUSTOM_BG_REMOVER,
+            ContextualToolActionId.TXT_COLOR_REMOVER,
+            ContextualToolActionId.SHP_COLOR_REMOVER,
+            ContextualToolActionId.STK_COLOR_REMOVER -> {
                 if (state.activeTool != null) {
                     viewModel.closeActiveToolPanel(commit = true)
                 }
                 val latestState = viewModel.uiState.value
                 val snap = latestState.workingSnapshot
                 val targetId = latestState.selectedOverlayLayerId?.takeIf {
-                    snap.findImageOverlay(it) != null || snap.findMergedLayer(it) != null
+                    snap.findImageOverlay(it) != null ||
+                        snap.findMergedLayer(it) != null ||
+                        snap.findShapeLayer(it) != null ||
+                        snap.findStickerLayer(it) != null ||
+                        snap.findTextLayer(it) != null
                 } ?: snap.effectiveOverlayOrder().asReversed().firstOrNull {
-                    snap.findImageOverlay(it) != null || snap.findMergedLayer(it) != null
+                    snap.findImageOverlay(it) != null ||
+                        snap.findMergedLayer(it) != null ||
+                        snap.findShapeLayer(it) != null ||
+                        snap.findStickerLayer(it) != null ||
+                        snap.findTextLayer(it) != null
                 }
                 if (targetId == null) {
                     Snackbar.make(binding.root, R.string.bg_rem_select_image_layer, Snackbar.LENGTH_SHORT).show()
@@ -645,16 +656,30 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                     Snackbar.make(binding.root, R.string.layer_edit_locked_toast, Snackbar.LENGTH_SHORT).show()
                     return
                 }
-                val imgPath = snap.findImageOverlay(targetId)?.cachedImagePath
+                activeContextualActionId = item.id
+                val directPath = snap.findImageOverlay(targetId)?.cachedImagePath
                     ?: snap.findMergedLayer(targetId)?.bakedPngPath
-                if (imgPath.isNullOrBlank() || !File(imgPath).exists()) {
-                    Snackbar.make(binding.root, R.string.bg_rem_error_load, Snackbar.LENGTH_SHORT).show()
+                if (!directPath.isNullOrBlank() && File(directPath).exists()) {
+                    customBgRemoverLauncher.launch(
+                        CustomBgRemoverActivity.createIntent(this, targetId, directPath)
+                    )
                     return
                 }
-                activeContextualActionId = item.id
-                customBgRemoverLauncher.launch(
-                    CustomBgRemoverActivity.createIntent(this, targetId, imgPath)
-                )
+                lifecycleScope.launch {
+                    val prepared = withContext(Dispatchers.Default) {
+                        viewModel.prepareLayerForBgRemover(this@EditorActivity, targetId)
+                    }
+                    if (isFinishing || isDestroyed) return@launch
+                    val path = prepared?.sourcePngPath
+                    if (path.isNullOrBlank() || !File(path).exists()) {
+                        activeContextualActionId = null
+                        Snackbar.make(binding.root, R.string.bg_rem_error_load, Snackbar.LENGTH_SHORT).show()
+                    } else {
+                        customBgRemoverLauncher.launch(
+                            CustomBgRemoverActivity.createIntent(this@EditorActivity, targetId, path)
+                        )
+                    }
+                }
                 return
             }
             else -> Unit

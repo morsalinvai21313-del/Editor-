@@ -55,6 +55,7 @@ enum class ContextualToolActionId {
     TXT_SPACING,
     TXT_ROTATION,
     TXT_OPACITY,
+    TXT_COLOR_REMOVER,
 
     // Shape Selected
     SHP_SHAPE,
@@ -70,6 +71,7 @@ enum class ContextualToolActionId {
     SHP_EXTRUDE,
     SHP_ROTATION,
     SHP_SIZE_POSITION,
+    SHP_COLOR_REMOVER,
 
     // Sticker Selected
     STK_REPLACE,
@@ -81,6 +83,7 @@ enum class ContextualToolActionId {
     STK_RESIZE,
     STK_ROTATE,
     STK_FLIP,
+    STK_COLOR_REMOVER,
 
     // Common Object Actions (mandatory inside every contextual object toolbar)
     COMMON_COPY,
@@ -147,6 +150,7 @@ object ContextualToolbarResolver {
         ContextualToolItem(ContextualToolActionId.TXT_SPACING, R.string.tool_ctx_spacing, R.drawable.ic_spacing, EditorToolType.TEXT),
         ContextualToolItem(ContextualToolActionId.TXT_ROTATION, R.string.tool_ctx_rotation, R.drawable.ic_rotate_cw, EditorToolType.TEXT),
         ContextualToolItem(ContextualToolActionId.TXT_OPACITY, R.string.tool_ctx_opacity, R.drawable.ic_opacity, EditorToolType.TEXT),
+        ContextualToolItem(ContextualToolActionId.TXT_COLOR_REMOVER, R.string.ed_tool_custom_bg_remover, R.drawable.ic_remove_bg, EditorToolType.CUSTOM_BG_REMOVER),
         ContextualToolItem(ContextualToolActionId.COMMON_COPY, R.string.tool_ctx_copy, R.drawable.ic_duplicate),
         ContextualToolItem(ContextualToolActionId.COMMON_DELETE, R.string.tool_ctx_delete, R.drawable.ic_delete, isDestructive = true)
     )
@@ -165,6 +169,7 @@ object ContextualToolbarResolver {
         ContextualToolItem(ContextualToolActionId.SHP_EXTRUDE, R.string.tool_ctx_extrude, R.drawable.ic_extrude, EditorToolType.SHAPE),
         ContextualToolItem(ContextualToolActionId.SHP_ROTATION, R.string.tool_ctx_rotation, R.drawable.ic_rotate_cw, EditorToolType.SHAPE),
         ContextualToolItem(ContextualToolActionId.SHP_SIZE_POSITION, R.string.tool_ctx_size_position, R.drawable.ic_resize, EditorToolType.SHAPE),
+        ContextualToolItem(ContextualToolActionId.SHP_COLOR_REMOVER, R.string.ed_tool_custom_bg_remover, R.drawable.ic_remove_bg, EditorToolType.CUSTOM_BG_REMOVER),
         ContextualToolItem(ContextualToolActionId.COMMON_COPY, R.string.tool_ctx_copy, R.drawable.ic_duplicate),
         ContextualToolItem(ContextualToolActionId.COMMON_DELETE, R.string.tool_ctx_delete, R.drawable.ic_delete, isDestructive = true)
     )
@@ -179,6 +184,7 @@ object ContextualToolbarResolver {
         ContextualToolItem(ContextualToolActionId.STK_RESIZE, R.string.tool_ctx_resize, R.drawable.ic_resize, EditorToolType.STICKERS),
         ContextualToolItem(ContextualToolActionId.STK_ROTATE, R.string.tool_ctx_rotation, R.drawable.ic_rotate_cw, EditorToolType.STICKERS),
         ContextualToolItem(ContextualToolActionId.STK_FLIP, R.string.ed_tool_flip, R.drawable.ic_flip_h, EditorToolType.STICKERS),
+        ContextualToolItem(ContextualToolActionId.STK_COLOR_REMOVER, R.string.ed_tool_custom_bg_remover, R.drawable.ic_remove_bg, EditorToolType.CUSTOM_BG_REMOVER),
         ContextualToolItem(ContextualToolActionId.COMMON_COPY, R.string.tool_ctx_copy, R.drawable.ic_duplicate),
         ContextualToolItem(ContextualToolActionId.COMMON_DELETE, R.string.tool_ctx_delete, R.drawable.ic_delete, isDestructive = true)
     )

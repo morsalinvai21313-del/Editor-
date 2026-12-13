@@ -3878,6 +3878,31 @@ class EditorViewModel : ViewModel() {
         )
     }
 
+    fun duplicateSelectedLayers() {
+        val state = _uiState.value
+        val targetIds = if (state.selectedLayerIds.isNotEmpty()) {
+            state.selectedLayerIds
+        } else {
+            setOfNotNull(state.selectedOverlayLayerId)
+        }
+        if (targetIds.isEmpty()) return
+        var currentSnap = state.workingSnapshot
+        var lastNewId: String? = null
+        val docW = effectiveDocWidth(state)
+        val docH = effectiveDocHeight(state)
+        targetIds.forEach { id ->
+            val (next, newId) = LayerOperationsManager.duplicateById(currentSnap, id, docW, docH)
+            currentSnap = next
+            if (newId != null) lastNewId = newId
+        }
+        if (currentSnap == state.workingSnapshot) return
+        commitLayerSnapshot(
+            nextSnap = currentSnap,
+            selectedOverlayId = lastNewId ?: state.selectedOverlayLayerId,
+            selectedLayerIds = emptySet()
+        )
+    }
+
     fun groupSelectedLayers(groupName: String? = null) {
         val state = _uiState.value
         val ids = if (state.selectedLayerIds.size >= 2) state.selectedLayerIds else return
@@ -3935,6 +3960,27 @@ class EditorViewModel : ViewModel() {
         refreshThumbnailsForSelection()
     }
 
+    fun deleteSelectedLayersBatch() {
+        val state = _uiState.value
+        val targetIds = if (state.selectedLayerIds.isNotEmpty()) {
+            state.selectedLayerIds
+        } else {
+            setOfNotNull(state.selectedOverlayLayerId)
+        }
+        if (targetIds.isEmpty()) return
+        val nextSnap = LayerOperationsManager.deleteByIds(state.workingSnapshot, targetIds)
+        val remainingSel = state.selectedOverlayLayerId?.takeIf { it !in targetIds }
+            ?: nextSnap.effectiveOverlayOrder().lastOrNull()
+        val includesBg = EditorLayerItem.LAYER_BACKGROUND_ID in targetIds
+        commitLayerSnapshot(
+            nextSnap = nextSnap,
+            selectedOverlayId = remainingSel,
+            selectedLayerIds = emptySet(),
+            needsBitmapRender = includesBg
+        )
+        refreshThumbnailsForSelection()
+    }
+
     fun analyzeMergeSelected(): LayerOperationsManager.MergeSelectionAnalysis {
         val state = _uiState.value
         return LayerOperationsManager.analyzeMergeSelection(state.workingSnapshot, state.selectedLayerIds)
@@ -3961,11 +4007,12 @@ class EditorViewModel : ViewModel() {
     ) {
         val state = _uiState.value
         val snap = state.workingSnapshot
-        val renderedBmp = state.renderedBitmap ?: state.originalPreviewBitmap
-        if (targetIds.size < 2 || renderedBmp == null) {
+        if (targetIds.size < 2 || !state.hasImage) {
             onComplete?.invoke(false)
             return
         }
+        val docW = effectiveDocWidth(state)
+        val docH = effectiveDocHeight(state)
 
         viewModelScope.launch {
             val nextSnap = withContext(Dispatchers.Default) {
@@ -3973,8 +4020,8 @@ class EditorViewModel : ViewModel() {
                     context = context.applicationContext,
                     snapshot = snap,
                     selectedIds = targetIds,
-                    canvasWidth = renderedBmp.width,
-                    canvasHeight = renderedBmp.height,
+                    canvasWidth = docW,
+                    canvasHeight = docH,
                     includeHiddenSelected = includeHidden,
                     customMergedName = customMergedName
                 )
@@ -4138,12 +4185,35 @@ class EditorViewModel : ViewModel() {
 
     // --- Crop, Thumbnail & Render Helpers ---
 
+    private val pendingBgRemoverTargets =
+        java.util.concurrent.ConcurrentHashMap<String, LayerOperationsManager.RasterizedBgRemoverTarget>()
+
+    fun prepareLayerForBgRemover(
+        context: Context,
+        layerId: String
+    ): LayerOperationsManager.RasterizedBgRemoverTarget? {
+        if (layerId.isBlank()) return null
+        val state = _uiState.value
+        val snap = state.workingSnapshot
+        if (snap.getOverlayLockMode(layerId).blocksEdit()) return null
+        val prepared = LayerOperationsManager.rasterizeSingleOverlayForBgRemover(
+            context = context.applicationContext,
+            snapshot = snap,
+            layerId = layerId,
+            canvasWidth = effectiveDocWidth(state),
+            canvasHeight = effectiveDocHeight(state)
+        ) ?: return null
+        pendingBgRemoverTargets[layerId] = prepared
+        return prepared
+    }
+
     fun applyCustomBgRemoverResult(layerId: String, newPngPath: String): Boolean {
         if (layerId.isBlank() || newPngPath.isBlank() || !File(newPngPath).exists()) return false
         val state = _uiState.value
         val before = state.committedSnapshot
         if (before.getOverlayLockMode(layerId).blocksEdit()) return false
 
+        val cachedGeom = pendingBgRemoverTargets.remove(layerId)
         var oldPath: String? = null
         val after = when {
             before.findImageOverlay(layerId) != null -> before.copy(
@@ -4166,6 +4236,79 @@ class EditorViewModel : ViewModel() {
                     }
                 }
             )
+            before.findShapeLayer(layerId) != null -> {
+                val shape = before.findShapeLayer(layerId)!!
+                val merged = MergedOverlayLayer(
+                    id = layerId,
+                    customName = cachedGeom?.displayName ?: shape.customName ?: "Cutout Shape",
+                    bakedPngPath = newPngPath,
+                    x = cachedGeom?.centerNormX ?: shape.x,
+                    y = cachedGeom?.centerNormY ?: shape.y,
+                    widthRatio = cachedGeom?.widthRatio ?: shape.widthRatio,
+                    heightRatio = cachedGeom?.heightRatio ?: shape.heightRatio,
+                    rotationDegrees = 0f,
+                    opacity = cachedGeom?.opacity ?: shape.opacity,
+                    blendMode = cachedGeom?.blendMode ?: shape.blendMode,
+                    isVisible = cachedGeom?.isVisible ?: shape.isVisible,
+                    isLocked = shape.isLocked,
+                    lockMode = shape.lockMode,
+                    parentGroupId = shape.parentGroupId
+                )
+                before.copy(
+                    shapeLayers = before.shapeLayers.filterNot { it.id == layerId },
+                    mergedLayers = before.mergedLayers + merged,
+                    effectStack = before.effectStack.filterNot { it.targetLayerId == layerId }
+                )
+            }
+            before.findStickerLayer(layerId) != null -> {
+                val sticker = before.findStickerLayer(layerId)!!
+                val merged = MergedOverlayLayer(
+                    id = layerId,
+                    customName = cachedGeom?.displayName ?: sticker.customName ?: "Cutout Sticker",
+                    bakedPngPath = newPngPath,
+                    x = cachedGeom?.centerNormX ?: sticker.x,
+                    y = cachedGeom?.centerNormY ?: sticker.y,
+                    widthRatio = cachedGeom?.widthRatio ?: sticker.widthRatio,
+                    heightRatio = cachedGeom?.heightRatio ?: sticker.heightRatio,
+                    rotationDegrees = 0f,
+                    opacity = cachedGeom?.opacity ?: sticker.opacity,
+                    blendMode = cachedGeom?.blendMode ?: sticker.blendMode,
+                    isVisible = cachedGeom?.isVisible ?: sticker.isVisible,
+                    isLocked = sticker.isLocked,
+                    lockMode = sticker.lockMode,
+                    parentGroupId = sticker.parentGroupId
+                )
+                before.copy(
+                    stickerLayers = before.stickerLayers.filterNot { it.id == layerId },
+                    mergedLayers = before.mergedLayers + merged,
+                    effectStack = before.effectStack.filterNot { it.targetLayerId == layerId }
+                )
+            }
+            before.findTextLayer(layerId) != null -> {
+                val textLayer = before.findTextLayer(layerId)!!
+                val fallbackDim = (textLayer.scale * 0.35f).coerceIn(0.15f, 1.5f)
+                val merged = MergedOverlayLayer(
+                    id = layerId,
+                    customName = cachedGeom?.displayName ?: textLayer.customName ?: textLayer.text.take(20),
+                    bakedPngPath = newPngPath,
+                    x = cachedGeom?.centerNormX ?: textLayer.x,
+                    y = cachedGeom?.centerNormY ?: textLayer.y,
+                    widthRatio = cachedGeom?.widthRatio ?: fallbackDim,
+                    heightRatio = cachedGeom?.heightRatio ?: fallbackDim,
+                    rotationDegrees = 0f,
+                    opacity = cachedGeom?.opacity ?: textLayer.opacity,
+                    blendMode = cachedGeom?.blendMode ?: textLayer.blendMode,
+                    isVisible = cachedGeom?.isVisible ?: textLayer.isVisible,
+                    isLocked = textLayer.isLocked,
+                    lockMode = textLayer.lockMode,
+                    parentGroupId = textLayer.parentGroupId
+                )
+                before.copy(
+                    textLayers = before.textLayers.filterNot { it.id == layerId },
+                    mergedLayers = before.mergedLayers + merged,
+                    effectStack = before.effectStack.filterNot { it.targetLayerId == layerId }
+                )
+            }
             else -> return false
         }
 

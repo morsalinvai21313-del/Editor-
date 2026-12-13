@@ -7,7 +7,10 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.Gravity
 import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
@@ -21,6 +24,7 @@ import com.example.engine.ColorStudioManager
 import com.example.engine.RestoreBrushParams
 import com.example.ui.widgets.BgRemoverInteractionMode
 import com.example.utils.InsetsHelper
+import com.google.android.material.slider.Slider
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +42,11 @@ import kotlin.math.roundToInt
 
 class CustomBgRemoverActivity : AppCompatActivity() {
 
+    private data class CommittedColorRule(
+        val id: String = UUID.randomUUID().toString(),
+        val params: BgRemoverParams
+    )
+
     private lateinit var binding: ActivityCustomBgRemoverBinding
 
     private var targetLayerId: String = ""
@@ -46,13 +55,27 @@ class CustomBgRemoverActivity : AppCompatActivity() {
     private var previewBitmap: Bitmap? = null
     private var previewRenderJob: Job? = null
     private var isCommitting = false
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private val previewDispatcher = Dispatchers.Default.limitedParallelism(1)
 
-    private var params = BgRemoverParams()
+    private var params = BgRemoverParams(
+        tolerance = 24f,
+        threshold = 45f,
+        feather = 18f,
+        edgeSmooth = 25f,
+        edgeRefinement = 20f,
+        opacity = 100f,
+        softRemoval = true
+    )
     private var brushParams = RestoreBrushParams()
     private var currentMode = BgRemoverInteractionMode.EYEDROPPER
     private var sampledTransparentOnly = false
+
+    private val committedRules = mutableListOf<CommittedColorRule>()
+    private var activeRuleId: String? = null
+    private var activeRuleBaselineAlpha: ByteArray? = null
+    private var isRefiningCommittedRule = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,6 +107,66 @@ class CustomBgRemoverActivity : AppCompatActivity() {
         loadSourceBitmap()
     }
 
+    private fun finalizeRefinedRuleIfOpen() {
+        val eng = engine ?: return
+        val baseline = activeRuleBaselineAlpha
+        val ruleId = activeRuleId
+        if (isRefiningCommittedRule && baseline != null && ruleId != null && params.hasSelectedColor) {
+            eng.replaceCommitFromBaseline(baseline, params)
+            val idx = committedRules.indexOfFirst { it.id == ruleId }
+            if (idx >= 0) {
+                committedRules[idx] = committedRules[idx].copy(params = params)
+            }
+        }
+        isRefiningCommittedRule = false
+    }
+
+    private fun ensureActiveColorForAdjustment(): Boolean {
+        if (params.hasSelectedColor) return true
+        val eng = engine ?: return false
+
+        val ruleId = activeRuleId
+        val baseline = activeRuleBaselineAlpha
+        if (ruleId != null && baseline != null) {
+            val existingRule = committedRules.firstOrNull { it.id == ruleId }
+            if (existingRule != null) {
+                eng.restoreSnapshotSilent(baseline)
+                isRefiningCommittedRule = true
+                params = existingRule.params.copy(
+                    tolerance = params.tolerance,
+                    threshold = params.threshold,
+                    feather = params.feather,
+                    edgeSmooth = params.edgeSmooth,
+                    edgeRefinement = params.edgeRefinement,
+                    opacity = params.opacity,
+                    contiguousMode = params.contiguousMode,
+                    globalColorMode = params.globalColorMode,
+                    softRemoval = params.softRemoval,
+                    hasSelectedColor = true
+                )
+                binding.bgRemoverCanvas.updateSampleMarker(
+                    params.sampledX,
+                    params.sampledY,
+                    params.targetColor
+                )
+                return true
+            }
+        }
+
+        // Auto-sample first visible pixel (or 0,0) so dragging sliders immediately previews results
+        val seed = eng.findFirstOpaquePixel() ?: (0 to 0)
+        val color = eng.sampleColorAt(seed.first, seed.second)
+        sampledTransparentOnly = false
+        params = params.copy(
+            sampledX = seed.first,
+            sampledY = seed.second,
+            targetColor = color,
+            hasSelectedColor = true
+        )
+        binding.bgRemoverCanvas.updateSampleMarker(seed.first, seed.second, color)
+        return true
+    }
+
     private fun setupTopBar() {
         binding.btnBgRemCancel.setOnClickListener {
             setResult(RESULT_CANCELED)
@@ -93,9 +176,13 @@ class CustomBgRemoverActivity : AppCompatActivity() {
             if (isCommitting) return@setOnClickListener
             val eng = engine ?: return@setOnClickListener
             previewRenderJob?.cancel()
+            finalizeRefinedRuleIfOpen()
             if (eng.undo()) {
                 sampledTransparentOnly = false
+                activeRuleId = null
+                activeRuleBaselineAlpha = null
                 params = params.copy(hasSelectedColor = false)
+                binding.bgRemoverCanvas.updateSampleMarker(-1, -1, params.targetColor)
                 renderCommittedImmediately()
                 updateUiChrome()
             }
@@ -104,9 +191,13 @@ class CustomBgRemoverActivity : AppCompatActivity() {
             if (isCommitting) return@setOnClickListener
             val eng = engine ?: return@setOnClickListener
             previewRenderJob?.cancel()
+            finalizeRefinedRuleIfOpen()
             if (eng.redo()) {
                 sampledTransparentOnly = false
+                activeRuleId = null
+                activeRuleBaselineAlpha = null
                 params = params.copy(hasSelectedColor = false)
+                binding.bgRemoverCanvas.updateSampleMarker(-1, -1, params.targetColor)
                 renderCommittedImmediately()
                 updateUiChrome()
             }
@@ -115,15 +206,27 @@ class CustomBgRemoverActivity : AppCompatActivity() {
             if (isCommitting) return@setOnClickListener
             val eng = engine ?: return@setOnClickListener
             previewRenderJob?.cancel()
+            isRefiningCommittedRule = false
+            activeRuleId = null
+            activeRuleBaselineAlpha = null
+            committedRules.clear()
             eng.resetAll()
             sampledTransparentOnly = false
             params = BgRemoverParams(
+                tolerance = 24f,
+                threshold = 45f,
+                feather = 18f,
+                edgeSmooth = 25f,
+                edgeRefinement = 20f,
+                opacity = 100f,
                 contiguousMode = params.contiguousMode,
-                globalColorMode = params.globalColorMode
+                globalColorMode = params.globalColorMode,
+                softRemoval = params.softRemoval
             )
             syncSlidersFromParams()
             binding.bgRemoverCanvas.updateSampleMarker(-1, -1, Color.WHITE)
             renderCommittedImmediately()
+            refreshRemovedColorChips()
             updateUiChrome()
         }
         binding.btnBgRemApply.setOnClickListener {
@@ -146,6 +249,11 @@ class CustomBgRemoverActivity : AppCompatActivity() {
         binding.bgRemoverCanvas.onPixelSampled = { px, py, commit ->
             val eng = engine
             if (eng != null && !isCommitting) {
+                finalizeRefinedRuleIfOpen()
+                if (activeRuleId != null) {
+                    activeRuleId = null
+                    activeRuleBaselineAlpha = null
+                }
                 val color = eng.sampleColorAt(px, py)
                 val alphaAtTap = eng.currentAlphaAt(px, py)
                 sampledTransparentOnly = alphaAtTap <= 4 && params.contiguousMode && !params.globalColorMode
@@ -165,12 +273,23 @@ class CustomBgRemoverActivity : AppCompatActivity() {
             val eng = engine
             if (eng != null && !isCommitting) {
                 previewRenderJob?.cancel()
-                if (params.hasSelectedColor) {
-                    eng.commitColorRemoval(params)
-                    sampledTransparentOnly = false
-                    params = params.copy(hasSelectedColor = false)
-                    binding.bgRemoverCanvas.updateSampleMarker(-1, -1, params.targetColor)
+                if (isRefiningCommittedRule) {
+                    finalizeRefinedRuleIfOpen()
+                } else if (params.hasSelectedColor) {
+                    val preBaseline = eng.snapshotBaseAlpha()
+                    if (eng.commitColorRemoval(params)) {
+                        val rule = CommittedColorRule(params = params)
+                        committedRules.add(rule)
+                        activeRuleId = rule.id
+                        activeRuleBaselineAlpha = preBaseline
+                        refreshRemovedColorChips()
+                    }
                 }
+                sampledTransparentOnly = false
+                params = params.copy(hasSelectedColor = false)
+                activeRuleId = null
+                activeRuleBaselineAlpha = null
+                binding.bgRemoverCanvas.updateSampleMarker(-1, -1, params.targetColor)
                 eng.beginRestoreStroke()
             }
         }
@@ -206,6 +325,9 @@ class CustomBgRemoverActivity : AppCompatActivity() {
                 initialColor = initial,
                 titleRes = R.string.bg_rem_color_picker
             ) { chosen ->
+                finalizeRefinedRuleIfOpen()
+                activeRuleId = null
+                activeRuleBaselineAlpha = null
                 sampledTransparentOnly = false
                 params = params.copy(
                     sampledX = -1,
@@ -229,20 +351,43 @@ class CustomBgRemoverActivity : AppCompatActivity() {
                 return@setOnClickListener
             }
             val snapParams = params
+            val wasRefining = isRefiningCommittedRule
+            val existingRuleId = activeRuleId
+            val existingBaseline = activeRuleBaselineAlpha
             previewRenderJob?.cancel()
             isCommitting = true
             binding.btnRemoveSelectedColor.isEnabled = false
             lifecycleScope.launch {
                 try {
+                    var savedBaseline: ByteArray? = existingBaseline
                     val committed = withContext(previewDispatcher) {
-                        eng.commitColorRemoval(snapParams)
+                        if (wasRefining && existingBaseline != null && existingRuleId != null) {
+                            eng.replaceCommitFromBaseline(existingBaseline, snapParams)
+                            true
+                        } else {
+                            savedBaseline = eng.snapshotBaseAlpha()
+                            eng.commitColorRemoval(snapParams)
+                        }
                     }
                     if (isFinishing || isDestroyed) return@launch
                     if (committed) {
                         sampledTransparentOnly = false
-                        params = params.copy(hasSelectedColor = false, sampledX = -1, sampledY = -1)
+                        isRefiningCommittedRule = false
+                        if (wasRefining && existingRuleId != null) {
+                            val idx = committedRules.indexOfFirst { it.id == existingRuleId }
+                            if (idx >= 0) {
+                                committedRules[idx] = committedRules[idx].copy(params = snapParams)
+                            }
+                        } else {
+                            val rule = CommittedColorRule(params = snapParams)
+                            committedRules.add(rule)
+                            activeRuleId = rule.id
+                            activeRuleBaselineAlpha = savedBaseline
+                        }
+                        params = params.copy(hasSelectedColor = false)
                         binding.bgRemoverCanvas.updateSampleMarker(-1, -1, params.targetColor)
                         renderCommittedImmediately()
+                        refreshRemovedColorChips()
                         Snackbar.make(binding.root, R.string.bg_rem_color_removed_toast, Snackbar.LENGTH_SHORT).show()
                     } else if (sampledTransparentOnly) {
                         Snackbar.make(binding.root, R.string.bg_rem_transparent_area_hint, Snackbar.LENGTH_SHORT).show()
@@ -257,6 +402,7 @@ class CustomBgRemoverActivity : AppCompatActivity() {
         }
 
         binding.btnModeRestore.setOnClickListener {
+            finalizeRefinedRuleIfOpen()
             currentMode = BgRemoverInteractionMode.RESTORE
             binding.bgRemoverCanvas.interactionMode = currentMode
             updateUiChrome()
@@ -270,9 +416,9 @@ class CustomBgRemoverActivity : AppCompatActivity() {
 
         binding.btnModeContiguous.setOnClickListener {
             val nextContiguous = !params.contiguousMode
-            // Keep at least one mode active so color removal always produces expected behavior
             val nextGlobal = if (!nextContiguous && !params.globalColorMode) true else params.globalColorMode
             params = params.copy(contiguousMode = nextContiguous, globalColorMode = nextGlobal)
+            ensureActiveColorForAdjustment()
             val eng = engine
             sampledTransparentOnly = eng != null &&
                 params.hasSelectedColor &&
@@ -289,6 +435,7 @@ class CustomBgRemoverActivity : AppCompatActivity() {
             val nextGlobal = !params.globalColorMode
             val nextContiguous = if (!nextGlobal && !params.contiguousMode) true else params.contiguousMode
             params = params.copy(contiguousMode = nextContiguous, globalColorMode = nextGlobal)
+            ensureActiveColorForAdjustment()
             val eng = engine
             sampledTransparentOnly = eng != null &&
                 params.hasSelectedColor &&
@@ -300,44 +447,111 @@ class CustomBgRemoverActivity : AppCompatActivity() {
             updateUiChrome()
             scheduleLiveColorPreview(immediate = true)
         }
+
+        binding.btnModeSoftRemoval.setOnClickListener {
+            if (!params.softRemoval) {
+                params = params.copy(softRemoval = true)
+                ensureActiveColorForAdjustment()
+                updateUiChrome()
+                scheduleLiveColorPreview(immediate = true)
+            }
+        }
+
+        binding.btnModeHardRemoval.setOnClickListener {
+            if (params.softRemoval) {
+                params = params.copy(softRemoval = false)
+                ensureActiveColorForAdjustment()
+                updateUiChrome()
+                scheduleLiveColorPreview(immediate = true)
+            }
+        }
     }
 
     private fun setupSliders() {
         syncSlidersFromParams()
 
+        val colorSliders = listOf(
+            binding.sliderTolerance,
+            binding.sliderThreshold,
+            binding.sliderFeather,
+            binding.sliderEdgeSmooth,
+            binding.sliderEdgeRefinement,
+            binding.sliderOpacity,
+            binding.sliderBrushSize,
+            binding.sliderBrushHardness,
+            binding.sliderBrushFeather,
+            binding.sliderBrushOpacity
+        )
+        colorSliders.forEach { slider ->
+            slider.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+                override fun onStartTrackingTouch(slider: Slider) {
+                    binding.scrollBgRemSliders.requestDisallowInterceptTouchEvent(true)
+                }
+
+                override fun onStopTrackingTouch(slider: Slider) {
+                    binding.scrollBgRemSliders.requestDisallowInterceptTouchEvent(false)
+                }
+            })
+        }
+
         binding.sliderTolerance.addOnChangeListener { _, value, fromUser ->
             if (fromUser) {
                 params = params.copy(tolerance = value)
                 binding.tvToleranceVal.text = value.roundToInt().toString()
-                scheduleLiveColorPreview()
+                if (ensureActiveColorForAdjustment()) {
+                    updateUiChrome()
+                    scheduleLiveColorPreview()
+                }
             }
         }
         binding.sliderThreshold.addOnChangeListener { _, value, fromUser ->
             if (fromUser) {
                 params = params.copy(threshold = value)
                 binding.tvThresholdVal.text = getString(R.string.percent_format, value.roundToInt())
-                scheduleLiveColorPreview()
+                if (ensureActiveColorForAdjustment()) {
+                    updateUiChrome()
+                    scheduleLiveColorPreview()
+                }
             }
         }
         binding.sliderFeather.addOnChangeListener { _, value, fromUser ->
             if (fromUser) {
                 params = params.copy(feather = value)
                 binding.tvFeatherVal.text = value.roundToInt().toString()
-                scheduleLiveColorPreview()
+                if (ensureActiveColorForAdjustment()) {
+                    updateUiChrome()
+                    scheduleLiveColorPreview()
+                }
             }
         }
         binding.sliderEdgeSmooth.addOnChangeListener { _, value, fromUser ->
             if (fromUser) {
                 params = params.copy(edgeSmooth = value)
                 binding.tvEdgeSmoothVal.text = value.roundToInt().toString()
-                scheduleLiveColorPreview()
+                if (ensureActiveColorForAdjustment()) {
+                    updateUiChrome()
+                    scheduleLiveColorPreview()
+                }
+            }
+        }
+        binding.sliderEdgeRefinement.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) {
+                params = params.copy(edgeRefinement = value)
+                binding.tvEdgeRefinementVal.text = value.roundToInt().toString()
+                if (ensureActiveColorForAdjustment()) {
+                    updateUiChrome()
+                    scheduleLiveColorPreview()
+                }
             }
         }
         binding.sliderOpacity.addOnChangeListener { _, value, fromUser ->
             if (fromUser) {
                 params = params.copy(opacity = value)
                 binding.tvOpacityVal.text = getString(R.string.percent_format, value.roundToInt())
-                scheduleLiveColorPreview()
+                if (ensureActiveColorForAdjustment()) {
+                    updateUiChrome()
+                    scheduleLiveColorPreview()
+                }
             }
         }
 
@@ -360,6 +574,12 @@ class CustomBgRemoverActivity : AppCompatActivity() {
                 binding.tvBrushFeatherVal.text = getString(R.string.percent_format, value.roundToInt())
             }
         }
+        binding.sliderBrushOpacity.addOnChangeListener { _, value, fromUser ->
+            if (fromUser) {
+                brushParams = brushParams.copy(opacity = value)
+                binding.tvBrushOpacityVal.text = getString(R.string.percent_format, value.roundToInt())
+            }
+        }
     }
 
     private fun syncSlidersFromParams() {
@@ -371,6 +591,8 @@ class CustomBgRemoverActivity : AppCompatActivity() {
         binding.tvFeatherVal.text = params.feather.roundToInt().toString()
         binding.sliderEdgeSmooth.setSnappedValue(params.edgeSmooth)
         binding.tvEdgeSmoothVal.text = params.edgeSmooth.roundToInt().toString()
+        binding.sliderEdgeRefinement.setSnappedValue(params.edgeRefinement)
+        binding.tvEdgeRefinementVal.text = params.edgeRefinement.roundToInt().toString()
         binding.sliderOpacity.setSnappedValue(params.opacity)
         binding.tvOpacityVal.text = getString(R.string.percent_format, params.opacity.roundToInt())
 
@@ -381,6 +603,95 @@ class CustomBgRemoverActivity : AppCompatActivity() {
         binding.tvBrushHardnessVal.text = getString(R.string.percent_format, brushParams.hardness.roundToInt())
         binding.sliderBrushFeather.setSnappedValue(brushParams.feather)
         binding.tvBrushFeatherVal.text = getString(R.string.percent_format, brushParams.feather.roundToInt())
+        binding.sliderBrushOpacity.setSnappedValue(brushParams.opacity)
+        binding.tvBrushOpacityVal.text = getString(R.string.percent_format, brushParams.opacity.roundToInt())
+    }
+
+    private fun refreshRemovedColorChips() {
+        val container = binding.layoutRemovedColors
+        container.removeAllViews()
+        if (committedRules.isEmpty()) {
+            binding.hsvRemovedColors.visibility = View.GONE
+            return
+        }
+        binding.hsvRemovedColors.visibility = View.VISIBLE
+        val dp = resources.displayMetrics.density
+
+        val label = TextView(this).apply {
+            text = getString(R.string.bg_rem_removed_colors)
+            textSize = 11f
+            setTextColor(ContextCompat.getColor(this@CustomBgRemoverActivity, R.color.text_secondary))
+            setPadding(0, 0, (6 * dp).roundToInt(), 0)
+        }
+        container.addView(label)
+
+        committedRules.forEach { rule ->
+            val chip = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundResource(R.drawable.bg_pill_dark)
+                val padH = (8 * dp).roundToInt()
+                val padV = (4 * dp).roundToInt()
+                setPadding(padH, padV, padH, padV)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginEnd = (6 * dp).roundToInt()
+                }
+            }
+
+            val swatch = View(this).apply {
+                val sz = (12 * dp).roundToInt()
+                layoutParams = LinearLayout.LayoutParams(sz, sz).apply {
+                    marginEnd = (5 * dp).roundToInt()
+                }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(rule.params.targetColor)
+                    setStroke(1, ContextCompat.getColor(this@CustomBgRemoverActivity, R.color.border_hairline))
+                }
+            }
+            val hex = TextView(this).apply {
+                text = ColorStudioManager.formatHexColor(rule.params.targetColor, includeAlpha = false)
+                textSize = 11f
+                setTextColor(ContextCompat.getColor(this@CustomBgRemoverActivity, R.color.text_primary))
+            }
+            val removeBtn = TextView(this).apply {
+                text = " ×"
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(this@CustomBgRemoverActivity, R.color.accent_coral))
+                setPadding((4 * dp).roundToInt(), 0, 0, 0)
+                setOnClickListener {
+                    removeColorRule(rule.id)
+                }
+            }
+            chip.addView(swatch)
+            chip.addView(hex)
+            chip.addView(removeBtn)
+            container.addView(chip)
+        }
+    }
+
+    private fun removeColorRule(ruleId: String) {
+        val eng = engine ?: return
+        if (isCommitting) return
+        previewRenderJob?.cancel()
+        finalizeRefinedRuleIfOpen()
+        val removed = committedRules.removeAll { it.id == ruleId }
+        if (!removed) return
+        if (activeRuleId == ruleId) {
+            activeRuleId = null
+            activeRuleBaselineAlpha = null
+        }
+        eng.rebuildFromRules(committedRules.map { it.params }, pushUndo = true)
+        if (params.hasSelectedColor) {
+            scheduleLiveColorPreview(immediate = true)
+        } else {
+            renderCommittedImmediately()
+        }
+        refreshRemovedColorChips()
+        updateUiChrome()
     }
 
     private fun loadSourceBitmap() {
@@ -440,7 +751,7 @@ class CustomBgRemoverActivity : AppCompatActivity() {
         previewRenderJob?.cancel()
         previewRenderJob = lifecycleScope.launch {
             if (!immediate) {
-                delay(45L)
+                delay(35L)
             }
             val alpha = try {
                 withContext(previewDispatcher) {
@@ -478,9 +789,16 @@ class CustomBgRemoverActivity : AppCompatActivity() {
         binding.btnBgRemApply.isEnabled = false
         lifecycleScope.launch {
             val snapParams = params
+            val wasRefining = isRefiningCommittedRule
+            val existingRuleId = activeRuleId
+            val existingBaseline = activeRuleBaselineAlpha
             val outPath = withContext(Dispatchers.IO) {
                 if (snapParams.hasSelectedColor) {
-                    eng.commitColorRemoval(snapParams)
+                    if (wasRefining && existingBaseline != null && existingRuleId != null) {
+                        eng.replaceCommitFromBaseline(existingBaseline, snapParams)
+                    } else {
+                        eng.commitColorRemoval(snapParams)
+                    }
                 }
                 val outBmp = eng.buildOutputBitmap()
                 try {
@@ -525,6 +843,7 @@ class CustomBgRemoverActivity : AppCompatActivity() {
         binding.layoutColorRemovalSliders.visibility = if (isRestore) View.GONE else View.VISIBLE
         binding.layoutSelectionModeRow.visibility = if (isRestore) View.GONE else View.VISIBLE
         binding.layoutRestoreBrushSliders.visibility = if (isRestore) View.VISIBLE else View.GONE
+        binding.hsvRemovedColors.visibility = if (!isRestore && committedRules.isNotEmpty()) View.VISIBLE else View.GONE
 
         styleModeButton(binding.btnModeEyedropper, currentMode == BgRemoverInteractionMode.EYEDROPPER)
         styleModeButton(binding.btnModeRestore, currentMode == BgRemoverInteractionMode.RESTORE)
@@ -532,6 +851,8 @@ class CustomBgRemoverActivity : AppCompatActivity() {
 
         styleTogglePill(binding.btnModeContiguous, params.contiguousMode)
         styleTogglePill(binding.btnModeGlobalColor, params.globalColorMode)
+        styleTogglePill(binding.btnModeSoftRemoval, params.softRemoval)
+        styleTogglePill(binding.btnModeHardRemoval, !params.softRemoval)
 
         binding.btnRemoveSelectedColor.isEnabled = params.hasSelectedColor && !isRestore && !isCommitting
         binding.btnRemoveSelectedColor.alpha = if (params.hasSelectedColor && !isRestore && !isCommitting) 1f else 0.5f
@@ -547,6 +868,10 @@ class CustomBgRemoverActivity : AppCompatActivity() {
             currentMode == BgRemoverInteractionMode.RESTORE -> getString(R.string.bg_rem_restore_hint)
             currentMode == BgRemoverInteractionMode.ZOOM_PAN -> getString(R.string.bg_rem_zoom_hint)
             sampledTransparentOnly -> getString(R.string.bg_rem_transparent_area_hint)
+            isRefiningCommittedRule && params.hasSelectedColor -> getString(
+                R.string.bg_rem_refining_label,
+                ColorStudioManager.formatHexColor(params.targetColor, includeAlpha = false)
+            )
             params.hasSelectedColor -> getString(
                 R.string.bg_rem_sampled_label,
                 ColorStudioManager.formatHexColor(params.targetColor, includeAlpha = false)
@@ -562,7 +887,7 @@ class CustomBgRemoverActivity : AppCompatActivity() {
         button.iconTint = android.content.res.ColorStateList.valueOf(color)
     }
 
-    private fun styleTogglePill(view: android.widget.TextView, active: Boolean) {
+    private fun styleTogglePill(view: TextView, active: Boolean) {
         view.setBackgroundResource(if (active) R.drawable.bg_pill_coral else R.drawable.bg_pill_dark)
         view.setTextColor(ContextCompat.getColor(this, if (active) R.color.text_primary else R.color.text_secondary))
     }
@@ -610,3 +935,4 @@ class CustomBgRemoverActivity : AppCompatActivity() {
         }
     }
 }
+

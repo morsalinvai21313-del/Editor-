@@ -132,7 +132,7 @@ data class TextBackgroundStyle(
 )
 
 data class TextShadowStyle(
-    val enabled: Boolean = true,
+    val enabled: Boolean = false,
     val colorInt: Int = 0xAA000000.toInt(),
     val opacity: Float = 0.72f,
     val blurRadius: Float = 8f,

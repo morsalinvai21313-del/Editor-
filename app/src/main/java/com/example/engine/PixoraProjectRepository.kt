@@ -2031,7 +2031,7 @@ object PixoraProjectRepository {
                 shadowColor = bo.optInt("shadowColor", 0xAA000000.toInt()),
                 shadowBlur = bo.optDouble("shadowBlur", 10.0).toFloat()
             ),
-            shadow = deserializeShadow(o.optJSONObject("shadow"), defaultEnabled = true),
+            shadow = deserializeShadow(o.optJSONObject("shadow"), defaultEnabled = false),
             extrusion3d = deserialize3d(o.optJSONObject("extrusion3d")),
             emboss = if (eo == null) TextEmbossStyle() else TextEmbossStyle(
                 mode = enumOrDefault(eo.optString("mode"), TextEmbossMode.NONE),
