@@ -52,7 +52,7 @@ object ObjectTransformManager {
         val (rotHalfW, rotHalfH) = CanvasCoordinateMapper.computeRotatedAabbHalfNorm(
             widthRatio = info.widthRatio,
             heightRatio = info.heightRatio,
-            rotationDegrees = info.rotationDegrees,
+            rotationDegrees = if (info.isGroup) 0f else info.rotationDegrees,
             canvasWidth = cw,
             canvasHeight = ch
         )
@@ -249,8 +249,16 @@ object ObjectTransformManager {
     ): EditorSnapshot {
         if (!snapshot.constrainToCanvas) return snapshot
         var current = snapshot
+        val handledGroups = mutableSetOf<String>()
         snapshot.effectiveOverlayOrder().forEach { id ->
-            current = enforceCanvasBoundary(current, id, canvasWidth, canvasHeight)
+            val gid = current.getOverlayParentGroupId(id)
+            if (gid != null) {
+                if (handledGroups.add(gid)) {
+                    current = enforceCanvasBoundary(current, gid, canvasWidth, canvasHeight)
+                }
+            } else {
+                current = enforceCanvasBoundary(current, id, canvasWidth, canvasHeight)
+            }
         }
         return current
     }
@@ -266,11 +274,28 @@ object ObjectTransformManager {
         val ch = canvasHeight.coerceAtLeast(1)
 
         snapshot.findGroup(targetId)?.let { group ->
-            var updated = snapshot
-            snapshot.getGroupChildIds(group.id).forEach { cid ->
-                updated = enforceCanvasBoundary(updated, cid, cw, ch)
+            val info = getTransformInfo(snapshot, group.id, cw, ch) ?: return snapshot
+            val fitScale = CanvasCoordinateMapper.computeMaxFitScaleForCanvas(
+                widthRatio = info.widthRatio,
+                heightRatio = info.heightRatio,
+                rotationDegrees = 0f,
+                canvasWidth = cw,
+                canvasHeight = ch,
+                marginFraction = 0.996f
+            )
+            val scaledSnap = if (fitScale < 0.999f) {
+                scaleGroupChildrenDirect(snapshot, group.id, fitScale, info.x, info.y)
+            } else {
+                snapshot
             }
-            return updated
+            val updatedInfo = getTransformInfo(scaledSnap, group.id, cw, ch) ?: return scaledSnap
+            val (clampedX, clampedY) = clampPositionForCanvas(scaledSnap, group.id, updatedInfo.x, updatedInfo.y, cw, ch)
+            val dx = clampedX - updatedInfo.x
+            val dy = clampedY - updatedInfo.y
+            if (kotlin.math.abs(dx) < 1e-4f && kotlin.math.abs(dy) < 1e-4f) {
+                return scaledSnap
+            }
+            return shiftChildrenDirect(scaledSnap, scaledSnap.getGroupChildIds(group.id).toSet(), dx, dy)
         }
 
         val info = getTransformInfo(snapshot, targetId, cw, ch) ?: return snapshot
@@ -382,9 +407,10 @@ object ObjectTransformManager {
 
         snapshot.findGroup(targetId)?.let { group ->
             val info = getTransformInfo(snapshot, group.id, canvasWidth, canvasHeight) ?: return snapshot
-            val dx = clampedX - info.x
-            val dy = clampedY - info.y
-            return shiftChildren(snapshot, snapshot.getGroupChildIds(group.id).toSet(), dx, dy, canvasWidth, canvasHeight)
+            val clampedDx = clampedX - info.x
+            val clampedDy = clampedY - info.y
+            val shifted = shiftChildrenDirect(snapshot, snapshot.getGroupChildIds(group.id).toSet(), clampedDx, clampedDy)
+            return enforceCanvasBoundary(shifted, group.id, canvasWidth, canvasHeight)
         }
 
         val moved = snapshot.copy(
@@ -417,13 +443,13 @@ object ObjectTransformManager {
     ): EditorSnapshot {
         if (snapshot.getOverlayLockMode(targetId).blocksTransform()) return snapshot
         val aspectLocked = snapshot.isAspectLocked(targetId)
-        val fx = scaleFactorX.coerceIn(0.70f, 1.40f)
-        val fy = if (aspectLocked) fx else scaleFactorY.coerceIn(0.70f, 1.40f)
+        val fx = scaleFactorX.coerceIn(0.05f, 20f)
+        val fy = if (aspectLocked) fx else scaleFactorY.coerceIn(0.05f, 20f)
 
         snapshot.findGroup(targetId)?.let { group ->
             val info = getTransformInfo(snapshot, group.id, canvasWidth, canvasHeight) ?: return snapshot
             val childSet = snapshot.getGroupChildIds(group.id).toSet()
-            val factor = ((fx + fy) * 0.5f).coerceIn(0.75f, 1.35f)
+            val factor = ((fx + fy) * 0.5f).coerceIn(0.05f, 20f)
             val resizedGroup = snapshot.copy(
                 groups = snapshot.groups.map {
                     if (it.id == group.id) it.copy(scale = (it.scale * factor).coerceIn(0.25f, 4.0f)) else it
@@ -535,6 +561,10 @@ object ObjectTransformManager {
         } else {
             targetFx = fx ?: 1f
             targetFy = fy ?: 1f
+        }
+
+        if (info.isGroup) {
+            return resizeObjectByFactors(snapshot, targetId, targetFx, targetFy, canvasWidth, canvasHeight)
         }
 
         val updated = snapshot.copy(
@@ -713,15 +743,75 @@ object ObjectTransformManager {
         )
     }
 
-    private fun shiftChildren(
+    private fun scaleGroupChildrenDirect(
+        snapshot: EditorSnapshot,
+        groupId: String,
+        factor: Float,
+        pivotX: Float,
+        pivotY: Float
+    ): EditorSnapshot {
+        val f = factor.coerceIn(0.05f, 1.0f)
+        val childSet = snapshot.getGroupChildIds(groupId).toSet()
+        return snapshot.copy(
+            groups = snapshot.groups.map {
+                if (it.id == groupId) it.copy(scale = (it.scale * f).coerceIn(0.25f, 4.0f)) else it
+            },
+            textLayers = snapshot.textLayers.map {
+                if (it.id in childSet && !snapshot.getOverlayLockMode(it.id).blocksTransform()) {
+                    scaleText(it, f, f, aspectLocked = true).copy(
+                        x = (pivotX + (it.x - pivotX) * f).coerceIn(FREE_CENTER_MIN, FREE_CENTER_MAX),
+                        y = (pivotY + (it.y - pivotY) * f).coerceIn(FREE_CENTER_MIN, FREE_CENTER_MAX)
+                    )
+                } else it
+            },
+            shapeLayers = snapshot.shapeLayers.map {
+                if (it.id in childSet && !snapshot.getOverlayLockMode(it.id).blocksTransform()) {
+                    it.copy(
+                        x = (pivotX + (it.x - pivotX) * f).coerceIn(FREE_CENTER_MIN, FREE_CENTER_MAX),
+                        y = (pivotY + (it.y - pivotY) * f).coerceIn(FREE_CENTER_MIN, FREE_CENTER_MAX),
+                        widthRatio = (it.widthRatio * f).coerceIn(0.02f, 3.5f),
+                        heightRatio = (it.heightRatio * f).coerceIn(0.02f, 3.5f)
+                    )
+                } else it
+            },
+            stickerLayers = snapshot.stickerLayers.map {
+                if (it.id in childSet && !snapshot.getOverlayLockMode(it.id).blocksTransform()) {
+                    scaleSticker(it, f, f, aspectLocked = true).copy(
+                        x = (pivotX + (it.x - pivotX) * f).coerceIn(FREE_CENTER_MIN, FREE_CENTER_MAX),
+                        y = (pivotY + (it.y - pivotY) * f).coerceIn(FREE_CENTER_MIN, FREE_CENTER_MAX)
+                    )
+                } else it
+            },
+            imageOverlays = snapshot.imageOverlays.map {
+                if (it.id in childSet && !snapshot.getOverlayLockMode(it.id).blocksTransform()) {
+                    it.copy(
+                        x = (pivotX + (it.x - pivotX) * f).coerceIn(FREE_CENTER_MIN, FREE_CENTER_MAX),
+                        y = (pivotY + (it.y - pivotY) * f).coerceIn(FREE_CENTER_MIN, FREE_CENTER_MAX),
+                        widthRatio = (it.widthRatio * f).coerceIn(0.03f, 4.0f),
+                        heightRatio = (it.heightRatio * f).coerceIn(0.03f, 4.0f)
+                    )
+                } else it
+            },
+            mergedLayers = snapshot.mergedLayers.map {
+                if (it.id in childSet && !snapshot.getOverlayLockMode(it.id).blocksTransform()) {
+                    it.copy(
+                        x = (pivotX + (it.x - pivotX) * f).coerceIn(FREE_CENTER_MIN, FREE_CENTER_MAX),
+                        y = (pivotY + (it.y - pivotY) * f).coerceIn(FREE_CENTER_MIN, FREE_CENTER_MAX),
+                        widthRatio = (it.widthRatio * f).coerceIn(0.01f, 4.0f),
+                        heightRatio = (it.heightRatio * f).coerceIn(0.01f, 4.0f)
+                    )
+                } else it
+            }
+        )
+    }
+
+    private fun shiftChildrenDirect(
         snapshot: EditorSnapshot,
         childSet: Set<String>,
         dx: Float,
-        dy: Float,
-        canvasWidth: Int = 1080,
-        canvasHeight: Int = 1080
+        dy: Float
     ): EditorSnapshot {
-        val moved = snapshot.copy(
+        return snapshot.copy(
             textLayers = snapshot.textLayers.map {
                 if (it.id in childSet && !snapshot.getOverlayLockMode(it.id).blocksMove()) {
                     it.copy(x = (it.x + dx).coerceIn(FREE_CENTER_MIN, FREE_CENTER_MAX), y = (it.y + dy).coerceIn(FREE_CENTER_MIN, FREE_CENTER_MAX))
@@ -748,12 +838,6 @@ object ObjectTransformManager {
                 } else it
             }
         )
-        if (!moved.constrainToCanvas) return moved
-        var clamped = moved
-        childSet.forEach { cid ->
-            clamped = enforceCanvasBoundary(clamped, cid, canvasWidth, canvasHeight)
-        }
-        return clamped
     }
 
     private fun scaleText(t: TextOverlayLayer, fx: Float, fy: Float, aspectLocked: Boolean): TextOverlayLayer {

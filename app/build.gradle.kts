@@ -154,3 +154,18 @@ dependencies {
   // "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)
 }
+
+val apkDownloadDir = rootProject.layout.projectDirectory.dir("APK_DOWNLOAD")
+
+val copyDebugApkToDownload by
+    tasks.registering(Copy::class) {
+      description = "Copies the genuine debug APK to the root APK_DOWNLOAD directory."
+      group = "build"
+      from(layout.buildDirectory.dir("outputs/apk/debug")) { include("app-debug.apk") }
+      into(apkDownloadDir)
+    }
+
+tasks
+    .matching { it.name == "assembleDebug" || it.name == "packageDebug" }
+    .configureEach { finalizedBy(copyDebugApkToDownload) }
+

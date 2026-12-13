@@ -596,7 +596,8 @@ enum class EditorToolType(
     BACKGROUND(R.string.ed_tool_background, R.drawable.ic_background),
     LAYERS(R.string.ed_tool_layers, R.drawable.ic_layers),
     MORE(R.string.ed_tool_more, R.drawable.ic_more_horiz),
-    IMAGE_SHADOW(R.string.tool_ctx_shadow, R.drawable.ic_shadow)
+    IMAGE_SHADOW(R.string.tool_ctx_shadow, R.drawable.ic_shadow),
+    CUSTOM_BG_REMOVER(R.string.ed_tool_custom_bg_remover, R.drawable.ic_remove_bg)
 }
 
 enum class ExportFormat(val extension: String, val mimeType: String) {

@@ -104,6 +104,17 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
     private var pendingSafProjectName: String? = null
     private var activeToolbarMode: ToolbarContextMode? = null
     private var activeContextualActionId: ContextualToolActionId? = null
+    private var lastToolbarHash: Int = 0
+
+    private val customBgRemoverLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            activeContextualActionId = null
+            if (result.resultCode == RESULT_OK && result.data != null) {
+                val layerId = result.data?.getStringExtra(CustomBgRemoverActivity.EXTRA_LAYER_ID).orEmpty()
+                val outPath = result.data?.getStringExtra(CustomBgRemoverActivity.EXTRA_RESULT_IMAGE_PATH).orEmpty()
+                viewModel.applyCustomBgRemoverResult(layerId, outPath)
+            }
+        }
 
     private val pickMainPhotoLauncher =
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
@@ -474,15 +485,17 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         }
 
         binding.editorCanvas.onEmptyCanvasTapped = {
-            if (viewModel.uiState.value.selectedOverlayLayerId != null) {
+            val cur = viewModel.uiState.value
+            if (cur.activeTool == null && cur.selectedOverlayLayerId != null) {
                 viewModel.deselectOverlayLayer()
             }
         }
 
         binding.editorCanvas.onImageBoundsUpdated = { bounds ->
-            if (viewModel.uiState.value.activeTool == EditorToolType.CROP) {
+            val st = viewModel.uiState.value
+            if (st.activeTool == EditorToolType.CROP) {
                 val cropRect = viewModel.getDisplayCropRectForSelectedLayer()
-                binding.cropOverlay.setImageBounds(bounds, cropRect)
+                binding.cropOverlay.setImageBounds(bounds, cropRect, resolveCropAspectRatioFloat(st))
             }
             binding.overlayCanvas.updateImageBounds(bounds)
             binding.maskCanvas.updateImageBounds(bounds)
@@ -545,6 +558,9 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
 
         binding.cropOverlay.onCropChanged = { rect ->
             viewModel.updateCropRectFromDisplay(rect)
+        }
+        binding.cropOverlay.onTransformTouchEvent = { ev ->
+            binding.editorCanvas.onTouchEvent(ev)
         }
     }
 
@@ -610,6 +626,37 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                 showTextInputDialog(isEditing = cur.isNotEmpty(), forceNew = cur.isEmpty(), initial = cur)
                 return
             }
+            ContextualToolActionId.IMG_CUSTOM_BG_REMOVER -> {
+                if (state.activeTool != null) {
+                    viewModel.closeActiveToolPanel(commit = true)
+                }
+                val latestState = viewModel.uiState.value
+                val snap = latestState.workingSnapshot
+                val targetId = latestState.selectedOverlayLayerId?.takeIf {
+                    snap.findImageOverlay(it) != null || snap.findMergedLayer(it) != null
+                } ?: snap.effectiveOverlayOrder().asReversed().firstOrNull {
+                    snap.findImageOverlay(it) != null || snap.findMergedLayer(it) != null
+                }
+                if (targetId == null) {
+                    Snackbar.make(binding.root, R.string.bg_rem_select_image_layer, Snackbar.LENGTH_SHORT).show()
+                    return
+                }
+                if (snap.getOverlayLockMode(targetId).blocksEdit()) {
+                    Snackbar.make(binding.root, R.string.layer_edit_locked_toast, Snackbar.LENGTH_SHORT).show()
+                    return
+                }
+                val imgPath = snap.findImageOverlay(targetId)?.cachedImagePath
+                    ?: snap.findMergedLayer(targetId)?.bakedPngPath
+                if (imgPath.isNullOrBlank() || !File(imgPath).exists()) {
+                    Snackbar.make(binding.root, R.string.bg_rem_error_load, Snackbar.LENGTH_SHORT).show()
+                    return
+                }
+                activeContextualActionId = item.id
+                customBgRemoverLauncher.launch(
+                    CustomBgRemoverActivity.createIntent(this, targetId, imgPath)
+                )
+                return
+            }
             else -> Unit
         }
 
@@ -666,7 +713,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                 }
                 else -> ratio.ratio
             }
-            binding.cropOverlay.setAspectRatio(resolvedRatio)
+            binding.cropOverlay.setAspectRatio(resolvedRatio, emitChange = false)
         }
         p.rvCropRatios.layoutManager =
             LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
@@ -1176,9 +1223,10 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         binding.btnExport.alpha = if (state.hasImage) 1f else 0.5f
 
         val isCropMode = state.activeTool == EditorToolType.CROP && !state.isComparingBefore
+        val hasCropPreview = isCropMode && state.cropPreviewBitmap != null && !state.cropPreviewBitmap.isRecycled
         val displayBitmap = when {
             state.isComparingBefore -> state.originalPreviewBitmap
-            isCropMode -> state.cropPreviewBitmap ?: state.renderedBitmap
+            hasCropPreview -> state.cropPreviewBitmap
             else -> state.renderedBitmap
         }
         binding.tvBeforeAfterBadge.visibility =
@@ -1194,15 +1242,15 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         } else {
             state.isTransparentCanvas
         }
-        binding.editorCanvas.gesturesEnabled = !isCropMode
+        binding.editorCanvas.gesturesEnabled = true
         binding.editorCanvas.showTransparentCheckerboard = showCheckerboard && !isCropMode
         binding.editorCanvas.drawCanvasFrame = state.isBlankProject && !isCropMode
 
         if (displayBitmap != null && !displayBitmap.isRecycled) {
-            val enteringCrop = isCropMode && !lastLoadedCropToolState
+            val enteringCrop = hasCropPreview && !lastLoadedCropToolState
             val exitingCrop = !isCropMode && lastLoadedCropToolState
-            val origW = if (isCropMode) displayBitmap.width else state.originalWidth
-            val origH = if (isCropMode) displayBitmap.height else state.originalHeight
+            val origW = if (hasCropPreview) displayBitmap.width else state.originalWidth
+            val origH = if (hasCropPreview) displayBitmap.height else state.originalHeight
             binding.editorCanvas.setBitmap(
                 newBitmap = displayBitmap,
                 origW = origW,
@@ -1219,7 +1267,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
 
         val hasOverlays = snapshotForDisplay.hasOverlays()
         val isVectorDrawing = state.vectorToolMode != VectorToolMode.NONE
-        if (state.hasImage && (hasOverlays || state.isEyedropperActive || isVectorDrawing) && !isCropMode) {
+        if (state.hasImage && (hasOverlays || state.isEyedropperActive || isVectorDrawing) && !hasCropPreview) {
             binding.overlayCanvas.visibility = View.VISIBLE
             val showSelection = !state.isComparingBefore && (
                 state.activeTool == EditorToolType.TEXT ||
@@ -1282,16 +1330,20 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
             binding.maskCanvas.visibility = View.GONE
         }
 
-        if (isCropMode && state.hasImage) {
+        if (hasCropPreview && state.hasImage) {
             binding.cropOverlay.visibility = View.VISIBLE
             if (bounds.width() > 0f) {
                 val cropRect = viewModel.getDisplayCropRectForSelectedLayer()
-                binding.cropOverlay.setImageBounds(bounds, cropRect)
+                binding.cropOverlay.setImageBounds(
+                    bounds = bounds,
+                    normalizedCrop = cropRect,
+                    targetAspectRatio = resolveCropAspectRatioFloat(state)
+                )
             }
         } else {
             binding.cropOverlay.visibility = View.GONE
         }
-        lastLoadedCropToolState = isCropMode
+        lastLoadedCropToolState = hasCropPreview
 
         val resolvedToolbar = state.resolvedContextualToolbar()
         val modeChanged = activeToolbarMode != resolvedToolbar.contextMode
@@ -1299,11 +1351,17 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         if (state.activeTool == null) {
             activeContextualActionId = null
         }
-        toolAdapter.submitContext(
-            newItems = resolvedToolbar.items,
-            actionId = activeContextualActionId,
-            editorTool = state.activeTool
-        )
+        val toolbarHash = resolvedToolbar.contextMode.hashCode() * 31 +
+            (activeContextualActionId?.hashCode() ?: 0) * 17 +
+            (state.activeTool?.hashCode() ?: 0)
+        if (toolbarHash != lastToolbarHash || modeChanged) {
+            lastToolbarHash = toolbarHash
+            toolAdapter.submitContext(
+                newItems = resolvedToolbar.items,
+                actionId = activeContextualActionId,
+                editorTool = state.activeTool
+            )
+        }
         if (modeChanged) {
             binding.rvEditorTools.scrollToPosition(0)
         }
@@ -1496,6 +1554,19 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
             }
         } finally {
             suppressSliderCallbacks = false
+        }
+    }
+
+    private fun resolveCropAspectRatioFloat(state: EditorUiState): Float? {
+        return when (val ratio = state.workingSnapshot.transform.aspectRatio) {
+            CropAspectRatio.FREE -> null
+            CropAspectRatio.ORIGINAL -> {
+                val bmp = state.cropPreviewBitmap ?: state.renderedBitmap
+                if (bmp != null && !bmp.isRecycled && bmp.height > 0) {
+                    bmp.width.toFloat() / bmp.height.toFloat()
+                } else null
+            }
+            else -> ratio.ratio
         }
     }
 

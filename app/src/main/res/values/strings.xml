@@ -1142,4 +1142,36 @@
     <string name="image_shadow_no_selection">Select an image layer to configure shadow.</string>
     <string name="sticker_replace_banner">Tap any sticker or import to replace selected sticker</string>
     <string name="sticker_replaced_msg">Sticker replaced</string>
+
+    <!-- Update 6.0: Remove BG -->
+    <string name="ed_tool_custom_bg_remover">Remove BG</string>
+    <string name="bg_rem_title">Remove BG</string>
+    <string name="bg_rem_color_picker">Color Picker</string>
+    <string name="bg_rem_eyedropper">Eyedropper</string>
+    <string name="bg_rem_remove_color">Remove Color</string>
+    <string name="bg_rem_restore">Restore</string>
+    <string name="bg_rem_zoom_pan">Zoom/Pan</string>
+    <string name="bg_rem_tolerance">Tolerance</string>
+    <string name="bg_rem_threshold">Threshold</string>
+    <string name="bg_rem_feather">Feather</string>
+    <string name="bg_rem_edge_smooth">Edge Smooth</string>
+    <string name="bg_rem_opacity">Opacity</string>
+    <string name="bg_rem_contiguous">Contiguous</string>
+    <string name="bg_rem_global_color">Global Color</string>
+    <string name="bg_rem_brush_size">Brush Size</string>
+    <string name="bg_rem_hardness">Hardness</string>
+    <string name="bg_rem_tap_sample_hint">Tap image to sample background color, then adjust or tap Remove</string>
+    <string name="bg_rem_transparent_area_hint">Area already transparent — tap a color or turn on Global Color</string>
+    <string name="bg_rem_restore_hint">Drag on image to restore erased pixels</string>
+    <string name="bg_rem_zoom_hint">Pinch or drag to zoom &amp; pan preview</string>
+    <string name="bg_rem_sampled_label">Sampled: %1$s</string>
+    <string name="bg_rem_color_removed_toast">Color removed — tap again to remove another color or Apply</string>
+    <string name="bg_rem_error_load">Unable to load selected image layer.</string>
+    <string name="bg_rem_error_no_color">Tap the image or pick a color first.</string>
+    <string name="bg_rem_select_image_layer">Select an unlocked image layer first.</string>
+    <string name="cd_bg_rem_undo">Undo background removal step</string>
+    <string name="cd_bg_rem_redo">Redo background removal step</string>
+    <string name="cd_bg_rem_reset">Reset background remover edits</string>
+    <string name="cd_bg_rem_cancel">Cancel background removal</string>
+    <string name="cd_bg_rem_apply">Apply background removal to layer</string>
 </resources>

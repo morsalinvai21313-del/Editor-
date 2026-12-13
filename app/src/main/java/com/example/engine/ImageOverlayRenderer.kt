@@ -62,13 +62,27 @@ object ImageOverlayRenderer {
             if (value.bitmap.isRecycled) 0 else value.bitmap.byteCount
     }
 
+    private val alphaMaskCache = object : LruCache<String, Bitmap>(4 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = if (value.isRecycled) 0 else value.byteCount
+    }
+
     fun peekCachedRawBitmap(path: String): Bitmap? =
         if (path.isBlank()) null else bitmapLayerCache.get(path)?.takeIf { !it.isRecycled }
+
+    fun evictPathCache(path: String) {
+        if (path.isBlank()) return
+        bitmapLayerCache.remove(path)
+        processedBitmapCache.snapshot().keys
+            .filter { it.startsWith("$path|") }
+            .forEach { processedBitmapCache.remove(it) }
+        overlayFxCache.evictAll()
+    }
 
     fun clearCache() {
         bitmapLayerCache.evictAll()
         processedBitmapCache.evictAll()
         overlayFxCache.evictAll()
+        alphaMaskCache.evictAll()
         StickerRenderer.clearCache()
     }
 
@@ -458,6 +472,76 @@ object ImageOverlayRenderer {
         return if (union.isEmpty) null else union
     }
 
+    fun computeGroupOrientedHitBox(
+        snapshot: EditorSnapshot,
+        groupId: String,
+        hitBoxes: List<OverlayHitBox>
+    ): OverlayHitBox? {
+        val group = snapshot.findGroup(groupId) ?: return null
+        val childIds = snapshot.getGroupChildIds(groupId).toSet()
+        if (childIds.isEmpty()) return null
+        val childBoxes = hitBoxes.filter { it.layerId in childIds && !it.bounds.isEmpty }
+        if (childBoxes.isEmpty()) return null
+
+        val rotDeg = group.rotationDegrees
+        if (kotlin.math.abs(rotDeg) < 0.01f) {
+            val union = RectF()
+            childBoxes.forEach { union.union(it.bounds) }
+            return if (union.isEmpty) null else OverlayHitBox(layerId = groupId, bounds = union)
+        }
+
+        val negRad = -rotDeg * (PI / 180.0)
+        val cNeg = cos(negRad).toFloat()
+        val sNeg = sin(negRad).toFloat()
+        var minX = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+
+        childBoxes.forEach { box ->
+            val corners = floatArrayOf(
+                box.centerX - box.halfWidth, box.centerY - box.halfHeight,
+                box.centerX + box.halfWidth, box.centerY - box.halfHeight,
+                box.centerX + box.halfWidth, box.centerY + box.halfHeight,
+                box.centerX - box.halfWidth, box.centerY + box.halfHeight
+            )
+            val childRad = box.rotationDegrees * (PI / 180.0)
+            val cc = cos(childRad).toFloat()
+            val sc = sin(childRad).toFloat()
+            for (i in 0 until 4) {
+                val dx = corners[i * 2] - box.centerX
+                val dy = corners[i * 2 + 1] - box.centerY
+                val sx = box.centerX + dx * cc - dy * sc
+                val sy = box.centerY + dx * sc + dy * cc
+                val lx = sx * cNeg - sy * sNeg
+                val ly = sx * sNeg + sy * cNeg
+                if (lx < minX) minX = lx
+                if (lx > maxX) maxX = lx
+                if (ly < minY) minY = ly
+                if (ly > maxY) maxY = ly
+            }
+        }
+        if (!minX.isFinite() || !maxX.isFinite()) return null
+        val localCx = (minX + maxX) * 0.5f
+        val localCy = (minY + maxY) * 0.5f
+        val posRad = rotDeg * (PI / 180.0)
+        val cPos = cos(posRad).toFloat()
+        val sPos = sin(posRad).toFloat()
+        val screenCx = localCx * cPos - localCy * sPos
+        val screenCy = localCx * sPos + localCy * cPos
+        val halfW = ((maxX - minX) * 0.5f).coerceAtLeast(1f)
+        val halfH = ((maxY - minY) * 0.5f).coerceAtLeast(1f)
+        return OverlayHitBox(
+            layerId = groupId,
+            bounds = RectF(screenCx - halfW, screenCy - halfH, screenCx + halfW, screenCy + halfH),
+            centerX = screenCx,
+            centerY = screenCy,
+            halfWidth = halfW,
+            halfHeight = halfH,
+            rotationDegrees = rotDeg
+        )
+    }
+
     fun renderSingleLayerToBitmap(
         context: Context,
         snapshot: EditorSnapshot,
@@ -658,13 +742,15 @@ object ImageOverlayRenderer {
             alpha = shadowAlpha
             maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
         }
-        val alphaMask = runCatching { bitmap.extractAlpha() }.getOrNull()
-        if (alphaMask != null) {
-            try {
-                canvas.drawBitmap(alphaMask, null, sDst, shadowPaint)
-            } finally {
-                if (!alphaMask.isRecycled) alphaMask.recycle()
+        val maskKey = "${System.identityHashCode(bitmap)}_${bitmap.width}x${bitmap.height}_${bitmap.generationId}"
+        val alphaMask = alphaMaskCache.get(maskKey)?.takeIf { !it.isRecycled }
+            ?: runCatching { bitmap.extractAlpha() }.getOrNull()?.also { mask ->
+                if (!mask.isRecycled && mask.byteCount <= 2 * 1024 * 1024) {
+                    alphaMaskCache.put(maskKey, mask)
+                }
             }
+        if (alphaMask != null && !alphaMask.isRecycled) {
+            canvas.drawBitmap(alphaMask, null, sDst, shadowPaint)
         } else {
             canvas.drawRect(sDst, shadowPaint)
         }
@@ -744,12 +830,21 @@ object ImageOverlayRenderer {
         while (max(bounds.outWidth, bounds.outHeight) / sample > maxSideCap) {
             sample *= 2
         }
-        val opts = BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
+        var decoded: Bitmap? = null
+        repeat(3) {
+            try {
+                val opts = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                decoded = BitmapFactory.decodeFile(path, opts)
+                if (decoded != null) return@repeat
+            } catch (_: OutOfMemoryError) {
+                sample *= 2
+            }
         }
-        return runCatching { BitmapFactory.decodeFile(path, opts) }.getOrNull()?.also {
-            if (usePreviewCache) {
+        return decoded?.also {
+            if (usePreviewCache && !it.isRecycled) {
                 bitmapLayerCache.put(path, it)
             }
         }

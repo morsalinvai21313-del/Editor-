@@ -154,6 +154,18 @@ class EditorCanvasView @JvmOverloads constructor(
 
     fun setBitmap(newBitmap: Bitmap?, origW: Int = 0, origH: Int = 0, resetTransform: Boolean = false) {
         val currentBmp = bitmap
+        val prevOrigW = originalWidth
+        val prevOrigH = originalHeight
+        if (origW > 0 && origH > 0) {
+            originalWidth = origW
+            originalHeight = origH
+        }
+        val origDimsUnchanged = prevOrigW == originalWidth && prevOrigH == originalHeight
+        if (!resetTransform && currentBmp === newBitmap && origDimsUnchanged &&
+            (currentBmp == null || !currentBmp.isRecycled)
+        ) {
+            return
+        }
         val sizeChanged = currentBmp == null ||
             currentBmp.isRecycled ||
             newBitmap == null ||
@@ -161,10 +173,6 @@ class EditorCanvasView @JvmOverloads constructor(
             currentBmp.width != newBitmap.width ||
             currentBmp.height != newBitmap.height
         bitmap = newBitmap
-        if (origW > 0 && origH > 0) {
-            originalWidth = origW
-            originalHeight = origH
-        }
         if (resetTransform || sizeChanged) {
             recomputeFitScale()
             currentZoomFactor = 1f

@@ -91,6 +91,21 @@ class LayerAdapter(
         val isOverlayOrGroup = isOverlayOrGroupItem(item)
         val overlays = layers.filter { isDraggableOverlay(it) }
         val overlayIndex = overlays.indexOfFirst { it.id == item.id }
+        val topLevelItems = layers.filter {
+            (isDraggableOverlay(it) && it.parentGroupId == null) || it is EditorLayerItem.GroupLayer
+        }
+        val topLevelIndex = topLevelItems.indexOfFirst { it.id == item.id }
+
+        val canMoveUp = when {
+            item is EditorLayerItem.GroupLayer -> topLevelIndex > 0
+            isOverlay -> overlayIndex > 0
+            else -> false
+        }
+        val canMoveDown = when {
+            item is EditorLayerItem.GroupLayer -> topLevelIndex in 0 until (topLevelItems.size - 1)
+            isOverlay -> overlayIndex in 0 until (overlays.size - 1)
+            else -> false
+        }
 
         val hasActionsOrDelete = isOverlayOrGroup || item is EditorLayerItem.BackgroundLayer
         holder.bind(
@@ -100,8 +115,8 @@ class LayerAdapter(
             isDraggable = isOverlay,
             isOverlayOrGroup = isOverlayOrGroup,
             hasActions = hasActionsOrDelete,
-            canMoveUp = isOverlay && overlayIndex > 0,
-            canMoveDown = isOverlay && overlayIndex in 0 until (overlays.size - 1),
+            canMoveUp = canMoveUp,
+            canMoveDown = canMoveDown,
             canDelete = hasActionsOrDelete
         )
     }

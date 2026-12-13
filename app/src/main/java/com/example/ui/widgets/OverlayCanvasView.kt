@@ -205,8 +205,10 @@ class OverlayCanvasView @JvmOverloads constructor(
     private var gestureResized = false
     private var resizeStartWidthPx = 0f
     private var resizeStartHeightPx = 0f
+    private var resizeStartGroupScale = 0f
     private var gesturePinched = false
     private var pinchStartWidthPx = 0f
+    private var pinchStartGroupScale = 0f
     private var pinchStartRotationDeg = 0f
 
     var onLayerSelected: ((String) -> Unit)? = null
@@ -239,9 +241,27 @@ class OverlayCanvasView @JvmOverloads constructor(
         activeVectorSubpathIndex: Int = 0,
         activeVectorPointIndex: Int? = null
     ) {
+        val effW = documentWidth.coerceAtLeast(1)
+        val effH = documentHeight.coerceAtLeast(1)
+        val sameBounds = imageRect == bounds
+        val sameSnapshot = hasPendingGestureChanges && activeLayerId != null || snapshot == newSnapshot
+        if (sameBounds &&
+            sameSnapshot &&
+            selectedLayerId == selectedId &&
+            showSelectionOutline == showSelection &&
+            eyedropperActive == isEyedropper &&
+            sampleSourceBitmap === bitmapForSampling &&
+            docWidth == effW &&
+            docHeight == effH &&
+            vectorToolMode == activeVectorToolMode &&
+            selectedVectorSubpathIdx == activeVectorSubpathIndex &&
+            selectedVectorPointIdx == activeVectorPointIndex
+        ) {
+            return
+        }
         imageRect.set(bounds)
-        docWidth = documentWidth.coerceAtLeast(1)
-        docHeight = documentHeight.coerceAtLeast(1)
+        docWidth = effW
+        docHeight = effH
         if (!hasPendingGestureChanges || activeLayerId == null) {
             snapshot = newSnapshot
         }
@@ -267,8 +287,7 @@ class OverlayCanvasView @JvmOverloads constructor(
     private fun resolveSelectionHitBox(targetId: String?): OverlayHitBox? {
         if (targetId == null) return null
         if (snapshot.findGroup(targetId) != null) {
-            val union = ImageOverlayRenderer.computeGroupUnionBox(snapshot, targetId, hitBoxes) ?: return null
-            return OverlayHitBox(layerId = targetId, bounds = union)
+            return ImageOverlayRenderer.computeGroupOrientedHitBox(snapshot, targetId, hitBoxes)
         }
         return hitBoxes.firstOrNull { it.layerId == targetId }
     }
@@ -597,7 +616,8 @@ class OverlayCanvasView @JvmOverloads constructor(
                 } ?: return false
 
                 val parentGroupId = snapshot.getOverlayParentGroupId(hit.layerId)
-                val targetId = if (parentGroupId != null && selectedLayerId == parentGroupId) {
+                val selectedParentGroupId = selectedLayerId?.let { snapshot.getOverlayParentGroupId(it) }
+                val targetId = if (parentGroupId != null && selectedParentGroupId != parentGroupId) {
                     parentGroupId
                 } else {
                     hit.layerId
@@ -823,11 +843,13 @@ class OverlayCanvasView @JvmOverloads constructor(
         val info = ObjectTransformManager.getTransformInfo(snapshot, layerId, docWidth, docHeight)
         resizeStartWidthPx = info?.widthRatio ?: 0f
         resizeStartHeightPx = info?.heightRatio ?: 0f
+        resizeStartGroupScale = if (info?.isGroup == true) info.scale else 0f
     }
 
     private fun capturePinchStart(layerId: String) {
         val info = ObjectTransformManager.getTransformInfo(snapshot, layerId, docWidth, docHeight)
         pinchStartWidthPx = info?.widthRatio ?: 0f
+        pinchStartGroupScale = if (info?.isGroup == true) info.scale else 0f
         pinchStartRotationDeg = info?.rotationDegrees ?: 0f
     }
 
@@ -843,10 +865,15 @@ class OverlayCanvasView @JvmOverloads constructor(
         if (gestureResized) {
             gestureResized = false
             val endInfo = ObjectTransformManager.getTransformInfo(snapshot, layerId, docWidth, docHeight)
-            if (endInfo != null && resizeStartWidthPx > 0.0001f && resizeStartHeightPx > 0.0001f) {
-                val fx = (endInfo.widthRatio / resizeStartWidthPx).coerceIn(0.05f, 20f)
-                val fy = (endInfo.heightRatio / resizeStartHeightPx).coerceIn(0.05f, 20f)
-                onLayerResized?.invoke(layerId, fx, fy)
+            if (endInfo != null) {
+                if (endInfo.isGroup && resizeStartGroupScale > 0.0001f) {
+                    val sf = (endInfo.scale / resizeStartGroupScale).coerceIn(0.05f, 20f)
+                    onLayerResized?.invoke(layerId, sf, sf)
+                } else if (resizeStartWidthPx > 0.0001f && resizeStartHeightPx > 0.0001f) {
+                    val fx = (endInfo.widthRatio / resizeStartWidthPx).coerceIn(0.05f, 20f)
+                    val fy = (endInfo.heightRatio / resizeStartHeightPx).coerceIn(0.05f, 20f)
+                    onLayerResized?.invoke(layerId, fx, fy)
+                }
             }
         }
         hasPendingGestureChanges = gesturePinched
@@ -856,8 +883,14 @@ class OverlayCanvasView @JvmOverloads constructor(
         if (gesturePinched) {
             gesturePinched = false
             val endInfo = ObjectTransformManager.getTransformInfo(snapshot, layerId, docWidth, docHeight)
-            if (endInfo != null && pinchStartWidthPx > 0.0001f) {
-                val sf = (endInfo.widthRatio / pinchStartWidthPx).coerceIn(0.05f, 20f)
+            if (endInfo != null) {
+                val sf = if (endInfo.isGroup && pinchStartGroupScale > 0.0001f) {
+                    (endInfo.scale / pinchStartGroupScale).coerceIn(0.05f, 20f)
+                } else if (pinchStartWidthPx > 0.0001f) {
+                    (endInfo.widthRatio / pinchStartWidthPx).coerceIn(0.05f, 20f)
+                } else {
+                    1f
+                }
                 var dRot = endInfo.rotationDegrees - pinchStartRotationDeg
                 if (dRot > 180f) dRot -= 360f
                 if (dRot < -180f) dRot += 360f
@@ -875,7 +908,9 @@ class OverlayCanvasView @JvmOverloads constructor(
         gesturePinched = false
         resizeStartWidthPx = 0f
         resizeStartHeightPx = 0f
+        resizeStartGroupScale = 0f
         pinchStartWidthPx = 0f
+        pinchStartGroupScale = 0f
         pinchStartRotationDeg = 0f
     }
 

@@ -1,0 +1,665 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootCustomBgRemover"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_primary"
+    android:orientation="vertical">
+
+    <!-- Top Action Toolbar -->
+    <LinearLayout
+        android:id="@+id/topBarBgRemover"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/surface_nav"
+        android:gravity="center_vertical"
+        android:minHeight="56dp"
+        android:orientation="horizontal"
+        android:paddingStart="4dp"
+        android:paddingEnd="8dp">
+
+        <ImageButton
+            android:id="@+id/btnBgRemCancel"
+            style="@style/Pixora.Icon.HeaderButton"
+            android:contentDescription="@string/cd_bg_rem_cancel"
+            android:src="@drawable/ic_close"
+            app:tint="@color/text_primary" />
+
+        <TextView
+            android:id="@+id/tvBgRemTitle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="@font/plus_jakarta_sans"
+            android:maxLines="1"
+            android:text="@string/bg_rem_title"
+            android:textColor="@color/text_primary"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/btnBgRemUndo"
+            style="@style/Pixora.Icon.EditorToolbarButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/cd_bg_rem_undo"
+            android:src="@drawable/ic_undo"
+            app:tint="@color/text_primary" />
+
+        <ImageButton
+            android:id="@+id/btnBgRemRedo"
+            style="@style/Pixora.Icon.EditorToolbarButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/cd_bg_rem_redo"
+            android:src="@drawable/ic_redo"
+            app:tint="@color/text_primary" />
+
+        <ImageButton
+            android:id="@+id/btnBgRemReset"
+            style="@style/Pixora.Icon.EditorToolbarButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:contentDescription="@string/cd_bg_rem_reset"
+            android:src="@drawable/ic_reset"
+            app:tint="@color/text_primary" />
+
+        <ImageButton
+            android:id="@+id/btnBgRemApply"
+            style="@style/Pixora.Icon.EditorToolbarButton"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="2dp"
+            android:background="@drawable/bg_pill_coral"
+            android:contentDescription="@string/cd_bg_rem_apply"
+            android:src="@drawable/ic_check"
+            app:tint="@color/text_on_accent" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/border_hairline" />
+
+    <!-- Main Interactive Preview Canvas -->
+    <FrameLayout
+        android:id="@+id/canvasStageBgRemover"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="@color/bg_canvas">
+
+        <com.example.ui.widgets.BgRemoverCanvasView
+            android:id="@+id/bgRemoverCanvas"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <!-- Sampled Color & Mode Status Pill -->
+        <LinearLayout
+            android:id="@+id/pillBgRemSampleInfo"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:layout_marginStart="12dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_pill_glass"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="10dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="6dp">
+
+            <View
+                android:id="@+id/viewSampledColorSwatch"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:background="@drawable/bg_icon_circle_dark" />
+
+            <TextView
+                android:id="@+id/tvBgRemStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:ellipsize="end"
+                android:fontFamily="@font/inter"
+                android:maxLines="1"
+                android:maxWidth="240dp"
+                android:text="@string/bg_rem_tap_sample_hint"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- Zoom Reset Badge -->
+        <TextView
+            android:id="@+id/tvBgRemZoomBadge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="10dp"
+            android:layout_marginEnd="12dp"
+            android:background="@drawable/bg_pill_glass"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="@font/inter"
+            android:gravity="center"
+            android:minHeight="32dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="@string/editor_zoom_fit"
+            android:textColor="@color/text_primary"
+            android:textSize="11sp" />
+
+        <ProgressBar
+            android:id="@+id/progressBgRemover"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_gravity="center"
+            android:indeterminateTint="@color/accent_coral"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <!-- Bottom Studio Panel -->
+    <LinearLayout
+        android:id="@+id/bottomControlsBgRemover"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_editor_panel"
+        android:orientation="vertical"
+        android:paddingStart="12dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="10dp">
+
+        <!-- Tool Selector Strip -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:overScrollMode="never"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnModeEyedropper"
+                    style="@style/Pixora.Button.SecondaryPill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="6dp"
+                    android:minHeight="40dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="@string/bg_rem_eyedropper"
+                    android:textSize="12sp"
+                    app:icon="@drawable/ic_eyedropper"
+                    app:iconSize="16dp"
+                    app:iconTint="@color/text_primary" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnOpenColorPicker"
+                    style="@style/Pixora.Button.SecondaryPill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="6dp"
+                    android:minHeight="40dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="@string/bg_rem_color_picker"
+                    android:textSize="12sp"
+                    app:icon="@drawable/ic_color_palette"
+                    app:iconSize="16dp"
+                    app:iconTint="@color/text_primary" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnRemoveSelectedColor"
+                    style="@style/Pixora.Button.PrimaryGradient"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="6dp"
+                    android:minHeight="40dp"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:text="@string/bg_rem_remove_color"
+                    android:textSize="12sp"
+                    app:icon="@drawable/ic_remove_bg"
+                    app:iconSize="16dp"
+                    app:iconTint="@color/text_on_accent" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnModeRestore"
+                    style="@style/Pixora.Button.SecondaryPill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="6dp"
+                    android:minHeight="40dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="@string/bg_rem_restore"
+                    android:textSize="12sp"
+                    app:icon="@drawable/ic_wand_spark"
+                    app:iconSize="16dp"
+                    app:iconTint="@color/text_primary" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnModeZoomPan"
+                    style="@style/Pixora.Button.SecondaryPill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:minHeight="40dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="@string/bg_rem_zoom_pan"
+                    android:textSize="12sp"
+                    app:icon="@drawable/ic_resize"
+                    app:iconSize="16dp"
+                    app:iconTint="@color/text_primary" />
+            </LinearLayout>
+        </HorizontalScrollView>
+
+        <!-- Contiguous / Global Color Mode Toggles -->
+        <LinearLayout
+            android:id="@+id/layoutSelectionModeRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/btnModeContiguous"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginEnd="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_pill_coral"
+                android:fontFamily="@font/inter"
+                android:gravity="center"
+                android:minHeight="36dp"
+                android:text="@string/bg_rem_contiguous"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnModeGlobalColor"
+                android:layout_width="0dp"
+                android:layout_height="36dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_pill_dark"
+                android:fontFamily="@font/inter"
+                android:gravity="center"
+                android:minHeight="36dp"
+                android:text="@string/bg_rem_global_color"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Sliders Area (Compact Scrollable) -->
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="176dp"
+            android:layout_marginTop="6dp"
+            android:overScrollMode="never">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <!-- Color Removal Sliders -->
+                <LinearLayout
+                    android:id="@+id/layoutColorRemovalSliders"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <!-- Tolerance -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="@font/inter"
+                            android:text="@string/bg_rem_tolerance"
+                            android:textColor="@color/text_primary"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/tvToleranceVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/inter"
+                            android:textColor="@color/accent_coral"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/sliderTolerance"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:stepSize="1.0"
+                        android:value="24.0"
+                        android:valueFrom="0.0"
+                        android:valueTo="100.0"
+                        app:haloColor="@color/ripple_coral"
+                        app:labelBehavior="gone"
+                        app:thumbColor="@color/text_primary"
+                        app:thumbRadius="7dp"
+                        app:trackColorActive="@color/accent_coral"
+                        app:trackColorInactive="@color/border_hairline"
+                        app:trackHeight="3dp" />
+
+                    <!-- Threshold -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="@font/inter"
+                            android:text="@string/bg_rem_threshold"
+                            android:textColor="@color/text_primary"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/tvThresholdVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/inter"
+                            android:textColor="@color/accent_coral"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/sliderThreshold"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:stepSize="1.0"
+                        android:value="45.0"
+                        android:valueFrom="0.0"
+                        android:valueTo="100.0"
+                        app:haloColor="@color/ripple_coral"
+                        app:labelBehavior="gone"
+                        app:thumbColor="@color/text_primary"
+                        app:thumbRadius="7dp"
+                        app:trackColorActive="@color/accent_coral"
+                        app:trackColorInactive="@color/border_hairline"
+                        app:trackHeight="3dp" />
+
+                    <!-- Feather -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="@font/inter"
+                            android:text="@string/bg_rem_feather"
+                            android:textColor="@color/text_primary"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/tvFeatherVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/inter"
+                            android:textColor="@color/accent_coral"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/sliderFeather"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:stepSize="1.0"
+                        android:value="18.0"
+                        android:valueFrom="0.0"
+                        android:valueTo="100.0"
+                        app:haloColor="@color/ripple_coral"
+                        app:labelBehavior="gone"
+                        app:thumbColor="@color/text_primary"
+                        app:thumbRadius="7dp"
+                        app:trackColorActive="@color/accent_coral"
+                        app:trackColorInactive="@color/border_hairline"
+                        app:trackHeight="3dp" />
+
+                    <!-- Edge Smooth -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="@font/inter"
+                            android:text="@string/bg_rem_edge_smooth"
+                            android:textColor="@color/text_primary"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/tvEdgeSmoothVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/inter"
+                            android:textColor="@color/accent_coral"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/sliderEdgeSmooth"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:stepSize="1.0"
+                        android:value="25.0"
+                        android:valueFrom="0.0"
+                        android:valueTo="100.0"
+                        app:haloColor="@color/ripple_coral"
+                        app:labelBehavior="gone"
+                        app:thumbColor="@color/text_primary"
+                        app:thumbRadius="7dp"
+                        app:trackColorActive="@color/accent_coral"
+                        app:trackColorInactive="@color/border_hairline"
+                        app:trackHeight="3dp" />
+
+                    <!-- Opacity -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="@font/inter"
+                            android:text="@string/bg_rem_opacity"
+                            android:textColor="@color/text_primary"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/tvOpacityVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/inter"
+                            android:textColor="@color/accent_coral"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/sliderOpacity"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:stepSize="1.0"
+                        android:value="100.0"
+                        android:valueFrom="0.0"
+                        android:valueTo="100.0"
+                        app:haloColor="@color/ripple_coral"
+                        app:labelBehavior="gone"
+                        app:thumbColor="@color/text_primary"
+                        app:thumbRadius="7dp"
+                        app:trackColorActive="@color/accent_coral"
+                        app:trackColorInactive="@color/border_hairline"
+                        app:trackHeight="3dp" />
+                </LinearLayout>
+
+                <!-- Restore Brush Sliders -->
+                <LinearLayout
+                    android:id="@+id/layoutRestoreBrushSliders"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <!-- Brush Size -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="@font/inter"
+                            android:text="@string/bg_rem_brush_size"
+                            android:textColor="@color/text_primary"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/tvBrushSizeVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/inter"
+                            android:textColor="@color/accent_coral"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/sliderBrushSize"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:stepSize="1.0"
+                        android:value="44.0"
+                        android:valueFrom="8.0"
+                        android:valueTo="180.0"
+                        app:haloColor="@color/ripple_coral"
+                        app:labelBehavior="gone"
+                        app:thumbColor="@color/text_primary"
+                        app:thumbRadius="7dp"
+                        app:trackColorActive="@color/accent_coral"
+                        app:trackColorInactive="@color/border_hairline"
+                        app:trackHeight="3dp" />
+
+                    <!-- Brush Hardness -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="@font/inter"
+                            android:text="@string/bg_rem_hardness"
+                            android:textColor="@color/text_primary"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/tvBrushHardnessVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/inter"
+                            android:textColor="@color/accent_coral"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/sliderBrushHardness"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:stepSize="1.0"
+                        android:value="75.0"
+                        android:valueFrom="5.0"
+                        android:valueTo="100.0"
+                        app:haloColor="@color/ripple_coral"
+                        app:labelBehavior="gone"
+                        app:thumbColor="@color/text_primary"
+                        app:thumbRadius="7dp"
+                        app:trackColorActive="@color/accent_coral"
+                        app:trackColorInactive="@color/border_hairline"
+                        app:trackHeight="3dp" />
+
+                    <!-- Brush Feather -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:fontFamily="@font/inter"
+                            android:text="@string/bg_rem_feather"
+                            android:textColor="@color/text_primary"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/tvBrushFeatherVal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/inter"
+                            android:textColor="@color/accent_coral"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <com.google.android.material.slider.Slider
+                        android:id="@+id/sliderBrushFeather"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:stepSize="1.0"
+                        android:value="25.0"
+                        android:valueFrom="0.0"
+                        android:valueTo="100.0"
+                        app:haloColor="@color/ripple_coral"
+                        app:labelBehavior="gone"
+                        app:thumbColor="@color/text_primary"
+                        app:thumbRadius="7dp"
+                        app:trackColorActive="@color/accent_coral"
+                        app:trackColorInactive="@color/border_hairline"
+                        app:trackHeight="3dp" />
+                </LinearLayout>
+            </FrameLayout>
+        </ScrollView>
+    </LinearLayout>
+
+</LinearLayout>

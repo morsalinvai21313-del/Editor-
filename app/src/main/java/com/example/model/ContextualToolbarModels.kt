@@ -36,6 +36,7 @@ enum class ContextualToolActionId {
     IMG_OPACITY,
     IMG_SHADOW,
     IMG_TRANSFORM,
+    IMG_CUSTOM_BG_REMOVER,
 
     // Text Selected
     TXT_NEW_TEXT,
@@ -124,6 +125,7 @@ object ContextualToolbarResolver {
         ContextualToolItem(ContextualToolActionId.IMG_OPACITY, R.string.tool_ctx_opacity, R.drawable.ic_opacity, EditorToolType.TRANSFORM),
         ContextualToolItem(ContextualToolActionId.IMG_SHADOW, R.string.tool_ctx_shadow, R.drawable.ic_shadow, EditorToolType.IMAGE_SHADOW),
         ContextualToolItem(ContextualToolActionId.IMG_TRANSFORM, R.string.ed_tool_transform, R.drawable.ic_crop, EditorToolType.TRANSFORM),
+        ContextualToolItem(ContextualToolActionId.IMG_CUSTOM_BG_REMOVER, R.string.ed_tool_custom_bg_remover, R.drawable.ic_remove_bg, EditorToolType.CUSTOM_BG_REMOVER),
         ContextualToolItem(ContextualToolActionId.COMMON_COPY, R.string.tool_ctx_copy, R.drawable.ic_duplicate),
         ContextualToolItem(ContextualToolActionId.COMMON_DELETE, R.string.tool_ctx_delete, R.drawable.ic_delete, isDestructive = true)
     )

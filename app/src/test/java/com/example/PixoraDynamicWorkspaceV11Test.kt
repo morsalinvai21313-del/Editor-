@@ -348,6 +348,7 @@ class PixoraDynamicWorkspaceV11Test {
                 ContextualToolActionId.IMG_OPACITY,
                 ContextualToolActionId.IMG_SHADOW,
                 ContextualToolActionId.IMG_TRANSFORM,
+                ContextualToolActionId.IMG_CUSTOM_BG_REMOVER,
                 ContextualToolActionId.COMMON_COPY,
                 ContextualToolActionId.COMMON_DELETE
             ),

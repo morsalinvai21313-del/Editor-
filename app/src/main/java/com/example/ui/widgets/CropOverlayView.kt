@@ -55,14 +55,40 @@ class CropOverlayView @JvmOverloads constructor(
     private var dragMode = DragMode.NONE
     private var lastX = 0f
     private var lastY = 0f
+    private var downTimeMs = 0L
+    private var downX = 0f
+    private var downY = 0f
+    private var delegatingToTransform = false
 
     var onCropChanged: ((NormalizedRect) -> Unit)? = null
+    var onTransformTouchEvent: ((MotionEvent) -> Boolean)? = null
 
-    fun setImageBounds(bounds: RectF, normalizedCrop: NormalizedRect = NormalizedRect()) {
-        val boundsUnchanged = imageBounds == bounds
-        if (dragMode != DragMode.NONE && boundsUnchanged) {
+    fun setImageBounds(
+        bounds: RectF,
+        normalizedCrop: NormalizedRect = NormalizedRect(),
+        targetAspectRatio: Float? = aspectRatio
+    ) {
+        val aspectChanged = aspectRatio != targetAspectRatio
+        aspectRatio = targetAspectRatio
+        val boundsChanged = abs(imageBounds.left - bounds.left) > 0.5f ||
+            abs(imageBounds.top - bounds.top) > 0.5f ||
+            abs(imageBounds.right - bounds.right) > 0.5f ||
+            abs(imageBounds.bottom - bounds.bottom) > 0.5f
+
+        if (dragMode != DragMode.NONE && !boundsChanged) {
             return
         }
+        val curNorm = if (imageBounds.width() > 0f && imageBounds.height() > 0f) getNormalizedCrop() else null
+        val cropChangedExternally = curNorm == null ||
+            abs(curNorm.left - normalizedCrop.left) > 0.004f ||
+            abs(curNorm.top - normalizedCrop.top) > 0.004f ||
+            abs(curNorm.right - normalizedCrop.right) > 0.004f ||
+            abs(curNorm.bottom - normalizedCrop.bottom) > 0.004f
+
+        if (!boundsChanged && !cropChangedExternally && !aspectChanged) {
+            return
+        }
+
         imageBounds.set(bounds)
         if (bounds.width() > 0f && bounds.height() > 0f) {
             cropRect.set(
@@ -76,22 +102,23 @@ class CropOverlayView @JvmOverloads constructor(
         invalidate()
     }
 
-    fun setAspectRatio(ratio: Float?) {
-        aspectRatio = ratio
-        if (ratio != null && imageBounds.width() > 0f && imageBounds.height() > 0f) {
+    fun setAspectRatio(ratio: Float?, emitChange: Boolean = true) {
+        aspectRatio = ratio?.takeIf { it > 0.01f }
+        val activeRatio = aspectRatio
+        if (activeRatio != null && imageBounds.width() > 0f && imageBounds.height() > 0f) {
             val cx = cropRect.centerX()
             val cy = cropRect.centerY()
             val maxW = imageBounds.width()
             val maxH = imageBounds.height()
             var targetW = cropRect.width().coerceAtLeast(minCropPx)
-            var targetH = targetW / ratio
+            var targetH = targetW / activeRatio
             if (targetH > maxH) {
                 targetH = maxH
-                targetW = targetH * ratio
+                targetW = targetH * activeRatio
             }
             if (targetW > maxW) {
                 targetW = maxW
-                targetH = targetW / ratio
+                targetH = targetW / activeRatio
             }
             cropRect.set(
                 cx - targetW / 2f,
@@ -101,7 +128,9 @@ class CropOverlayView @JvmOverloads constructor(
             )
             clampCropRect()
             invalidate()
-            onCropChanged?.invoke(getNormalizedCrop())
+            if (emitChange) {
+                onCropChanged?.invoke(getNormalizedCrop())
+            }
         }
     }
 
@@ -121,16 +150,65 @@ class CropOverlayView @JvmOverloads constructor(
         return NormalizedRect(l, t, r, b)
     }
 
+    private fun isFullCropSelection(): Boolean {
+        if (imageBounds.width() <= 0f || imageBounds.height() <= 0f) return true
+        return abs(cropRect.left - imageBounds.left) <= 3f &&
+            abs(cropRect.top - imageBounds.top) <= 3f &&
+            abs(cropRect.right - imageBounds.right) <= 3f &&
+            abs(cropRect.bottom - imageBounds.bottom) <= 3f
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (imageBounds.width() <= 0f || imageBounds.height() <= 0f) return false
+        if (imageBounds.width() <= 0f || imageBounds.height() <= 0f) {
+            return onTransformTouchEvent?.invoke(event) ?: false
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                dragMode = detectDragMode(event.x, event.y)
+                delegatingToTransform = false
+                downTimeMs = event.downTime
+                downX = event.x
+                downY = event.y
                 lastX = event.x
                 lastY = event.y
-                return dragMode != DragMode.NONE
+
+                val candidate = detectDragMode(event.x, event.y)
+                // If user touches center while crop rect covers full image (not grabbing handles),
+                // let canvas pan/double-tap handle it; handles still take top priority!
+                if (candidate == DragMode.NONE || (candidate == DragMode.MOVE && isFullCropSelection())) {
+                    dragMode = DragMode.NONE
+                    val delegated = onTransformTouchEvent?.invoke(event) ?: false
+                    delegatingToTransform = delegated
+                    return delegated
+                }
+                dragMode = candidate
+                return true
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                if (event.pointerCount >= 2 && !delegatingToTransform && onTransformTouchEvent != null) {
+                    // Hand off seamlessly to EditorCanvasView for two-finger zoom & pan
+                    dragMode = DragMode.NONE
+                    delegatingToTransform = true
+                    val syntheticDown = MotionEvent.obtain(
+                        downTimeMs,
+                        event.eventTime,
+                        MotionEvent.ACTION_DOWN,
+                        downX,
+                        downY,
+                        0
+                    )
+                    onTransformTouchEvent?.invoke(syntheticDown)
+                    syntheticDown.recycle()
+                    onTransformTouchEvent?.invoke(event)
+                    return true
+                }
+                if (delegatingToTransform) {
+                    return onTransformTouchEvent?.invoke(event) ?: true
+                }
             }
             MotionEvent.ACTION_MOVE -> {
+                if (delegatingToTransform) {
+                    return onTransformTouchEvent?.invoke(event) ?: true
+                }
                 if (dragMode == DragMode.NONE) return false
                 val dx = event.x - lastX
                 val dy = event.y - lastY
@@ -141,12 +219,28 @@ class CropOverlayView @JvmOverloads constructor(
                 onCropChanged?.invoke(getNormalizedCrop())
                 return true
             }
+            MotionEvent.ACTION_POINTER_UP -> {
+                if (delegatingToTransform) {
+                    return onTransformTouchEvent?.invoke(event) ?: true
+                }
+            }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (delegatingToTransform) {
+                    val res = onTransformTouchEvent?.invoke(event) ?: true
+                    delegatingToTransform = false
+                    dragMode = DragMode.NONE
+                    return res
+                }
+                val wasActive = dragMode != DragMode.NONE
                 dragMode = DragMode.NONE
-                return true
+                return wasActive
             }
         }
-        return super.onTouchEvent(event)
+        return if (delegatingToTransform) {
+            onTransformTouchEvent?.invoke(event) ?: true
+        } else {
+            super.onTouchEvent(event)
+        }
     }
 
     override fun onDraw(canvas: Canvas) {

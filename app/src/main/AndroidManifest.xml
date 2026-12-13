@@ -24,12 +24,20 @@
 
         <activity
             android:name=".ui.editor.EditorActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"
             android:theme="@style/Theme.Pixora"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".ui.editor.ExportActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Pixora"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ui.editor.CustomBgRemoverActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"
             android:theme="@style/Theme.Pixora"
             android:windowSoftInputMode="adjustResize" />
