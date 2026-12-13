@@ -153,8 +153,16 @@ object MultiObjectTransformEngine {
         val py = pivotY ?: bounds.centerY
         val fx = factorX.coerceIn(0.15f, 4.0f)
         val fy = factorY.coerceIn(0.15f, 4.0f)
+        val avgFactor = ((fx + fy) * 0.5f).coerceIn(0.15f, 4.0f)
+        val affectedGroupIds = (selectedIds.filter { snapshot.findGroup(it) != null } +
+            selectedIds.flatMap { collectDescendantGroupIds(snapshot, it) }).toSet()
 
         val updated = snapshot.copy(
+            groups = snapshot.groups.map { g ->
+                if (g.id in affectedGroupIds && !snapshot.getOverlayLockMode(g.id).blocksTransform()) {
+                    g.copy(scale = (g.scale * avgFactor).coerceIn(0.25f, 4.0f))
+                } else g
+            },
             textLayers = snapshot.textLayers.map { t ->
                 if (t.id in leaves) {
                     val nx = (px + (t.x - px) * fx).coerceIn(FREE_MIN, FREE_MAX)
@@ -243,7 +251,15 @@ object MultiObjectTransformEngine {
             return nx to ny
         }
 
+        val affectedGroupIds = (selectedIds.filter { snapshot.findGroup(it) != null } +
+            selectedIds.flatMap { collectDescendantGroupIds(snapshot, it) }).toSet()
+
         val updated = snapshot.copy(
+            groups = snapshot.groups.map { g ->
+                if (g.id in affectedGroupIds && !snapshot.getOverlayLockMode(g.id).blocksTransform()) {
+                    g.copy(rotationDegrees = ObjectTransformManager.wrapDegrees(g.rotationDegrees + deltaDegrees))
+                } else g
+            },
             textLayers = snapshot.textLayers.map { t ->
                 if (t.id in leaves) {
                     val (nx, ny) = rotatePt(t.x, t.y)

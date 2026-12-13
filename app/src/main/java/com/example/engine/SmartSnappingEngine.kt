@@ -112,7 +112,8 @@ object SmartSnappingEngine {
         excludedLeafIds: Set<String>,
         canvasWidth: Int = 1080,
         canvasHeight: Int = 1080,
-        overrideThresholdNorm: Float? = null
+        overrideThresholdNorm: Float? = null,
+        zoomScale: Float = 1f
     ): SmartSnapResult {
         val snapCfg = snapshot.snapSettings
         val enabled = snapshot.snappingEnabled && snapCfg.snapEnabled
@@ -123,8 +124,10 @@ object SmartSnappingEngine {
         val cw = canvasWidth.coerceAtLeast(1)
         val ch = canvasHeight.coerceAtLeast(1)
         val baseSide = min(cw, ch).coerceIn(360, 1200).toFloat()
-        val thresholdX = overrideThresholdNorm ?: (snapCfg.sensitivityPx / baseSide).coerceIn(0.004f, 0.06f)
-        val thresholdY = overrideThresholdNorm ?: (snapCfg.sensitivityPx / baseSide).coerceIn(0.004f, 0.06f)
+        val effZoom = zoomScale.coerceIn(0.25f, 8.0f)
+        val minThresh = if (effZoom > 1.05f) 0.002f else 0.004f
+        val thresholdX = overrideThresholdNorm ?: (snapCfg.sensitivityPx / (baseSide * effZoom)).coerceIn(minThresh, 0.06f)
+        val thresholdY = overrideThresholdNorm ?: (snapCfg.sensitivityPx / (baseSide * effZoom)).coerceIn(minThresh, 0.06f)
 
         val others = collectVisibleComparisonBounds(snapshot, excludedLeafIds, cw, ch)
 
@@ -234,15 +237,17 @@ object SmartSnappingEngine {
             }
         }
 
-        // 3. Snap to Grid
+        // 3. Snap to Grid (center, left, right, top, bottom edges)
         if (snapCfg.snapToGrid || snapshot.gridSettings.snapToGrid) {
             val spacingPx = snapshot.gridSettings.gridSpacingPx.coerceIn(8f, 512f)
             val stepX = (spacingPx / cw.toFloat()).coerceIn(0.005f, 0.5f)
             val stepY = (spacingPx / ch.toFloat()).coerceIn(0.005f, 0.5f)
             val nearestGridX = (rawCenterX / stepX).roundToInt() * stepX
             val nearestGridLeft = (rawLeft / stepX).roundToInt() * stepX
+            val nearestGridRight = (rawRight / stepX).roundToInt() * stepX
             val nearestGridY = (rawCenterY / stepY).roundToInt() * stepY
             val nearestGridTop = (rawTop / stepY).roundToInt() * stepY
+            val nearestGridBottom = (rawBottom / stepY).roundToInt() * stepY
 
             xCandidates.add(
                 XCandidate(
@@ -258,6 +263,13 @@ object SmartSnappingEngine {
                     guide = SmartGuideLine(GuideOrientation.VERTICAL, nearestGridLeft, 0f, 1f, SmartGuideKind.GRID_LINE)
                 )
             )
+            xCandidates.add(
+                XCandidate(
+                    targetCenterX = nearestGridRight - movingHalfW,
+                    dist = abs(rawRight - nearestGridRight),
+                    guide = SmartGuideLine(GuideOrientation.VERTICAL, nearestGridRight, 0f, 1f, SmartGuideKind.GRID_LINE)
+                )
+            )
             yCandidates.add(
                 YCandidate(
                     targetCenterY = nearestGridY,
@@ -270,6 +282,13 @@ object SmartSnappingEngine {
                     targetCenterY = nearestGridTop + movingHalfH,
                     dist = abs(rawTop - nearestGridTop),
                     guide = SmartGuideLine(GuideOrientation.HORIZONTAL, nearestGridTop, 0f, 1f, SmartGuideKind.GRID_LINE)
+                )
+            )
+            yCandidates.add(
+                YCandidate(
+                    targetCenterY = nearestGridBottom - movingHalfH,
+                    dist = abs(rawBottom - nearestGridBottom),
+                    guide = SmartGuideLine(GuideOrientation.HORIZONTAL, nearestGridBottom, 0f, 1f, SmartGuideKind.GRID_LINE)
                 )
             )
         }

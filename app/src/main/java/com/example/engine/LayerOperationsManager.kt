@@ -193,17 +193,62 @@ object LayerOperationsManager {
             ) to newId
         }
         snapshot.findGroup(id)?.let { grp ->
-            val newGroupId = "group_${UUID.randomUUID()}"
-            val newGroup = grp.copy(id = newGroupId, name = "${grp.name} Copy", lockMode = LayerLockMode.NONE)
-            val childIds = snapshot.getGroupChildIds(grp.id)
-            var updated = snapshot.copy(groups = snapshot.groups + newGroup)
-            childIds.forEach { cid ->
-                val (nextSnap, _) = duplicateOverlayChild(updated, cid, targetGroupId = newGroupId, canvasWidth = canvasWidth, canvasHeight = canvasHeight)
-                updated = nextSnap
-            }
-            return updated to newGroupId
+            return duplicateGroupRecursive(
+                snapshot = snapshot,
+                sourceGroupId = grp.id,
+                targetParentGroupId = grp.parentGroupId,
+                canvasWidth = canvasWidth,
+                canvasHeight = canvasHeight,
+                isTopLevel = true
+            )
         }
         return duplicateOverlayChild(snapshot, id, targetGroupId = snapshot.getOverlayParentGroupId(id), canvasWidth = canvasWidth, canvasHeight = canvasHeight)
+    }
+
+    private fun duplicateGroupRecursive(
+        snapshot: EditorSnapshot,
+        sourceGroupId: String,
+        targetParentGroupId: String?,
+        canvasWidth: Int,
+        canvasHeight: Int,
+        isTopLevel: Boolean
+    ): Pair<EditorSnapshot, String?> {
+        val grp = snapshot.findGroup(sourceGroupId) ?: return snapshot to null
+        val newGroupId = "group_${UUID.randomUUID()}"
+        val newName = if (isTopLevel) "${grp.name} Copy" else grp.name
+        val newGroup = grp.copy(
+            id = newGroupId,
+            name = newName,
+            lockMode = LayerLockMode.NONE,
+            parentGroupId = targetParentGroupId
+        )
+        var updated = snapshot.copy(groups = snapshot.groups + newGroup)
+        val directChildGroupIds = snapshot.getGroupDirectChildGroupIds(sourceGroupId)
+        val directChildLeafIds = snapshot.effectiveOverlayOrder().filter {
+            snapshot.getOverlayParentGroupId(it) == sourceGroupId
+        }
+        directChildLeafIds.forEach { cid ->
+            val (nextSnap, _) = duplicateOverlayChild(
+                snapshot = updated,
+                id = cid,
+                targetGroupId = newGroupId,
+                canvasWidth = canvasWidth,
+                canvasHeight = canvasHeight
+            )
+            updated = nextSnap
+        }
+        directChildGroupIds.forEach { subGid ->
+            val (nextSnap, _) = duplicateGroupRecursive(
+                snapshot = updated,
+                sourceGroupId = subGid,
+                targetParentGroupId = newGroupId,
+                canvasWidth = canvasWidth,
+                canvasHeight = canvasHeight,
+                isTopLevel = false
+            )
+            updated = nextSnap
+        }
+        return updated to newGroupId
     }
 
     private fun duplicateOverlayChild(
@@ -374,7 +419,8 @@ object LayerOperationsManager {
 
         // Note: overlayOrder stores bottom-to-top (index 0 = bottom, last index = frontmost).
         val targetBlock = if (snapshot.findGroup(layerId) != null) {
-            order.filter { snapshot.getOverlayParentGroupId(it) == layerId }
+            val childSet = snapshot.getGroupChildIds(layerId).toSet()
+            order.filter { it in childSet }
         } else {
             listOf(layerId)
         }

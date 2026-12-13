@@ -108,6 +108,7 @@ class LayerAdapter(
         }
 
         val hasActionsOrDelete = isOverlayOrGroup || item is EditorLayerItem.BackgroundLayer
+        val depth = nestingDepthFor(item)
         holder.bind(
             item = item,
             isSelected = item.id == selectedId,
@@ -117,8 +118,21 @@ class LayerAdapter(
             hasActions = hasActionsOrDelete,
             canMoveUp = canMoveUp,
             canMoveDown = canMoveDown,
-            canDelete = hasActionsOrDelete
+            canDelete = hasActionsOrDelete,
+            nestingDepth = depth
         )
+    }
+
+    private fun nestingDepthFor(item: EditorLayerItem): Int {
+        var depth = 0
+        var curParent = item.parentGroupId
+        val visited = HashSet<String>()
+        while (curParent != null && visited.add(curParent)) {
+            depth++
+            val parentItem = layers.firstOrNull { it.id == curParent }
+            curParent = parentItem?.parentGroupId
+        }
+        return depth.coerceAtMost(4)
     }
 
     override fun getItemCount(): Int = layers.size
@@ -137,15 +151,23 @@ class LayerAdapter(
             hasActions: Boolean,
             canMoveUp: Boolean,
             canMoveDown: Boolean,
-            canDelete: Boolean
+            canDelete: Boolean,
+            nestingDepth: Int = 0
         ) {
             val ctx = binding.root.context
             binding.layerItemRoot.setBackgroundResource(
                 if (isSelected || isMultiChecked) R.drawable.bg_filter_selected else R.drawable.bg_card_surface
             )
 
-            binding.viewGroupIndent.visibility =
-                if (item.parentGroupId != null) View.VISIBLE else View.GONE
+            if (nestingDepth > 0) {
+                val density = ctx.resources.displayMetrics.density
+                val lp = binding.viewGroupIndent.layoutParams
+                lp.width = (14f * density * nestingDepth).roundToInt().coerceAtLeast(1)
+                binding.viewGroupIndent.layoutParams = lp
+                binding.viewGroupIndent.visibility = View.VISIBLE
+            } else {
+                binding.viewGroupIndent.visibility = View.GONE
+            }
 
             binding.ivLayerDragHandle.visibility = if (isDraggable) View.VISIBLE else View.INVISIBLE
             binding.ivLayerDragHandle.setOnTouchListener { _, event ->

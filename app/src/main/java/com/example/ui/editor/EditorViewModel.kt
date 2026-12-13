@@ -237,7 +237,31 @@ data class EditorUiState(
     }
 
     fun selectedRotateFlipInfo(): Triple<Float, Boolean, Boolean>? {
+        fun leafFlipState(id: String): Pair<Boolean, Boolean>? {
+            workingSnapshot.findImageOverlay(id)?.let { return it.flipHorizontal to it.flipVertical }
+            workingSnapshot.findMergedLayer(id)?.let { return it.flipHorizontal to it.flipVertical }
+            workingSnapshot.findStickerLayer(id)?.let { return it.flipHorizontal to it.flipVertical }
+            workingSnapshot.findTextLayer(id)?.let { return it.flipHorizontal to it.flipVertical }
+            workingSnapshot.findShapeLayer(id)?.let { return it.flipHorizontal to it.flipVertical }
+            return null
+        }
+
+        val validMulti = validMultiSelectionIds()
+        if (validMulti.size >= 2) {
+            val leaves = MultiObjectTransformEngine.expandToLeafOverlayIds(workingSnapshot, validMulti)
+            val flipStates = leaves.mapNotNull { leafFlipState(it) }
+            if (flipStates.isEmpty()) return null
+            return Triple(0f, flipStates.all { it.first }, flipStates.all { it.second })
+        }
+
         val id = selectedOverlayLayerId ?: return null
+        workingSnapshot.findGroup(id)?.let { grp ->
+            val leaves = workingSnapshot.getGroupChildIds(grp.id)
+            val flipStates = leaves.mapNotNull { leafFlipState(it) }
+            val allH = flipStates.isNotEmpty() && flipStates.all { it.first }
+            val allV = flipStates.isNotEmpty() && flipStates.all { it.second }
+            return Triple(grp.rotationDegrees, allH, allV)
+        }
         workingSnapshot.findImageOverlay(id)?.let { return Triple(it.rotationDegrees, it.flipHorizontal, it.flipVertical) }
         workingSnapshot.findMergedLayer(id)?.let { return Triple(it.rotationDegrees, it.flipHorizontal, it.flipVertical) }
         workingSnapshot.findStickerLayer(id)?.let { return Triple(it.rotationDegrees, it.flipHorizontal, it.flipVertical) }
@@ -1115,7 +1139,26 @@ class EditorViewModel : ViewModel() {
         directDragBaselineSnapshot = null
         EditorSessionManager.updateActiveSnapshot(prev, markDirty = prev.hasChanges())
         _uiState.update { state ->
-            val validSel = state.selectedOverlayLayerId?.takeIf { prev.hasOverlayOrGroupId(it) }
+            val currentSel = state.selectedOverlayLayerId?.takeIf { prev.hasOverlayOrGroupId(it) }
+            val currentMulti = state.selectedLayerIds.filter { prev.hasOverlayOrGroupId(it) }.toSet()
+            val (validSel, validMulti) = if (currentSel == null && currentMulti.isEmpty()) {
+                val restoredGroupId = prev.groups.lastOrNull { g ->
+                    g.parentGroupId == null && currentCommitted.findGroup(g.id) == null
+                }?.id ?: prev.groups.lastOrNull { g ->
+                    currentCommitted.findGroup(g.id) == null
+                }?.id
+                val restoredLeafIds = prev.effectiveOverlayOrder().filter { id ->
+                    !currentCommitted.hasOverlayOrGroupId(id)
+                }
+                when {
+                    restoredGroupId != null -> restoredGroupId to emptySet()
+                    restoredLeafIds.size == 1 -> restoredLeafIds.first() to emptySet()
+                    restoredLeafIds.size >= 2 -> null to restoredLeafIds.toSet()
+                    else -> null to emptySet()
+                }
+            } else {
+                currentSel to currentMulti
+            }
             val validFx = state.activeEffectNodeId?.takeIf { id -> prev.effectStack.any { it.id == id } }
                 ?: prev.effectStack.lastOrNull()?.id
             val nextTransparent = prev.background.isTransparent()
@@ -1127,7 +1170,7 @@ class EditorViewModel : ViewModel() {
                 workingSnapshot = prev,
                 selectedOverlayLayerId = validSel,
                 fxTargetLayerId = validSel ?: state.fxTargetLayerId?.takeIf { prev.hasOverlayOrGroupId(it) },
-                selectedLayerIds = state.selectedLayerIds.filter { prev.hasOverlayOrGroupId(it) }.toSet(),
+                selectedLayerIds = validMulti,
                 activeEffectNodeId = validFx,
                 isTransparentCanvas = nextTransparent,
                 canvasBackgroundColor = nextBgColor,
@@ -1153,7 +1196,26 @@ class EditorViewModel : ViewModel() {
         directDragBaselineSnapshot = null
         EditorSessionManager.updateActiveSnapshot(next, markDirty = true)
         _uiState.update { state ->
-            val validSel = state.selectedOverlayLayerId?.takeIf { next.hasOverlayOrGroupId(it) }
+            val currentSel = state.selectedOverlayLayerId?.takeIf { next.hasOverlayOrGroupId(it) }
+            val currentMulti = state.selectedLayerIds.filter { next.hasOverlayOrGroupId(it) }.toSet()
+            val (validSel, validMulti) = if (currentSel == null && currentMulti.isEmpty()) {
+                val restoredGroupId = next.groups.lastOrNull { g ->
+                    g.parentGroupId == null && currentCommitted.findGroup(g.id) == null
+                }?.id ?: next.groups.lastOrNull { g ->
+                    currentCommitted.findGroup(g.id) == null
+                }?.id
+                val restoredLeafIds = next.effectiveOverlayOrder().filter { id ->
+                    !currentCommitted.hasOverlayOrGroupId(id)
+                }
+                when {
+                    restoredGroupId != null -> restoredGroupId to emptySet()
+                    restoredLeafIds.size == 1 -> restoredLeafIds.first() to emptySet()
+                    restoredLeafIds.size >= 2 -> null to restoredLeafIds.toSet()
+                    else -> null to emptySet()
+                }
+            } else {
+                currentSel to currentMulti
+            }
             val validFx = state.activeEffectNodeId?.takeIf { id -> next.effectStack.any { it.id == id } }
                 ?: next.effectStack.lastOrNull()?.id
             val nextTransparent = next.background.isTransparent()
@@ -1165,7 +1227,7 @@ class EditorViewModel : ViewModel() {
                 workingSnapshot = next,
                 selectedOverlayLayerId = validSel,
                 fxTargetLayerId = validSel ?: state.fxTargetLayerId?.takeIf { next.hasOverlayOrGroupId(it) },
-                selectedLayerIds = state.selectedLayerIds.filter { next.hasOverlayOrGroupId(it) }.toSet(),
+                selectedLayerIds = validMulti,
                 activeEffectNodeId = validFx,
                 isTransparentCanvas = nextTransparent,
                 canvasBackgroundColor = nextBgColor,
@@ -1474,6 +1536,23 @@ class EditorViewModel : ViewModel() {
 
     fun rotateBy(deltaDegrees: Int) {
         _uiState.update { state ->
+            val cw = effectiveDocWidth(state)
+            val ch = effectiveDocHeight(state)
+            val validMulti = state.validMultiSelectionIds()
+            if (validMulti.size >= 2) {
+                val info = MultiObjectTransformEngine.getSelectionTransformInfo(state.workingSnapshot, validMulti, cw, ch)
+                    ?: return@update state
+                val nextSnap = MultiObjectTransformEngine.rotateSelectionAroundPivot(
+                    snapshot = state.workingSnapshot,
+                    selectedIds = validMulti,
+                    deltaDegrees = deltaDegrees.toFloat(),
+                    pivotX = info.x,
+                    pivotY = info.y,
+                    canvasWidth = cw,
+                    canvasHeight = ch
+                )
+                return@update state.copy(workingSnapshot = nextSnap)
+            }
             val targetId = state.selectedOverlayLayerId ?: return@update state
             if (!state.workingSnapshot.hasOverlayOrGroupId(targetId)) return@update state
             if (state.workingSnapshot.getOverlayLockMode(targetId).blocksTransform()) return@update state
@@ -1482,8 +1561,8 @@ class EditorViewModel : ViewModel() {
                 targetId = targetId,
                 angleDegrees = deltaDegrees.toFloat(),
                 isDelta = true,
-                canvasWidth = effectiveDocWidth(state),
-                canvasHeight = effectiveDocHeight(state)
+                canvasWidth = cw,
+                canvasHeight = ch
             )
             state.copy(workingSnapshot = nextSnap)
         }
@@ -1529,32 +1608,58 @@ class EditorViewModel : ViewModel() {
 
     fun resetOrientation() {
         _uiState.update { state ->
-            val targetId = state.selectedOverlayLayerId ?: return@update state
             val snap = state.workingSnapshot
-            if (snap.getOverlayLockMode(targetId).blocksTransform()) return@update state
-            val rotatedZero = ObjectTransformManager.setObjectRotation(
-                snapshot = snap,
-                targetId = targetId,
-                angleDegrees = 0f,
-                isDelta = false,
-                canvasWidth = effectiveDocWidth(state),
-                canvasHeight = effectiveDocHeight(state)
-            )
+            val validMulti = state.validMultiSelectionIds()
+            val cw = effectiveDocWidth(state)
+            val ch = effectiveDocHeight(state)
+            val targets = validMulti.ifEmpty { setOfNotNull(state.selectedOverlayLayerId) }
+            if (targets.isEmpty()) return@update state
+
+            val expandedLeaves = MultiObjectTransformEngine.expandToLeafOverlayIds(snap, targets)
+                .filter { !snap.getOverlayLockMode(it).blocksTransform() }
+                .toSet()
+            val targetGroupIds = (targets.filter { snap.findGroup(it) != null } +
+                targets.flatMap { MultiObjectTransformEngine.collectDescendantGroupIds(snap, it) }).toSet()
+
+            val rotatedZero = if (targets.size == 1) {
+                val singleId = targets.first()
+                if (snap.getOverlayLockMode(singleId).blocksTransform()) return@update state
+                ObjectTransformManager.setObjectRotation(snap, singleId, 0f, isDelta = false, cw, ch)
+            } else {
+                snap
+            }
+
+            val clearAll = expandedLeaves
             val nextSnap = rotatedZero.copy(
+                groups = rotatedZero.groups.map {
+                    if (it.id in targetGroupIds && !rotatedZero.getOverlayLockMode(it.id).blocksTransform()) {
+                        it.copy(rotationDegrees = 0f)
+                    } else it
+                },
                 imageOverlays = rotatedZero.imageOverlays.map {
-                    if (it.id == targetId) it.copy(flipHorizontal = false, flipVertical = false) else it
+                    if (it.id in clearAll) {
+                        it.copy(rotationDegrees = 0f, flipHorizontal = false, flipVertical = false)
+                    } else it
                 },
                 mergedLayers = rotatedZero.mergedLayers.map {
-                    if (it.id == targetId) it.copy(flipHorizontal = false, flipVertical = false) else it
+                    if (it.id in clearAll) {
+                        it.copy(rotationDegrees = 0f, flipHorizontal = false, flipVertical = false)
+                    } else it
                 },
                 stickerLayers = rotatedZero.stickerLayers.map {
-                    if (it.id == targetId) it.copy(flipHorizontal = false, flipVertical = false) else it
+                    if (it.id in clearAll) {
+                        it.copy(rotationDegrees = 0f, flipHorizontal = false, flipVertical = false)
+                    } else it
                 },
                 textLayers = rotatedZero.textLayers.map {
-                    if (it.id == targetId) it.copy(flipHorizontal = false, flipVertical = false) else it
+                    if (it.id in clearAll) {
+                        it.copy(rotationDegrees = 0f, flipHorizontal = false, flipVertical = false)
+                    } else it
                 },
                 shapeLayers = rotatedZero.shapeLayers.map {
-                    if (it.id == targetId) it.copy(flipHorizontal = false, flipVertical = false) else it
+                    if (it.id in clearAll) {
+                        it.copy(rotationDegrees = 0f, flipHorizontal = false, flipVertical = false)
+                    } else it
                 }
             )
             state.copy(workingSnapshot = nextSnap)
@@ -3498,6 +3603,7 @@ class EditorViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(workingSnapshot = ObjectTransformManager.setAspectLocked(state.workingSnapshot, id, locked))
         }
+        commitWorkingIfIdle()
     }
 
     fun setTransformScale(scale: Float) {
@@ -3520,6 +3626,7 @@ class EditorViewModel : ViewModel() {
                     )
                 )
             }
+            commitWorkingIfIdle()
             return
         }
         val id = stateCur.selectedTransformTargetId() ?: return
@@ -3534,6 +3641,7 @@ class EditorViewModel : ViewModel() {
                 )
             )
         }
+        commitWorkingIfIdle()
     }
 
     fun setTransformWidthRatio(widthRatio: Float) {
@@ -3595,6 +3703,7 @@ class EditorViewModel : ViewModel() {
                     )
                 )
             }
+            commitWorkingIfIdle()
             return
         }
         val id = stateCur.selectedTransformTargetId() ?: return
@@ -3610,6 +3719,7 @@ class EditorViewModel : ViewModel() {
                 )
             )
         }
+        commitWorkingIfIdle()
     }
 
     fun setTransformPositionXY(xNorm: Float?, yNorm: Float?) {
@@ -3723,6 +3833,7 @@ class EditorViewModel : ViewModel() {
                     )
                 )
             }
+            commitWorkingIfIdle()
             return
         }
         val id = stateCur.selectedTransformTargetId() ?: return
@@ -3738,6 +3849,7 @@ class EditorViewModel : ViewModel() {
                 )
             )
         }
+        commitWorkingIfIdle()
     }
 
     fun setTransformFlip(horizontal: Boolean, vertical: Boolean) {
@@ -4549,19 +4661,19 @@ class EditorViewModel : ViewModel() {
         }
         if (targetIds.isEmpty()) return
         var currentSnap = state.workingSnapshot
-        var lastNewId: String? = null
+        val createdIds = linkedSetOf<String>()
         val docW = effectiveDocWidth(state)
         val docH = effectiveDocHeight(state)
-        targetIds.forEach { id ->
+        MultiObjectTransformEngine.resolveTopLevelUnits(currentSnap, targetIds).forEach { id ->
             val (next, newId) = LayerOperationsManager.duplicateById(currentSnap, id, docW, docH)
             currentSnap = next
-            if (newId != null) lastNewId = newId
+            if (newId != null) createdIds.add(newId)
         }
-        if (currentSnap == state.workingSnapshot) return
+        if (currentSnap == state.workingSnapshot || createdIds.isEmpty()) return
         commitLayerSnapshot(
             nextSnap = currentSnap,
-            selectedOverlayId = lastNewId ?: state.selectedOverlayLayerId,
-            selectedLayerIds = emptySet()
+            selectedOverlayId = createdIds.lastOrNull() ?: state.selectedOverlayLayerId,
+            selectedLayerIds = if (createdIds.size >= 2) createdIds else emptySet()
         )
     }
 

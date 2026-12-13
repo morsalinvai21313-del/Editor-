@@ -254,6 +254,9 @@ class OverlayCanvasView @JvmOverloads constructor(
     private var prevSpan = 0f
     private var prevAngleDeg = 0f
     private var activeSmartSnap: SmartSnapResult? = null
+    private var unsnappedDragCenterX = 0f
+    private var unsnappedDragCenterY = 0f
+    private var hasUnsnappedDragCenter = false
     private var lockNotifiedThisGesture = false
 
     private var hasPendingGestureChanges = false
@@ -981,6 +984,8 @@ class OverlayCanvasView @JvmOverloads constructor(
                     flushPendingMultiGesture()
                     isMultiTouchGesture = true
                     activeDragHandle = DragHandle.NONE
+                    activeSmartSnap = null
+                    hasUnsnappedDragCenter = false
                     prevSpan = pointerSpan(event)
                     prevAngleDeg = pointerAngle(event)
                     multiResizePivotX = multiInfo?.x ?: 0.5f
@@ -1002,6 +1007,8 @@ class OverlayCanvasView @JvmOverloads constructor(
                     flushPendingSingleFingerGesture(id)
                     isMultiTouchGesture = true
                     activeDragHandle = DragHandle.NONE
+                    activeSmartSnap = null
+                    hasUnsnappedDragCenter = false
                     prevSpan = pointerSpan(event)
                     prevAngleDeg = pointerAngle(event)
                     capturePinchStart(id)
@@ -1037,6 +1044,7 @@ class OverlayCanvasView @JvmOverloads constructor(
                             isMultiTransforming = true
                             pendingMultiDx = 0f
                             pendingMultiDy = 0f
+                            hasUnsnappedDragCenter = false
                         }
                     }
                 }
@@ -1154,8 +1162,15 @@ class OverlayCanvasView @JvmOverloads constructor(
 
                         val bounds = SmartSnappingEngine.computeObjectBoundsNorm(snapshot, id, docWidth, docHeight)
                             ?: return false
-                        val rawX = bounds.centerX + normDx
-                        val rawY = bounds.centerY + normDy
+                        if (!hasUnsnappedDragCenter) {
+                            unsnappedDragCenterX = bounds.centerX
+                            unsnappedDragCenterY = bounds.centerY
+                            hasUnsnappedDragCenter = true
+                        }
+                        unsnappedDragCenterX += normDx
+                        unsnappedDragCenterY += normDy
+                        val rawX = unsnappedDragCenterX
+                        val rawY = unsnappedDragCenterY
                         val excludedLeaves = if (snapshot.findGroup(id) != null) {
                             snapshot.getGroupChildIds(id).toSet()
                         } else {
@@ -1169,7 +1184,8 @@ class OverlayCanvasView @JvmOverloads constructor(
                             rawCenterY = rawY,
                             excludedLeafIds = excludedLeaves,
                             canvasWidth = docWidth,
-                            canvasHeight = docHeight
+                            canvasHeight = docHeight,
+                            zoomScale = currentZoomScale()
                         )
                         activeSmartSnap = snapped
                         snapshot = ObjectTransformManager.moveObject(
@@ -1496,8 +1512,15 @@ class OverlayCanvasView @JvmOverloads constructor(
                 val leafIds = MultiObjectTransformEngine.expandToLeafOverlayIds(snapshot, validMulti)
                 val bounds = SmartSnappingEngine.computeSelectionBoundsNorm(snapshot, leafIds, docWidth, docHeight)
                     ?: return false
-                val rawX = bounds.centerX + normDx
-                val rawY = bounds.centerY + normDy
+                if (!hasUnsnappedDragCenter) {
+                    unsnappedDragCenterX = bounds.centerX
+                    unsnappedDragCenterY = bounds.centerY
+                    hasUnsnappedDragCenter = true
+                }
+                unsnappedDragCenterX += normDx
+                unsnappedDragCenterY += normDy
+                val rawX = unsnappedDragCenterX
+                val rawY = unsnappedDragCenterY
                 val snapped = SmartSnappingEngine.snapBounds(
                     snapshot = snapshot,
                     movingHalfW = bounds.halfW,
@@ -1506,7 +1529,8 @@ class OverlayCanvasView @JvmOverloads constructor(
                     rawCenterY = rawY,
                     excludedLeafIds = leafIds,
                     canvasWidth = docWidth,
-                    canvasHeight = docHeight
+                    canvasHeight = docHeight,
+                    zoomScale = currentZoomScale()
                 )
                 activeSmartSnap = snapped
                 val actualDx = snapped.x - bounds.centerX
@@ -1635,8 +1659,14 @@ class OverlayCanvasView @JvmOverloads constructor(
         hasPendingGestureChanges = gestureMoved || gestureRotated || gestureResized
     }
 
+    private fun currentZoomScale(): Float {
+        if (imageRect.width() <= 1f) return 1f
+        return (imageRect.width() / docWidth.coerceAtLeast(1).toFloat()).coerceIn(0.25f, 8.0f)
+    }
+
     private fun resetPendingGestureTracking() {
         hasPendingGestureChanges = false
+        hasUnsnappedDragCenter = false
         gestureMoved = false
         gestureRotated = false
         gestureResized = false

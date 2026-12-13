@@ -1621,9 +1621,8 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
 
                 EditorToolType.ROTATE, EditorToolType.FLIP -> {
                     val rotInfo = state.selectedRotateFlipInfo()
-                    val targetId = state.selectedOverlayLayerId
-                    val isUnlocked = targetId != null && !state.workingSnapshot.getOverlayLockMode(targetId).blocksTransform()
-                    val canTransform = rotInfo != null && isUnlocked
+                    val transformInfo = state.selectedTransformInfo()
+                    val canTransform = rotInfo != null && transformInfo != null && !transformInfo.transformBlocked
                     binding.panelRotateFlip.tvRotateFlipNoSelectionHint.visibility =
                         if (canTransform) View.GONE else View.VISIBLE
                     binding.panelRotateFlip.layoutRotateFlipControls.visibility =

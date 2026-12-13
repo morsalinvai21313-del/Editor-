@@ -428,15 +428,16 @@ class RulerGuidesOverlayView @JvmOverloads constructor(
                 pendingDelete = false
                 invalidate()
 
+                val isUp = event.actionMasked == MotionEvent.ACTION_UP
                 when (mode) {
                     DragMode.CREATE_FROM_RULER -> {
-                        if (!del) {
+                        if (isUp && !del) {
                             onGuideCreated?.invoke(orientation, pos)
                         }
                     }
                     DragMode.MOVE_EXISTING -> {
                         if (gid != null) {
-                            if (del) {
+                            if (isUp && del) {
                                 onGuideDeleted?.invoke(gid)
                             } else {
                                 onGuideMoved?.invoke(gid, pos, true)
