@@ -3,19 +3,35 @@ package com.example.engine
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
+import android.util.LruCache
+import com.example.model.BackgroundGradientType
 import com.example.model.BackgroundMode
+import com.example.model.BackgroundScaleMode
 import com.example.model.BackgroundState
 import com.example.model.EditorSnapshot
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
 object ImageRenderPipeline {
+
+    private val blurredBgCache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
 
     fun render(
         source: Bitmap,
@@ -93,6 +109,7 @@ object ImageRenderPipeline {
 
         val composited = if (needsBackgroundPass) {
             val out = compositeBackgroundAndImage(
+                context = context,
                 foreground = effected,
                 background = snapshot.background,
                 imageVisible = snapshot.imageLayerVisible,
@@ -135,6 +152,7 @@ object ImageRenderPipeline {
     }
 
     private fun compositeBackgroundAndImage(
+        context: Context?,
         foreground: Bitmap,
         background: BackgroundState,
         imageVisible: Boolean,
@@ -145,46 +163,7 @@ object ImageRenderPipeline {
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
 
-        if (background.isVisible) {
-            when (background.mode) {
-                BackgroundMode.TRANSPARENT, BackgroundMode.NONE -> Unit
-                BackgroundMode.SOLID, BackgroundMode.CUSTOM_COLOR -> canvas.drawColor(background.solidColor)
-                BackgroundMode.GRADIENT -> {
-                    val startC = if (background.useCustomGradient) background.customGradientStartColor else background.gradientPreset.startColor
-                    val endC = if (background.useCustomGradient) background.customGradientEndColor else background.gradientPreset.endColor
-                    val angleRad = Math.toRadians(
-                        (if (background.useCustomGradient) background.customGradientAngle else 45f).toDouble()
-                    )
-                    val dx = kotlin.math.cos(angleRad).toFloat() * w * 0.5f
-                    val dy = kotlin.math.sin(angleRad).toFloat() * h * 0.5f
-                    val cx = w * 0.5f
-                    val cy = h * 0.5f
-                    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        shader = LinearGradient(
-                            cx - dx,
-                            cy - dy,
-                            cx + dx,
-                            cy + dy,
-                            startC,
-                            endC,
-                            Shader.TileMode.CLAMP
-                        )
-                    }
-                    canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-                }
-                BackgroundMode.IMAGE -> {
-                    val bgBmp = ImageLoaderHelper.decodeCachedBackgroundSync(
-                        background.cachedImagePath,
-                        w,
-                        h
-                    )
-                    if (bgBmp != null) {
-                        drawCenterCropBitmap(canvas, bgBmp, w, h)
-                        if (!bgBmp.isRecycled) bgBmp.recycle()
-                    }
-                }
-            }
-        }
+        drawBackground(context, canvas, background, w, h)
 
         if (imageVisible) {
             val padRatio = (background.paddingPercent / 100f).coerceIn(0f, 0.35f)
@@ -206,6 +185,283 @@ object ImageRenderPipeline {
         }
 
         return out
+    }
+
+    fun drawBackground(
+        context: Context?,
+        canvas: Canvas,
+        background: BackgroundState,
+        targetW: Int,
+        targetH: Int
+    ) {
+        if (!background.isVisible || background.opacity <= 0.01f || targetW <= 0 || targetH <= 0) return
+        val w = targetW.toFloat()
+        val h = targetH.toFloat()
+        val bgAlpha = background.opacity.coerceIn(0f, 1f)
+
+        canvas.save()
+        canvas.clipRect(0f, 0f, w, h)
+
+        when (background.mode) {
+            BackgroundMode.TRANSPARENT, BackgroundMode.NONE -> Unit
+            BackgroundMode.SOLID, BackgroundMode.CUSTOM_COLOR -> {
+                val drawCol = ColorStudioManager.withAlpha(background.solidColor, bgAlpha)
+                canvas.drawColor(drawCol)
+            }
+            BackgroundMode.GRADIENT -> {
+                drawGradientBackground(canvas, background, w, h, bgAlpha)
+            }
+            BackgroundMode.IMAGE -> {
+                var ownedBmp: Bitmap? = null
+                val rawBmp: Bitmap? = when {
+                    !background.cachedImagePath.isNullOrBlank() -> {
+                        ownedBmp = ImageLoaderHelper.decodeCachedBackgroundSync(
+                            background.cachedImagePath,
+                            targetW,
+                            targetH
+                        )
+                        ownedBmp
+                    }
+                    !background.builtinAssetId.isNullOrBlank() -> {
+                        BackgroundAssetRenderer.getOrRenderAssetBitmap(
+                            context = context,
+                            assetId = background.builtinAssetId,
+                            targetWidth = targetW,
+                            targetHeight = targetH
+                        )
+                    }
+                    else -> null
+                }
+
+                if (rawBmp != null && !rawBmp.isRecycled) {
+                    val preparedBmp = if (background.blurRadius > 0.5f) {
+                        getOrRenderBlurredBitmap(
+                            sourceId = background.cachedImagePath ?: background.builtinAssetId ?: "img",
+                            source = rawBmp,
+                            blurStrength = background.blurRadius
+                        )
+                    } else {
+                        rawBmp
+                    }
+                    drawTransformedBackgroundBitmap(
+                        canvas = canvas,
+                        bmp = preparedBmp,
+                        background = background,
+                        targetW = targetW,
+                        targetH = targetH,
+                        alphaFraction = bgAlpha
+                    )
+                }
+                if (ownedBmp != null && !ownedBmp.isRecycled) {
+                    ownedBmp.recycle()
+                }
+            }
+        }
+
+        val tex = background.textureConfig
+        if (tex != null && tex.textureId.isNotBlank() && tex.opacity > 0.01f) {
+            val texBmp = BackgroundAssetRenderer.getOrRenderAssetBitmap(
+                context = context,
+                assetId = tex.textureId,
+                targetWidth = targetW,
+                targetHeight = targetH
+            )
+            if (texBmp != null && !texBmp.isRecycled) {
+                val preparedTex = if (background.blurRadius > 0.5f && background.mode != BackgroundMode.IMAGE) {
+                    getOrRenderBlurredBitmap(tex.textureId, texBmp, background.blurRadius)
+                } else {
+                    texBmp
+                }
+                drawTextureOverlay(canvas, preparedTex, tex, w, h, bgAlpha)
+            }
+        }
+
+        canvas.restore()
+    }
+
+    private fun drawGradientBackground(
+        canvas: Canvas,
+        background: BackgroundState,
+        w: Float,
+        h: Float,
+        alphaFraction: Float
+    ) {
+        val stops = background.effectiveGradientStops()
+        val colors = IntArray(stops.size) { i -> ColorStudioManager.withAlpha(stops[i].colorInt, alphaFraction) }
+        val positions = FloatArray(stops.size) { i -> stops[i].position.coerceIn(0f, 1f) }
+        for (i in 1 until positions.size) {
+            if (positions[i] <= positions[i - 1]) {
+                positions[i] = (positions[i - 1] + 0.001f).coerceAtMost(1f)
+            }
+        }
+        val cx = w * background.gradientCenterX.coerceIn(0f, 1f)
+        val cy = h * background.gradientCenterY.coerceIn(0f, 1f)
+        val angleDeg = if (background.useCustomGradient) background.customGradientAngle else background.customGradientAngle
+        val scale = background.gradientScale.coerceIn(0.2f, 3f)
+
+        val shader: Shader = when (background.gradientType) {
+            BackgroundGradientType.LINEAR -> {
+                val rad = Math.toRadians(angleDeg.toDouble())
+                val dx = kotlin.math.cos(rad).toFloat() * w * 0.5f * scale
+                val dy = kotlin.math.sin(rad).toFloat() * h * 0.5f * scale
+                LinearGradient(cx - dx, cy - dy, cx + dx, cy + dy, colors, positions, Shader.TileMode.CLAMP)
+            }
+            BackgroundGradientType.RADIAL -> {
+                val radius = (max(w, h) * 0.65f * scale).coerceAtLeast(8f)
+                RadialGradient(cx, cy, radius, colors, positions, Shader.TileMode.CLAMP)
+            }
+            BackgroundGradientType.ANGULAR -> {
+                val sweep = SweepGradient(cx, cy, colors, positions)
+                if (abs(angleDeg) > 0.1f) {
+                    val m = Matrix().apply { setRotate(angleDeg, cx, cy) }
+                    sweep.setLocalMatrix(m)
+                }
+                sweep
+            }
+        }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.shader = shader }
+        canvas.drawRect(0f, 0f, w, h, paint)
+    }
+
+    private fun drawTransformedBackgroundBitmap(
+        canvas: Canvas,
+        bmp: Bitmap,
+        background: BackgroundState,
+        targetW: Int,
+        targetH: Int,
+        alphaFraction: Float
+    ) {
+        val tw = targetW.toFloat()
+        val th = targetH.toFloat()
+        val bw = bmp.width.toFloat().coerceAtLeast(1f)
+        val bh = bmp.height.toFloat().coerceAtLeast(1f)
+
+        val (baseScaleX, baseScaleY) = when (background.scaleMode) {
+            BackgroundScaleMode.FIT -> {
+                val s = min(tw / bw, th / bh)
+                s to s
+            }
+            BackgroundScaleMode.FILL -> {
+                val s = max(tw / bw, th / bh)
+                s to s
+            }
+            BackgroundScaleMode.STRETCH -> {
+                (tw / bw) to (th / bh)
+            }
+            BackgroundScaleMode.CENTER -> {
+                1f to 1f
+            }
+        }
+
+        val zoom = background.imageZoom.coerceIn(0.25f, 5f)
+        val flipX = if (background.imageFlipH) -1f else 1f
+        val flipY = if (background.imageFlipV) -1f else 1f
+
+        val matrix = Matrix().apply {
+            postTranslate(-bw * 0.5f, -bh * 0.5f)
+            postScale(baseScaleX * zoom * flipX, baseScaleY * zoom * flipY)
+            if (abs(background.imageRotation) > 0.05f) {
+                postRotate(background.imageRotation)
+            }
+            postTranslate(
+                tw * 0.5f + background.imageOffsetX * tw * 0.5f,
+                th * 0.5f + background.imageOffsetY * th * 0.5f
+            )
+        }
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            alpha = (alphaFraction * 255f).roundToInt().coerceIn(0, 255)
+            colorFilter = buildBgAdjustmentFilter(
+                brightness = background.imageBrightness,
+                contrast = background.imageContrast,
+                saturation = background.imageSaturation
+            )
+        }
+        canvas.drawBitmap(bmp, matrix, paint)
+    }
+
+    private fun drawTextureOverlay(
+        canvas: Canvas,
+        bmp: Bitmap,
+        tex: com.example.model.BackgroundTextureConfig,
+        w: Float,
+        h: Float,
+        bgAlpha: Float
+    ) {
+        val bw = bmp.width.toFloat().coerceAtLeast(1f)
+        val bh = bmp.height.toFloat().coerceAtLeast(1f)
+        val fillScale = max(w / bw, h / bh) * tex.scale.coerceIn(0.25f, 4f)
+
+        val matrix = Matrix().apply {
+            postTranslate(-bw * 0.5f, -bh * 0.5f)
+            postScale(fillScale, fillScale)
+            if (abs(tex.rotationDegrees) > 0.05f) {
+                postRotate(tex.rotationDegrees)
+            }
+            postTranslate(
+                w * 0.5f + tex.offsetX * w * 0.5f,
+                h * 0.5f + tex.offsetY * h * 0.5f
+            )
+        }
+        val effectiveAlpha = (tex.opacity.coerceIn(0f, 1f) * bgAlpha * 255f).roundToInt().coerceIn(0, 255)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            alpha = effectiveAlpha
+            if (Color.alpha(tex.tintColor) > 0) {
+                colorFilter = PorterDuffColorFilter(tex.tintColor, PorterDuff.Mode.SRC_ATOP)
+            }
+        }
+        canvas.drawBitmap(bmp, matrix, paint)
+    }
+
+    private fun buildBgAdjustmentFilter(
+        brightness: Float,
+        contrast: Float,
+        saturation: Float
+    ): ColorMatrixColorFilter? {
+        if (abs(brightness) < 0.5f && abs(contrast) < 0.5f && abs(saturation) < 0.5f) return null
+        val matrix = ColorMatrix()
+        if (abs(saturation) >= 0.5f) {
+            val sat = (1f + saturation / 100f).coerceIn(0f, 2f)
+            matrix.postConcat(ColorMatrix().apply { setSaturation(sat) })
+        }
+        val scale = (1f + contrast / 100f).coerceIn(0.15f, 2.4f)
+        val trans = brightness * 1.6f + 128f * (1f - scale)
+        matrix.postConcat(
+            ColorMatrix(
+                floatArrayOf(
+                    scale, 0f, 0f, 0f, trans,
+                    0f, scale, 0f, 0f, trans,
+                    0f, 0f, scale, 0f, trans,
+                    0f, 0f, 0f, 1f, 0f
+                )
+            )
+        )
+        return ColorMatrixColorFilter(matrix)
+    }
+
+    private fun getOrRenderBlurredBitmap(sourceId: String, source: Bitmap, blurStrength: Float): Bitmap {
+        val radius = ((blurStrength / 100f) * 38f).roundToInt().coerceIn(1, 38)
+        val key = "$sourceId:${source.width}x${source.height}:r$radius"
+        blurredBgCache.get(key)?.takeIf { !it.isRecycled }?.let { return it }
+
+        // Downscale gently for super fast real-time blur on large backgrounds
+        val maxSide = max(source.width, source.height)
+        val work = if (maxSide > 480) {
+            val ratio = 480f / maxSide.toFloat()
+            Bitmap.createScaledBitmap(
+                source,
+                (source.width * ratio).roundToInt().coerceAtLeast(32),
+                (source.height * ratio).roundToInt().coerceAtLeast(32),
+                true
+            )
+        } else {
+            source.copy(Bitmap.Config.ARGB_8888, true)
+        }
+        val normStrength = (radius / 25f).coerceIn(0.01f, 1f)
+        val blurred = BlurEngine.gaussianApproxBitmap(work, normStrength)
+        if (work !== blurred && !work.isRecycled) work.recycle()
+        blurredBgCache.put(key, blurred)
+        return blurred
     }
 
     private fun drawCenterCropBitmap(canvas: Canvas, bmp: Bitmap, targetW: Int, targetH: Int) {

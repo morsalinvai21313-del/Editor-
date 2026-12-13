@@ -15,9 +15,12 @@ object ColorStudioManager {
     private const val PREFS_NAME = "pixora_color_studio"
     private const val KEY_RECENT_COLORS = "recent_colors"
     private const val KEY_SAVED_COLORS = "saved_colors"
+    private const val KEY_FAVORITE_COLORS = "favorite_colors"
     private const val KEY_SAVED_GRADIENTS = "saved_gradients"
+    private const val KEY_SAVED_BACKGROUNDS = "saved_backgrounds"
     private const val MAX_RECENT = 14
     private const val MAX_SAVED = 24
+    private const val MAX_SAVED_BG = 32
 
     val defaultPalette: List<Int> = listOf(
         0xFFFFFFFF.toInt(),
@@ -50,7 +53,9 @@ object ColorStudioManager {
 
     private val recentColors = mutableListOf<Int>()
     private val savedColors = mutableListOf<Int>().apply { addAll(defaultPalette) }
+    private val favoriteColors = linkedSetOf<Int>()
     private val savedGradients = mutableListOf<TextGradientConfig>().apply { addAll(defaultGradients) }
+    private val savedBackgrounds = mutableListOf<com.example.model.SavedBackgroundPreset>()
     private var initialized = false
 
     fun ensureLoaded(context: Context) {
@@ -75,6 +80,13 @@ object ColorStudioManager {
                     savedColors.clear()
                     for (i in 0 until arr.length()) savedColors.add(arr.getInt(i))
                 }
+            }
+        }
+        prefs.getString(KEY_FAVORITE_COLORS, null)?.let { json ->
+            runCatching {
+                val arr = JSONArray(json)
+                favoriteColors.clear()
+                for (i in 0 until arr.length()) favoriteColors.add(arr.getInt(i))
             }
         }
         prefs.getString(KEY_SAVED_GRADIENTS, null)?.let { json ->
@@ -107,6 +119,28 @@ object ColorStudioManager {
                 }
             }
         }
+        prefs.getString(KEY_SAVED_BACKGROUNDS, null)?.let { json ->
+            runCatching {
+                val arr = JSONArray(json)
+                savedBackgrounds.clear()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    val id = obj.optString("id")
+                    val name = obj.optString("name", "Background")
+                    val stateObj = obj.optJSONObject("state") ?: continue
+                    if (id.isNotBlank()) {
+                        savedBackgrounds.add(
+                            com.example.model.SavedBackgroundPreset(
+                                id = id,
+                                name = name,
+                                state = deserializeBackgroundState(stateObj),
+                                createdAtMillis = obj.optLong("createdAtMillis", System.currentTimeMillis())
+                            )
+                        )
+                    }
+                }
+            }
+        }
     }
 
     fun getRecentColors(context: Context? = null): List<Int> {
@@ -119,9 +153,205 @@ object ColorStudioManager {
         return savedColors.toList()
     }
 
+    fun getFavoriteColors(context: Context? = null): List<Int> {
+        context?.let { ensureLoaded(it) }
+        return favoriteColors.toList()
+    }
+
+    fun isFavoriteColor(context: Context?, colorInt: Int): Boolean {
+        context?.let { ensureLoaded(it) }
+        return colorInt in favoriteColors
+    }
+
+    fun toggleFavoriteColor(context: Context?, colorInt: Int): Boolean {
+        context?.let { ensureLoaded(it) }
+        val nowFav = if (colorInt in favoriteColors) {
+            favoriteColors.remove(colorInt)
+            false
+        } else {
+            favoriteColors.add(colorInt)
+            saveColorToPalette(context, colorInt)
+            true
+        }
+        context?.let { saveInts(it, KEY_FAVORITE_COLORS, favoriteColors.toList()) }
+        return nowFav
+    }
+
     fun getSavedGradients(context: Context? = null): List<TextGradientConfig> {
         context?.let { ensureLoaded(it) }
         return savedGradients.toList()
+    }
+
+    fun getSavedBackgrounds(context: Context? = null): List<com.example.model.SavedBackgroundPreset> {
+        context?.let { ensureLoaded(it) }
+        return savedBackgrounds.toList()
+    }
+
+    fun saveBackgroundPreset(
+        context: Context?,
+        name: String,
+        state: com.example.model.BackgroundState
+    ): com.example.model.SavedBackgroundPreset {
+        context?.let { ensureLoaded(it) }
+        val cleanName = name.trim().ifBlank { "Background ${savedBackgrounds.size + 1}" }
+        val preset = com.example.model.SavedBackgroundPreset(
+            id = "bg_preset_${java.util.UUID.randomUUID().toString().take(8)}",
+            name = cleanName,
+            state = state
+        )
+        savedBackgrounds.add(0, preset)
+        if (savedBackgrounds.size > MAX_SAVED_BG) {
+            savedBackgrounds.subList(MAX_SAVED_BG, savedBackgrounds.size).clear()
+        }
+        context?.let { persistSavedBackgrounds(it) }
+        return preset
+    }
+
+    fun deleteBackgroundPreset(context: Context?, id: String) {
+        context?.let { ensureLoaded(it) }
+        if (savedBackgrounds.removeAll { it.id == id }) {
+            context?.let { persistSavedBackgrounds(it) }
+        }
+    }
+
+    private fun persistSavedBackgrounds(context: Context) {
+        val arr = JSONArray()
+        savedBackgrounds.forEach { preset ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", preset.id)
+                    put("name", preset.name)
+                    put("createdAtMillis", preset.createdAtMillis)
+                    put("state", serializeBackgroundState(preset.state))
+                }
+            )
+        }
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_SAVED_BACKGROUNDS, arr.toString())
+            .apply()
+    }
+
+    fun serializeBackgroundState(bg: com.example.model.BackgroundState): JSONObject = JSONObject().apply {
+        put("mode", bg.mode.name)
+        put("solidColor", bg.solidColor)
+        put("gradientPreset", bg.gradientPreset.name)
+        put("useCustomGradient", bg.useCustomGradient)
+        put("customGradientStartColor", bg.customGradientStartColor)
+        put("customGradientEndColor", bg.customGradientEndColor)
+        put("customGradientAngle", bg.customGradientAngle.toDouble())
+        if (bg.imageUriString != null) put("imageUriString", bg.imageUriString)
+        if (bg.cachedImagePath != null) put("cachedImagePath", bg.cachedImagePath)
+        put("paddingPercent", bg.paddingPercent.toDouble())
+        put("isVisible", bg.isVisible)
+        put("opacity", bg.opacity.toDouble())
+        put("gradientType", bg.gradientType.name)
+        put("gradientStops", JSONArray().apply {
+            bg.gradientStops.forEach { stop ->
+                put(JSONObject().apply {
+                    put("colorInt", stop.colorInt)
+                    put("position", stop.position.toDouble())
+                })
+            }
+        })
+        put("gradientCenterX", bg.gradientCenterX.toDouble())
+        put("gradientCenterY", bg.gradientCenterY.toDouble())
+        put("gradientScale", bg.gradientScale.toDouble())
+        if (bg.builtinAssetId != null) put("builtinAssetId", bg.builtinAssetId)
+        put("scaleMode", bg.scaleMode.name)
+        put("imageZoom", bg.imageZoom.toDouble())
+        put("imageOffsetX", bg.imageOffsetX.toDouble())
+        put("imageOffsetY", bg.imageOffsetY.toDouble())
+        put("imageRotation", bg.imageRotation.toDouble())
+        put("imageFlipH", bg.imageFlipH)
+        put("imageFlipV", bg.imageFlipV)
+        put("imageBrightness", bg.imageBrightness.toDouble())
+        put("imageContrast", bg.imageContrast.toDouble())
+        put("imageSaturation", bg.imageSaturation.toDouble())
+        put("blurRadius", bg.blurRadius.toDouble())
+        bg.textureConfig?.let { tex ->
+            put("textureConfig", JSONObject().apply {
+                put("textureId", tex.textureId)
+                put("scale", tex.scale.toDouble())
+                put("offsetX", tex.offsetX.toDouble())
+                put("offsetY", tex.offsetY.toDouble())
+                put("rotationDegrees", tex.rotationDegrees.toDouble())
+                put("opacity", tex.opacity.toDouble())
+                put("tintColor", tex.tintColor)
+            })
+        }
+    }
+
+    fun deserializeBackgroundState(bgObj: JSONObject, restoredMap: Map<String, String> = emptyMap()): com.example.model.BackgroundState {
+        val bgCached = bgObj.optString("cachedImagePath", "").ifBlank { null }?.let { restoredMap[it] ?: it }
+        val mode = runCatching { com.example.model.BackgroundMode.valueOf(bgObj.optString("mode")) }
+            .getOrDefault(com.example.model.BackgroundMode.TRANSPARENT)
+        val gradPreset = runCatching { com.example.model.BackgroundGradientPreset.valueOf(bgObj.optString("gradientPreset")) }
+            .getOrDefault(com.example.model.BackgroundGradientPreset.CORAL_SUNSET)
+        val gradType = runCatching { com.example.model.BackgroundGradientType.valueOf(bgObj.optString("gradientType")) }
+            .getOrDefault(com.example.model.BackgroundGradientType.LINEAR)
+        val scaleMode = runCatching { com.example.model.BackgroundScaleMode.valueOf(bgObj.optString("scaleMode")) }
+            .getOrDefault(com.example.model.BackgroundScaleMode.FILL)
+        val stopsArr = bgObj.optJSONArray("gradientStops")
+        val stops = if (stopsArr != null) {
+            buildList {
+                for (i in 0 until stopsArr.length()) {
+                    val s = stopsArr.optJSONObject(i) ?: continue
+                    add(
+                        com.example.model.BackgroundGradientStop(
+                            colorInt = s.optInt("colorInt", 0xFFFFFFFF.toInt()),
+                            position = s.optDouble("position", 0.0).toFloat().coerceIn(0f, 1f)
+                        )
+                    )
+                }
+            }
+        } else {
+            emptyList()
+        }
+        val texObj = bgObj.optJSONObject("textureConfig")
+        val textureConfig = texObj?.let {
+            com.example.model.BackgroundTextureConfig(
+                textureId = it.optString("textureId", ""),
+                scale = it.optDouble("scale", 1.0).toFloat().coerceIn(0.25f, 4f),
+                offsetX = it.optDouble("offsetX", 0.0).toFloat(),
+                offsetY = it.optDouble("offsetY", 0.0).toFloat(),
+                rotationDegrees = it.optDouble("rotationDegrees", 0.0).toFloat(),
+                opacity = it.optDouble("opacity", 0.85).toFloat().coerceIn(0f, 1f),
+                tintColor = it.optInt("tintColor", android.graphics.Color.TRANSPARENT)
+            )
+        }
+        return com.example.model.BackgroundState(
+            mode = mode,
+            solidColor = bgObj.optInt("solidColor", android.graphics.Color.TRANSPARENT),
+            gradientPreset = gradPreset,
+            useCustomGradient = bgObj.optBoolean("useCustomGradient", false),
+            customGradientStartColor = bgObj.optInt("customGradientStartColor", 0xFFFF5E4D.toInt()),
+            customGradientEndColor = bgObj.optInt("customGradientEndColor", 0xFF8B5CF6.toInt()),
+            customGradientAngle = bgObj.optDouble("customGradientAngle", 45.0).toFloat(),
+            imageUriString = bgObj.optString("imageUriString", "").ifBlank { null },
+            cachedImagePath = bgCached,
+            paddingPercent = bgObj.optDouble("paddingPercent", 0.0).toFloat(),
+            isVisible = bgObj.optBoolean("isVisible", true),
+            opacity = bgObj.optDouble("opacity", 1.0).toFloat().coerceIn(0f, 1f),
+            gradientType = gradType,
+            gradientStops = stops,
+            gradientCenterX = bgObj.optDouble("gradientCenterX", 0.5).toFloat().coerceIn(0f, 1f),
+            gradientCenterY = bgObj.optDouble("gradientCenterY", 0.5).toFloat().coerceIn(0f, 1f),
+            gradientScale = bgObj.optDouble("gradientScale", 1.0).toFloat().coerceIn(0.2f, 3f),
+            builtinAssetId = bgObj.optString("builtinAssetId", "").ifBlank { null },
+            scaleMode = scaleMode,
+            imageZoom = bgObj.optDouble("imageZoom", 1.0).toFloat().coerceIn(0.25f, 5f),
+            imageOffsetX = bgObj.optDouble("imageOffsetX", 0.0).toFloat().coerceIn(-1f, 1f),
+            imageOffsetY = bgObj.optDouble("imageOffsetY", 0.0).toFloat().coerceIn(-1f, 1f),
+            imageRotation = bgObj.optDouble("imageRotation", 0.0).toFloat(),
+            imageFlipH = bgObj.optBoolean("imageFlipH", false),
+            imageFlipV = bgObj.optBoolean("imageFlipV", false),
+            imageBrightness = bgObj.optDouble("imageBrightness", 0.0).toFloat().coerceIn(-100f, 100f),
+            imageContrast = bgObj.optDouble("imageContrast", 0.0).toFloat().coerceIn(-100f, 100f),
+            imageSaturation = bgObj.optDouble("imageSaturation", 0.0).toFloat().coerceIn(-100f, 100f),
+            blurRadius = bgObj.optDouble("blurRadius", 0.0).toFloat().coerceIn(0f, 100f),
+            textureConfig = textureConfig
+        )
     }
 
     fun recordRecentColor(context: Context?, colorInt: Int) {

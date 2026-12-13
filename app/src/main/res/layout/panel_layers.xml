@@ -75,18 +75,92 @@
 
     </LinearLayout>
 
+    <!-- Non-destructive Search & Type Filter Strip -->
+    <LinearLayout
+        android:id="@+id/layoutLayerSearchBar"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/headerLayersPanel">
+
+        <EditText
+            android:id="@+id/etLayerSearch"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_pill_dark"
+            android:fontFamily="@font/inter"
+            android:hint="@string/layers_search_hint"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:maxLines="1"
+            android:paddingStart="12dp"
+            android:paddingEnd="32dp"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_muted"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/btnClearLayerSearch"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_pill_dark"
+            android:gravity="center"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="@string/action_reset"
+            android:textColor="@color/accent_coral"
+            android:textSize="11sp"
+            android:visibility="gone" />
+
+    </LinearLayout>
+
+    <HorizontalScrollView
+        android:id="@+id/hsvLayerTypeFilters"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:overScrollMode="never"
+        android:scrollbars="none"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/layoutLayerSearchBar">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView android:id="@+id/chipLayerFilterAll" android:layout_width="wrap_content" android:layout_height="28dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_coral" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/layers_filter_all" android:textColor="@color/text_primary" android:textSize="11sp" />
+            <TextView android:id="@+id/chipLayerFilterImages" android:layout_width="wrap_content" android:layout_height="28dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/layers_filter_images" android:textColor="@color/text_secondary" android:textSize="11sp" />
+            <TextView android:id="@+id/chipLayerFilterText" android:layout_width="wrap_content" android:layout_height="28dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/layers_filter_text" android:textColor="@color/text_secondary" android:textSize="11sp" />
+            <TextView android:id="@+id/chipLayerFilterStickers" android:layout_width="wrap_content" android:layout_height="28dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/layers_filter_stickers" android:textColor="@color/text_secondary" android:textSize="11sp" />
+            <TextView android:id="@+id/chipLayerFilterShapes" android:layout_width="wrap_content" android:layout_height="28dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/layers_filter_shapes" android:textColor="@color/text_secondary" android:textSize="11sp" />
+            <TextView android:id="@+id/chipLayerFilterGroups" android:layout_width="wrap_content" android:layout_height="28dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/layers_filter_groups" android:textColor="@color/text_secondary" android:textSize="11sp" />
+            <TextView android:id="@+id/chipLayerFilterMerged" android:layout_width="wrap_content" android:layout_height="28dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/layers_filter_merged" android:textColor="@color/text_secondary" android:textSize="11sp" />
+
+        </LinearLayout>
+    </HorizontalScrollView>
+
     <!-- Multi-Select, Group & Merge Action Strip -->
     <HorizontalScrollView
         android:id="@+id/hsvLayersActions"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
-        android:minHeight="36dp"
+        android:minHeight="34dp"
         android:overScrollMode="never"
         android:scrollbars="none"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/headerLayersPanel">
+        app:layout_constraintTop_toBottomOf="@id/hsvLayerTypeFilters">
 
         <LinearLayout
             android:layout_width="wrap_content"
@@ -204,7 +278,7 @@
         </LinearLayout>
     </HorizontalScrollView>
 
-    <!-- Selection / Batch Toolbar (Merge, Duplicate, Delete, Rename, Lock, Hide / Show) -->
+    <!-- Selection / Batch Toolbar -->
     <HorizontalScrollView
         android:id="@+id/batchLayerActionStrip"
         android:layout_width="0dp"

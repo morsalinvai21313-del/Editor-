@@ -73,28 +73,65 @@ class ExportBottomSheet(
 
         binding.btnConfirmExport.setOnClickListener {
             val fileName = binding.etExportFileName.text?.toString().orEmpty()
-            val targetId = viewModel.uiState.value.selectedOverlayLayerId
-            if (exportSelectedObjectOnly && !targetId.isNullOrBlank()) {
-                viewModel.exportSingleSelectedLayer(
-                    context = requireContext(),
-                    layerId = targetId,
-                    fileName = fileName,
-                    format = selectedFormat,
-                    quality = selectedQuality,
-                    solidFallbackColor = android.graphics.Color.WHITE
+            val curState = viewModel.uiState.value
+            val targetId = curState.selectedOverlayLayerId
+            val needsPrompt = selectedFormat == ExportFormat.JPG &&
+                (exportSelectedObjectOnly || curState.isTransparentCanvas || curState.workingSnapshot.background.isTransparent())
+            if (needsPrompt) {
+                val ctx = requireContext()
+                val options = arrayOf(
+                    getString(R.string.canvas_bg_white),
+                    getString(R.string.export_jpg_bg_black),
+                    getString(R.string.export_jpg_bg_charcoal),
+                    getString(R.string.bg_custom_color)
                 )
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+                    .setTitle(R.string.export_jpg_prompt_title)
+                    .setMessage(R.string.export_jpg_prompt_message)
+                    .setItems(options) { _, which ->
+                        when (which) {
+                            0 -> dispatchQuickExport(fileName, targetId, android.graphics.Color.WHITE)
+                            1 -> dispatchQuickExport(fileName, targetId, android.graphics.Color.BLACK)
+                            2 -> dispatchQuickExport(fileName, targetId, 0xFF1F2430.toInt())
+                            else -> ColorPickerDialogHelper.show(
+                                context = ctx,
+                                initialColor = android.graphics.Color.WHITE,
+                                titleRes = R.string.export_jpg_bg_label
+                            ) { picked ->
+                                dispatchQuickExport(fileName, targetId, picked or (0xFF shl 24))
+                            }
+                        }
+                    }
+                    .setNegativeButton(R.string.action_cancel, null)
+                    .show()
             } else {
-                viewModel.exportFullResolution(
-                    context = requireContext(),
-                    format = selectedFormat,
-                    quality = selectedQuality,
-                    fileName = fileName
-                )
+                dispatchQuickExport(fileName, targetId, android.graphics.Color.WHITE)
             }
         }
 
         updateFormatUi()
         observeExportState()
+    }
+
+    private fun dispatchQuickExport(fileName: String, targetId: String?, fallbackColor: Int) {
+        if (exportSelectedObjectOnly && !targetId.isNullOrBlank()) {
+            viewModel.exportSingleSelectedLayer(
+                context = requireContext(),
+                layerId = targetId,
+                fileName = fileName,
+                format = selectedFormat,
+                quality = selectedQuality,
+                solidFallbackColor = fallbackColor
+            )
+        } else {
+            viewModel.exportFullResolution(
+                context = requireContext(),
+                format = selectedFormat,
+                quality = selectedQuality,
+                fileName = fileName,
+                solidBackgroundFallbackColor = fallbackColor
+            )
+        }
     }
 
     private fun updateFormatUi() {

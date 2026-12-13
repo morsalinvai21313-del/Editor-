@@ -9,6 +9,8 @@ import androidx.annotation.DrawableRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
+import com.example.data.BackgroundAssetItem
+import com.example.data.BackgroundCatalog
 import com.example.data.StickerAsset
 import com.example.data.StickerLibraryRepository
 import com.example.engine.ColorStudioManager
@@ -39,8 +41,12 @@ import com.example.model.AdjustmentState
 import com.example.model.AdjustmentType
 import com.example.model.AppliedEffectNode
 import com.example.model.BackgroundGradientPreset
+import com.example.model.BackgroundGradientStop
+import com.example.model.BackgroundGradientType
 import com.example.model.BackgroundMode
+import com.example.model.BackgroundScaleMode
 import com.example.model.BackgroundState
+import com.example.model.BackgroundTextureConfig
 import com.example.model.CanvasGuide
 import com.example.model.ContextualToolbarResolver
 import com.example.model.CropAspectRatio
@@ -76,6 +82,7 @@ import com.example.model.NormalizedRect
 import com.example.model.OutlinePlacement
 import com.example.model.PixoraProjectConfig
 import com.example.model.PixoraProjectDocument
+import com.example.model.SavedBackgroundPreset
 import com.example.model.ShapeBooleanOp
 import com.example.model.ShapeEmbossStyle
 import com.example.model.ShapeGlowStyle
@@ -2457,9 +2464,20 @@ class EditorViewModel : ViewModel() {
     // --- Shape & Vector Studio ---
 
     fun addShapeLayer(type: ShapeType) {
-        val offsetIndex = _uiState.value.workingSnapshot.shapeLayers.size % 4
+        val currentShapes = _uiState.value.workingSnapshot.shapeLayers
+        val offsetIndex = currentShapes.size % 4
+        val seq = currentShapes.count { it.type == type } + 1
+        val shapeLabel = appContextRef?.getString(type.labelRes)
+            ?: type.name.lowercase().replace('_', ' ').split(' ')
+                .joinToString(" ") { w -> w.replaceFirstChar(Char::titlecase) }
+        val autoName = if (seq == 1) {
+            "Shape — $shapeLabel"
+        } else {
+            "Shape — $shapeLabel %02d".format(java.util.Locale.US, seq)
+        }
         val newLayer = ShapeOverlayLayer(
             id = "shape_${UUID.randomUUID()}",
+            customName = autoName,
             type = type,
             polygonSides = when (type) {
                 ShapeType.HEXAGON -> 6
@@ -2921,9 +2939,22 @@ class EditorViewModel : ViewModel() {
     // --- Sticker Studio ---
 
     fun addSticker(asset: StickerAsset) {
-        val offsetIndex = _uiState.value.workingSnapshot.stickerLayers.size % 4
+        val existingStickers = _uiState.value.workingSnapshot.stickerLayers
+        val offsetIndex = existingStickers.size % 4
+        val seq = existingStickers.count { it.labelRes == asset.labelRes } + 1
+        val baseLabel = if (asset.labelRes != 0) {
+            appContextRef?.getString(asset.labelRes) ?: "Sticker"
+        } else {
+            "Sticker"
+        }
+        val autoName = if (seq == 1) {
+            "Sticker — $baseLabel"
+        } else {
+            "Sticker — $baseLabel %02d".format(java.util.Locale.US, seq)
+        }
         val newLayer = StickerOverlayLayer(
             id = "sticker_${UUID.randomUUID()}",
+            customName = autoName,
             drawableRes = asset.drawableRes,
             labelRes = asset.labelRes,
             x = (0.5f + (offsetIndex - 1) * 0.04f).coerceIn(0.15f, 0.85f),
@@ -4358,7 +4389,7 @@ class EditorViewModel : ViewModel() {
         }
     }
 
-    // --- Background (Part 4: Transparent, Solid, Custom Color, Gradient, Image) ---
+    // --- Background Studio (Phase 06: Transparent, Solid, Multi-stop Gradients, Scenes, Textures, Saved Presets, Framing & Blur) ---
 
     fun setBackgroundNone() {
         setBackgroundTransparent()
@@ -4374,7 +4405,7 @@ class EditorViewModel : ViewModel() {
                     background = BackgroundState(
                         mode = BackgroundMode.TRANSPARENT,
                         solidColor = Color.TRANSPARENT,
-                        paddingPercent = 0f,
+                        paddingPercent = state.workingSnapshot.background.paddingPercent,
                         isVisible = true
                     )
                 )
@@ -4384,20 +4415,27 @@ class EditorViewModel : ViewModel() {
     }
 
     fun setBackgroundSolid(colorInt: Int) {
-        applySolidOrCustomBackground(colorInt, isCustom = false)
+        applySolidOrCustomBackground(colorInt, isCustom = false, recordRecent = true)
     }
 
     fun setBackgroundCustomColor(colorInt: Int) {
-        applySolidOrCustomBackground(colorInt, isCustom = true)
+        applySolidOrCustomBackground(colorInt, isCustom = true, recordRecent = true)
     }
 
-    private fun applySolidOrCustomBackground(colorInt: Int, isCustom: Boolean) {
-        val isTrans = Color.alpha(colorInt) == 0
+    private fun applySolidOrCustomBackground(
+        colorInt: Int,
+        isCustom: Boolean,
+        recordRecent: Boolean = true
+    ) {
+        if (recordRecent && Color.alpha(colorInt) > 0) {
+            ColorStudioManager.recordRecentColor(appContextRef, colorInt)
+        }
         _uiState.update { state ->
             val currentBg = state.workingSnapshot.background
+            val isTrans = Color.alpha(colorInt) == 0 && (currentBg.textureConfig == null || currentBg.textureConfig.opacity <= 0.01f)
             val nextBg = currentBg.copy(
                 mode = when {
-                    isTrans -> BackgroundMode.TRANSPARENT
+                    Color.alpha(colorInt) == 0 -> BackgroundMode.TRANSPARENT
                     isCustom -> BackgroundMode.CUSTOM_COLOR
                     else -> BackgroundMode.SOLID
                 },
@@ -4405,10 +4443,11 @@ class EditorViewModel : ViewModel() {
                 isVisible = true
             )
             state.copy(
-                isTransparentCanvas = isTrans,
+                isTransparentCanvas = nextBg.isTransparent(),
                 canvasBackgroundColor = colorInt,
-                hasAlpha = isTrans,
-                workingSnapshot = state.workingSnapshot.copy(background = nextBg)
+                hasAlpha = nextBg.isTransparent(),
+                workingSnapshot = state.workingSnapshot.copy(background = nextBg),
+                studioRefreshTick = if (recordRecent) state.studioRefreshTick + 1 else state.studioRefreshTick
             )
         }
         scheduleRender(immediate = true)
@@ -4421,12 +4460,16 @@ class EditorViewModel : ViewModel() {
                 mode = BackgroundMode.GRADIENT,
                 gradientPreset = preset,
                 useCustomGradient = false,
+                gradientStops = listOf(
+                    BackgroundGradientStop(preset.startColor, 0f),
+                    BackgroundGradientStop(preset.endColor, 1f)
+                ),
                 isVisible = true
             )
             state.copy(
-                isTransparentCanvas = false,
+                isTransparentCanvas = nextBg.isTransparent(),
                 canvasBackgroundColor = preset.startColor,
-                hasAlpha = false,
+                hasAlpha = nextBg.isTransparent(),
                 workingSnapshot = state.workingSnapshot.copy(background = nextBg)
             )
         }
@@ -4436,25 +4479,175 @@ class EditorViewModel : ViewModel() {
     fun setBackgroundCustomGradient(startColor: Int, endColor: Int, angleDegrees: Float = 45f) {
         _uiState.update { state ->
             val currentBg = state.workingSnapshot.background
+            val stops = listOf(
+                BackgroundGradientStop(startColor, 0f),
+                BackgroundGradientStop(endColor, 1f)
+            )
             val nextBg = currentBg.copy(
                 mode = BackgroundMode.GRADIENT,
                 useCustomGradient = true,
                 customGradientStartColor = startColor,
                 customGradientEndColor = endColor,
                 customGradientAngle = angleDegrees,
+                gradientStops = stops,
                 isVisible = true
             )
             state.copy(
-                isTransparentCanvas = false,
+                isTransparentCanvas = nextBg.isTransparent(),
                 canvasBackgroundColor = startColor,
-                hasAlpha = false,
+                hasAlpha = nextBg.isTransparent(),
                 workingSnapshot = state.workingSnapshot.copy(background = nextBg)
             )
         }
         scheduleRender(immediate = true)
     }
 
+    fun setBackgroundGradientConfig(
+        type: BackgroundGradientType? = null,
+        stops: List<BackgroundGradientStop>? = null,
+        angleDegrees: Float? = null,
+        centerX: Float? = null,
+        centerY: Float? = null,
+        scale: Float? = null,
+        immediate: Boolean = true
+    ) {
+        _uiState.update { state ->
+            val cur = state.workingSnapshot.background
+            val resolvedStops = (stops ?: cur.effectiveGradientStops())
+                .sortedBy { it.position }
+                .map { BackgroundGradientStop(it.colorInt, it.position.coerceIn(0f, 1f)) }
+            val nextBg = cur.copy(
+                mode = BackgroundMode.GRADIENT,
+                useCustomGradient = true,
+                gradientType = type ?: cur.gradientType,
+                gradientStops = resolvedStops,
+                customGradientStartColor = resolvedStops.firstOrNull()?.colorInt ?: cur.customGradientStartColor,
+                customGradientEndColor = resolvedStops.lastOrNull()?.colorInt ?: cur.customGradientEndColor,
+                customGradientAngle = angleDegrees?.coerceIn(0f, 360f) ?: cur.customGradientAngle,
+                gradientCenterX = centerX?.coerceIn(0f, 1f) ?: cur.gradientCenterX,
+                gradientCenterY = centerY?.coerceIn(0f, 1f) ?: cur.gradientCenterY,
+                gradientScale = scale?.coerceIn(0.25f, 3.0f) ?: cur.gradientScale,
+                isVisible = true
+            )
+            state.copy(
+                isTransparentCanvas = nextBg.isTransparent(),
+                canvasBackgroundColor = nextBg.customGradientStartColor,
+                hasAlpha = nextBg.isTransparent(),
+                workingSnapshot = state.workingSnapshot.copy(background = nextBg)
+            )
+        }
+        scheduleRender(immediate = immediate)
+    }
+
+    fun setBackgroundSceneOrTextureAsset(context: Context, asset: BackgroundAssetItem) {
+        appContextRef = context.applicationContext
+        _uiState.update { state ->
+            val cur = state.workingSnapshot.background
+            val nextBg = if (asset.isTexture) {
+                val baseMode = if (cur.mode == BackgroundMode.NONE) BackgroundMode.TRANSPARENT else cur.mode
+                cur.copy(
+                    mode = baseMode,
+                    isVisible = true,
+                    textureConfig = BackgroundTextureConfig(
+                        textureId = asset.id,
+                        scale = cur.textureConfig?.scale ?: 1f,
+                        offsetX = 0f,
+                        offsetY = 0f,
+                        rotationDegrees = 0f,
+                        opacity = cur.textureConfig?.opacity?.takeIf { it > 0.05f } ?: 0.85f,
+                        tintColor = cur.textureConfig?.tintColor ?: Color.TRANSPARENT
+                    )
+                )
+            } else {
+                cur.copy(
+                    mode = BackgroundMode.IMAGE,
+                    builtinAssetId = asset.id,
+                    imageUriString = null,
+                    cachedImagePath = null,
+                    textureConfig = null,
+                    imageZoom = 1f,
+                    imageOffsetX = 0f,
+                    imageOffsetY = 0f,
+                    imageRotation = 0f,
+                    imageFlipH = false,
+                    imageFlipV = false,
+                    isVisible = true
+                )
+            }
+            state.copy(
+                isTransparentCanvas = nextBg.isTransparent(),
+                hasAlpha = nextBg.isTransparent(),
+                workingSnapshot = state.workingSnapshot.copy(background = nextBg)
+            )
+        }
+        scheduleRender(immediate = true)
+    }
+
+    fun updateBackgroundTexture(
+        immediate: Boolean = false,
+        transform: (BackgroundTextureConfig) -> BackgroundTextureConfig
+    ) {
+        _uiState.update { state ->
+            val cur = state.workingSnapshot.background
+            val existing = cur.textureConfig ?: return@update state
+            val nextBg = cur.copy(textureConfig = transform(existing))
+            state.copy(
+                isTransparentCanvas = nextBg.isTransparent(),
+                hasAlpha = nextBg.isTransparent(),
+                workingSnapshot = state.workingSnapshot.copy(background = nextBg)
+            )
+        }
+        scheduleRender(immediate = immediate)
+    }
+
+    fun clearBackgroundTexture() {
+        _uiState.update { state ->
+            val cur = state.workingSnapshot.background
+            val nextBg = cur.copy(textureConfig = null)
+            state.copy(
+                isTransparentCanvas = nextBg.isTransparent(),
+                hasAlpha = nextBg.isTransparent(),
+                workingSnapshot = state.workingSnapshot.copy(background = nextBg)
+            )
+        }
+        scheduleRender(immediate = true)
+    }
+
+    fun updateBackgroundState(
+        immediate: Boolean = false,
+        transform: (BackgroundState) -> BackgroundState
+    ) {
+        _uiState.update { state ->
+            val nextBg = transform(state.workingSnapshot.background)
+            state.copy(
+                isTransparentCanvas = nextBg.isTransparent(),
+                hasAlpha = nextBg.isTransparent(),
+                workingSnapshot = state.workingSnapshot.copy(background = nextBg)
+            )
+        }
+        scheduleRender(immediate = immediate)
+    }
+
+    fun updateBackgroundOpacity(opacity: Float, immediate: Boolean = false) {
+        updateBackgroundState(immediate = immediate) { bg ->
+            bg.copy(opacity = opacity.coerceIn(0f, 1f))
+        }
+    }
+
+    fun updateBackgroundBlur(radius: Float, immediate: Boolean = false) {
+        updateBackgroundState(immediate = immediate) { bg ->
+            bg.copy(blurRadius = radius.coerceIn(0f, 25f))
+        }
+    }
+
+    fun resetBackgroundBlur() {
+        updateBackgroundState(immediate = true) { bg ->
+            bg.copy(blurRadius = 0f)
+        }
+    }
+
     fun setBackgroundImageUri(context: Context, uri: Uri) {
+        appContextRef = context.applicationContext
         viewModelScope.launch {
             val cached = ImageLoaderHelper.cacheBackgroundUri(context.applicationContext, uri)
             cached.onSuccess { path ->
@@ -4464,6 +4657,13 @@ class EditorViewModel : ViewModel() {
                         mode = BackgroundMode.IMAGE,
                         imageUriString = uri.toString(),
                         cachedImagePath = path,
+                        builtinAssetId = null,
+                        imageZoom = 1f,
+                        imageOffsetX = 0f,
+                        imageOffsetY = 0f,
+                        imageRotation = 0f,
+                        imageFlipH = false,
+                        imageFlipV = false,
                         isVisible = true
                     )
                     state.copy(
@@ -4485,6 +4685,36 @@ class EditorViewModel : ViewModel() {
             state.copy(workingSnapshot = state.workingSnapshot.copy(background = nextBg))
         }
         scheduleRender(immediate = false)
+    }
+
+    fun saveCurrentBackgroundPreset(context: Context, name: String): SavedBackgroundPreset? {
+        val currentBg = _uiState.value.workingSnapshot.background
+        val saved = ColorStudioManager.saveBackgroundPreset(context, name, currentBg)
+        bumpStudioRefresh()
+        return saved
+    }
+
+    fun applySavedBackgroundPreset(preset: SavedBackgroundPreset) {
+        _uiState.update { state ->
+            val nextBg = preset.state.copy(isVisible = true)
+            val nextColor = if (nextBg.mode == BackgroundMode.SOLID || nextBg.mode == BackgroundMode.CUSTOM_COLOR) {
+                nextBg.solidColor
+            } else {
+                Color.TRANSPARENT
+            }
+            state.copy(
+                isTransparentCanvas = nextBg.isTransparent(),
+                canvasBackgroundColor = nextColor,
+                hasAlpha = nextBg.isTransparent(),
+                workingSnapshot = state.workingSnapshot.copy(background = nextBg)
+            )
+        }
+        scheduleRender(immediate = true)
+    }
+
+    fun deleteSavedBackgroundPreset(context: Context, presetId: String) {
+        ColorStudioManager.deleteBackgroundPreset(context, presetId)
+        bumpStudioRefresh()
     }
 
     // --- Enhanced Phase 05 / 05.1 Layers System ---
@@ -4589,8 +4819,11 @@ class EditorViewModel : ViewModel() {
 
     fun rangeSelectLayer(targetId: String? = null) {
         _uiState.update { state ->
-            val orderedUi = state.workingSnapshot.buildOrderedLayers(state.originalWidth, state.originalHeight)
-                .map { it.id }
+            val orderedUi = state.workingSnapshot.buildOrderedLayers(
+                state.originalWidth,
+                state.originalHeight,
+                includeBackgroundLayer = false
+            ).map { it.id }
             if (orderedUi.isEmpty()) return@update state
             val anchor = state.rangeAnchorLayerId ?: orderedUi.first()
             val end = targetId ?: state.selectedOverlayLayerId ?: orderedUi.last()
@@ -4671,7 +4904,8 @@ class EditorViewModel : ViewModel() {
                 val posX = (0.5f + step * 0.065f).coerceIn(0.18f, 0.82f)
                 val posY = (0.5f + step * 0.065f).coerceIn(0.18f, 0.82f)
                 val layerNum = existingCount + idx + 1
-                val cleanLabel = imported.displayName.takeIf { it.isNotBlank() } ?: "Image Layer $layerNum"
+                val cleanLabel = imported.displayName.takeIf { it.isNotBlank() }
+                    ?: "Image %02d".format(java.util.Locale.US, layerNum)
                 ImageOverlayLayer(
                     id = "img_${UUID.randomUUID()}",
                     customName = cleanLabel,
@@ -4805,7 +5039,8 @@ class EditorViewModel : ViewModel() {
         val state = _uiState.value
         val valid = state.validMultiSelectionIds()
         val ids = if (valid.size >= 2) valid else return
-        val label = groupName?.takeIf { it.isNotBlank() } ?: "Group ${state.workingSnapshot.groups.size + 1}"
+        val label = groupName?.takeIf { it.isNotBlank() }
+            ?: "Group — %02d".format(java.util.Locale.US, state.workingSnapshot.groups.size + 1)
         val (nextSnap, groupId) = LayerOperationsManager.groupSelectedLayers(state.workingSnapshot, ids, label)
         if (groupId == null) return
         commitLayerSnapshot(
@@ -5052,7 +5287,8 @@ class EditorViewModel : ViewModel() {
         context: Context,
         format: ExportFormat,
         quality: Int,
-        fileName: String
+        fileName: String,
+        solidBackgroundFallbackColor: Int = Color.WHITE
     ) {
         if (_uiState.value.activeTool != null) {
             closeActiveToolPanel(commit = true)
@@ -5074,7 +5310,8 @@ class EditorViewModel : ViewModel() {
                 isBlankProject = state.isBlankProject,
                 blankWidth = state.originalWidth,
                 blankHeight = state.originalHeight,
-                blankBackgroundColor = state.canvasBackgroundColor
+                blankBackgroundColor = state.canvasBackgroundColor,
+                solidBackgroundFallbackColor = solidBackgroundFallbackColor
             )
             result.onSuccess { exportResult ->
                 EditorSessionManager.markExportedClean()
@@ -5635,7 +5872,7 @@ class EditorViewModel : ViewModel() {
                     source = source,
                     snapshot = snapshotToRender,
                     includeCrop = includeCrop,
-                    context = null,
+                    context = appContextRef,
                     includeOverlays = false
                 )
             }

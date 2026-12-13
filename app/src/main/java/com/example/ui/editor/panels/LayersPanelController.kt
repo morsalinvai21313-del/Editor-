@@ -3,6 +3,8 @@ package com.example.ui.editor.panels
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -15,13 +17,16 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.example.R
+import com.example.databinding.DialogLayerInfoBinding
 import com.example.databinding.DialogMergeLayersBinding
 import com.example.databinding.PanelLayerActionsBinding
 import com.example.databinding.PanelLayersBinding
 import com.example.engine.LayerOperationsManager
+import com.example.engine.LayerThumbnailRenderer
 import com.example.engine.LayerZOrderAction
 import com.example.engine.ObjectTransformManager
 import com.example.model.EditorLayerItem
+import com.example.model.EditorSnapshot
 import com.example.model.EditorToolType
 import com.example.model.LayerBlendMode
 import com.example.model.LayerLockMode
@@ -31,20 +36,36 @@ import com.example.ui.editor.adapters.LayerAdapter
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.textfield.TextInputEditText
+import java.util.Locale
+import kotlin.math.min
 import kotlin.math.roundToInt
+
+enum class LayerTypeFilter {
+    ALL,
+    IMAGES,
+    TEXT,
+    STICKERS,
+    SHAPES,
+    GROUPS,
+    MERGED
+}
 
 class LayersPanelController(
     private val activity: AppCompatActivity,
     private val binding: PanelLayersBinding,
     private val viewModel: EditorViewModel,
-    private val onOpenImagePicker: () -> Unit
+    private val onOpenImagePicker: () -> Unit,
+    private val onReplacePhotoBg: ((String) -> Unit)? = null
 ) {
 
     private var itemTouchHelper: ItemTouchHelper? = null
-
     private val dragIndicatorDecoration = LayerDragIndicatorDecoration(activity)
+    private var searchQuery: String = ""
+    private var activeTypeFilter: LayerTypeFilter = LayerTypeFilter.ALL
+    private var lastScrolledSelectionId: String? = null
+    private var suppressSearchCallback = false
 
-    private val layerAdapter = LayerAdapter(
+    private val layerAdapter: LayerAdapter = LayerAdapter(
         onSelect = { viewModel.selectLayerFromPanel(it) },
         onToggleMultiSelect = { viewModel.toggleLayerMultiSelect(it.id) },
         onToggleGroupCollapse = { viewModel.toggleGroupCollapsed(it.id) },
@@ -53,8 +74,12 @@ class LayersPanelController(
         onMoveUp = { viewModel.moveLayerOrder(it.id, moveUpInList = true) },
         onMoveDown = { viewModel.moveLayerOrder(it.id, moveUpInList = false) },
         onOpenActions = { showLayerActionsDialog(it) },
-        onDelete = { viewModel.deleteLayer(it) },
-        onStartDrag = { vh -> itemTouchHelper?.startDrag(vh) }
+        onDelete = { confirmAndDeleteLayer(it) },
+        onStartDrag = { vh ->
+            if (layerAdapter.isDragReorderEnabled) {
+                itemTouchHelper?.startDrag(vh)
+            }
+        }
     )
 
     fun setup() {
@@ -72,6 +97,7 @@ class LayersPanelController(
                 recyclerView: RecyclerView,
                 viewHolder: RecyclerView.ViewHolder
             ): Int {
+                if (!layerAdapter.isDragReorderEnabled) return makeMovementFlags(0, 0)
                 val item = layerAdapter.getItemAt(viewHolder.bindingAdapterPosition)
                 val dragFlags = if (layerAdapter.isDraggableOverlay(item)) {
                     ItemTouchHelper.UP or ItemTouchHelper.DOWN
@@ -132,6 +158,41 @@ class LayersPanelController(
             attachToRecyclerView(binding.rvLayers)
         }
 
+        // Search & non-destructive type filters
+        binding.etLayerSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                if (suppressSearchCallback) return
+                searchQuery = s?.toString().orEmpty()
+                render(viewModel.uiState.value)
+            }
+        })
+        binding.btnClearLayerSearch.setOnClickListener {
+            suppressSearchCallback = true
+            binding.etLayerSearch.setText("")
+            suppressSearchCallback = false
+            searchQuery = ""
+            activeTypeFilter = LayerTypeFilter.ALL
+            render(viewModel.uiState.value)
+        }
+
+        val chipPairs = listOf(
+            binding.chipLayerFilterAll to LayerTypeFilter.ALL,
+            binding.chipLayerFilterImages to LayerTypeFilter.IMAGES,
+            binding.chipLayerFilterText to LayerTypeFilter.TEXT,
+            binding.chipLayerFilterStickers to LayerTypeFilter.STICKERS,
+            binding.chipLayerFilterShapes to LayerTypeFilter.SHAPES,
+            binding.chipLayerFilterGroups to LayerTypeFilter.GROUPS,
+            binding.chipLayerFilterMerged to LayerTypeFilter.MERGED
+        )
+        chipPairs.forEach { (chip, filter) ->
+            chip.setOnClickListener {
+                activeTypeFilter = filter
+                render(viewModel.uiState.value)
+            }
+        }
+
         binding.btnAddImageLayer.setOnClickListener { onOpenImagePicker() }
         binding.btnSelectAllLayers.setOnClickListener { viewModel.selectAllOverlayLayers() }
         binding.btnSelectVisibleLayers.setOnClickListener { viewModel.selectVisibleOverlayLayers() }
@@ -166,8 +227,11 @@ class LayersPanelController(
                 viewModel.batchSetSelectedVisibility(visible = false)
             } else {
                 val sel = state.selectedOverlayLayerId
-                val item = state.workingSnapshot.buildOrderedLayers(state.originalWidth, state.originalHeight)
-                    .firstOrNull { it.id == sel }
+                val item = state.workingSnapshot.buildOrderedLayers(
+                    state.originalWidth,
+                    state.originalHeight,
+                    includeBackgroundLayer = false
+                ).firstOrNull { it.id == sel }
                 if (item != null && item.isVisible) {
                     viewModel.toggleLayerVisibility(item)
                 }
@@ -179,8 +243,11 @@ class LayersPanelController(
                 viewModel.batchSetSelectedVisibility(visible = true)
             } else {
                 val sel = state.selectedOverlayLayerId
-                val item = state.workingSnapshot.buildOrderedLayers(state.originalWidth, state.originalHeight)
-                    .firstOrNull { it.id == sel }
+                val item = state.workingSnapshot.buildOrderedLayers(
+                    state.originalWidth,
+                    state.originalHeight,
+                    includeBackgroundLayer = false
+                ).firstOrNull { it.id == sel }
                 if (item != null && !item.isVisible) {
                     viewModel.toggleLayerVisibility(item)
                 }
@@ -192,14 +259,17 @@ class LayersPanelController(
         binding.btnBatchRenameLayer.setOnClickListener {
             val state = viewModel.uiState.value
             val targetId = state.selectedLayerIds.firstOrNull() ?: state.selectedOverlayLayerId ?: return@setOnClickListener
-            val item = state.workingSnapshot.buildOrderedLayers(state.originalWidth, state.originalHeight)
-                .firstOrNull { it.id == targetId } ?: return@setOnClickListener
+            val item = state.workingSnapshot.buildOrderedLayers(
+                state.originalWidth,
+                state.originalHeight,
+                includeBackgroundLayer = false
+            ).firstOrNull { it.id == targetId } ?: return@setOnClickListener
             if (item !is EditorLayerItem.BackgroundLayer) {
                 showRenameDialog(item)
             }
         }
         binding.btnBatchDeleteLayers.setOnClickListener {
-            viewModel.deleteSelectedLayersBatch()
+            confirmBatchDeleteSelectedLayers()
         }
 
         binding.btnGroupLayers.setOnClickListener {
@@ -245,15 +315,42 @@ class LayersPanelController(
     }
 
     fun render(state: EditorUiState) {
-        val layers = state.workingSnapshot.buildOrderedLayers(
+        // Keep canvas background separate from object layers in the Layer Manager
+        val allLayers = state.workingSnapshot.buildOrderedLayers(
             width = state.originalWidth,
-            height = state.originalHeight
+            height = state.originalHeight,
+            includeBackgroundLayer = false
         )
-        binding.tvLayerCount.text = activity.getString(R.string.layers_count_format, layers.size)
+        val filteredLayers = filterLayers(
+            layers = allLayers,
+            snapshot = state.workingSnapshot,
+            query = searchQuery,
+            filter = activeTypeFilter
+        )
 
-        val isEmpty = layers.isEmpty()
+        val isFiltered = searchQuery.isNotBlank() || activeTypeFilter != LayerTypeFilter.ALL
+        binding.btnClearLayerSearch.visibility = if (isFiltered) View.VISIBLE else View.GONE
+        updateFilterChipStyles()
+        layerAdapter.isDragReorderEnabled = !isFiltered
+
+        binding.tvLayerCount.text = if (isFiltered && allLayers.isNotEmpty()) {
+            "${filteredLayers.size}/${allLayers.size}"
+        } else {
+            activity.getString(R.string.layers_count_format, allLayers.size)
+        }
+
+        val isEmpty = filteredLayers.isEmpty()
         binding.rvLayers.visibility = if (isEmpty) View.GONE else View.VISIBLE
         binding.layoutLayersEmptyState.visibility = if (isEmpty) View.VISIBLE else View.GONE
+        if (isEmpty) {
+            if (isFiltered && allLayers.isNotEmpty()) {
+                binding.tvLayersEmptyTitle.setText(R.string.layers_search_empty)
+                binding.tvLayersEmptySubtitle.setText(R.string.layers_search_empty_sub)
+            } else {
+                binding.tvLayersEmptyTitle.setText(R.string.layers_empty_state)
+                binding.tvLayersEmptySubtitle.setText(R.string.layers_empty_subtitle)
+            }
+        }
 
         val selectedCount = state.selectedLayerIds.size
         binding.tvSelectedLayersCount.text = if (selectedCount > 0) {
@@ -284,7 +381,137 @@ class LayersPanelController(
         binding.btnMergeVisibleOverlays.isEnabled = mergeVisibleEnabled
         binding.btnMergeVisibleOverlays.alpha = if (mergeVisibleEnabled) 1f else 0.4f
 
-        layerAdapter.submitLayers(layers, state.selectedOverlayLayerId, state.selectedLayerIds)
+        layerAdapter.submitLayers(
+            newLayers = filteredLayers,
+            activeId = state.selectedOverlayLayerId,
+            multiSelectedIds = state.selectedLayerIds,
+            snapshot = state.workingSnapshot
+        )
+
+        // Synchronized selection: ensure canvas-selected layer scrolls into view
+        if (selId != lastScrolledSelectionId) {
+            lastScrolledSelectionId = selId
+            val targetIdx = layerAdapter.indexOfLayer(selId)
+            if (targetIdx >= 0) {
+                binding.rvLayers.post {
+                    binding.rvLayers.smoothScrollToPosition(targetIdx)
+                }
+            }
+        }
+    }
+
+    private fun filterLayers(
+        layers: List<EditorLayerItem>,
+        snapshot: EditorSnapshot,
+        query: String,
+        filter: LayerTypeFilter
+    ): List<EditorLayerItem> {
+        val trimmed = query.trim().lowercase(Locale.US)
+        if (trimmed.isEmpty() && filter == LayerTypeFilter.ALL) return layers
+        return layers.filter { item ->
+            val typeOk = when (filter) {
+                LayerTypeFilter.ALL -> true
+                LayerTypeFilter.IMAGES -> item is EditorLayerItem.ImageOverlayItem || item is EditorLayerItem.ImageLayer
+                LayerTypeFilter.TEXT -> item is EditorLayerItem.TextLayer
+                LayerTypeFilter.STICKERS -> item is EditorLayerItem.StickerLayer
+                LayerTypeFilter.SHAPES -> item is EditorLayerItem.ShapeLayer
+                LayerTypeFilter.GROUPS -> item is EditorLayerItem.GroupLayer
+                LayerTypeFilter.MERGED -> item is EditorLayerItem.MergedLayer
+            }
+            if (!typeOk) return@filter false
+            if (trimmed.isEmpty()) return@filter true
+            val searchableText = buildSearchableLabel(item, snapshot).lowercase(Locale.US)
+            searchableText.contains(trimmed)
+        }
+    }
+
+    private fun buildSearchableLabel(item: EditorLayerItem, snapshot: EditorSnapshot): String {
+        return when (item) {
+            is EditorLayerItem.GroupLayer -> "group ${item.group.name}"
+            is EditorLayerItem.ImageOverlayItem -> {
+                val idx = snapshot.imageOverlays.indexOfFirst { it.id == item.id }.coerceAtLeast(0) + 1
+                "image ${item.layer.customName ?: ""} image %02d".format(Locale.US, idx)
+            }
+            is EditorLayerItem.TextLayer -> "text ${item.layer.customName ?: ""} ${item.layer.text}"
+            is EditorLayerItem.ShapeLayer -> "shape ${item.layer.customName ?: ""} ${activity.getString(item.layer.type.labelRes)}"
+            is EditorLayerItem.StickerLayer -> {
+                val fb = if (item.layer.labelRes != 0) activity.getString(item.layer.labelRes) else ""
+                "sticker ${item.layer.customName ?: ""} $fb"
+            }
+            is EditorLayerItem.MergedLayer -> "merged ${item.layer.customName}"
+            is EditorLayerItem.ImageLayer -> "main image"
+            is EditorLayerItem.BackgroundLayer -> "background"
+        }
+    }
+
+    private fun updateFilterChipStyles() {
+        styleLockPill(binding.chipLayerFilterAll, activeTypeFilter == LayerTypeFilter.ALL)
+        styleLockPill(binding.chipLayerFilterImages, activeTypeFilter == LayerTypeFilter.IMAGES)
+        styleLockPill(binding.chipLayerFilterText, activeTypeFilter == LayerTypeFilter.TEXT)
+        styleLockPill(binding.chipLayerFilterStickers, activeTypeFilter == LayerTypeFilter.STICKERS)
+        styleLockPill(binding.chipLayerFilterShapes, activeTypeFilter == LayerTypeFilter.SHAPES)
+        styleLockPill(binding.chipLayerFilterGroups, activeTypeFilter == LayerTypeFilter.GROUPS)
+        styleLockPill(binding.chipLayerFilterMerged, activeTypeFilter == LayerTypeFilter.MERGED)
+    }
+
+    private fun confirmAndDeleteLayer(item: EditorLayerItem) {
+        val state = viewModel.uiState.value
+        val multiIds = state.validMultiSelectionIds()
+        if (multiIds.size >= 2) {
+            val layerLabel = resolveLayerDisplayTitle(item, state.workingSnapshot)
+            MaterialAlertDialogBuilder(activity)
+                .setTitle(R.string.layers_delete_scope_title)
+                .setMessage(activity.getString(R.string.layers_delete_single_msg, layerLabel))
+                .setPositiveButton(R.string.layers_delete_single_only) { _, _ ->
+                    viewModel.deleteLayerById(item.id)
+                }
+                .setNeutralButton(activity.getString(R.string.layers_delete_selected_batch, multiIds.size)) { _, _ ->
+                    viewModel.deleteSelectedLayersBatch()
+                }
+                .setNegativeButton(R.string.action_cancel, null)
+                .show()
+        } else {
+            viewModel.deleteLayerById(item.id)
+        }
+    }
+
+    private fun confirmBatchDeleteSelectedLayers() {
+        val state = viewModel.uiState.value
+        val multiIds = state.validMultiSelectionIds()
+        if (multiIds.size >= 2) {
+            MaterialAlertDialogBuilder(activity)
+                .setTitle(R.string.layers_delete_scope_title)
+                .setMessage(activity.getString(R.string.layers_delete_batch_msg, multiIds.size))
+                .setPositiveButton(activity.getString(R.string.layers_delete_selected_batch, multiIds.size)) { _, _ ->
+                    viewModel.deleteSelectedLayersBatch()
+                }
+                .setNegativeButton(R.string.action_cancel, null)
+                .show()
+        } else {
+            viewModel.deleteSelectedLayersBatch()
+        }
+    }
+
+    private fun resolveLayerDisplayTitle(item: EditorLayerItem, snapshot: EditorSnapshot): String {
+        return when (item) {
+            is EditorLayerItem.GroupLayer -> item.group.name
+            is EditorLayerItem.TextLayer -> item.layer.customName?.takeIf { it.isNotBlank() }
+                ?: "Text — ${item.layer.text.trim().ifBlank { "Text" }}"
+            is EditorLayerItem.ShapeLayer -> item.layer.customName?.takeIf { it.isNotBlank() }
+                ?: "Shape — ${activity.getString(item.layer.type.labelRes)}"
+            is EditorLayerItem.StickerLayer -> item.layer.customName?.takeIf { it.isNotBlank() }
+                ?: "Sticker — ${if (item.layer.labelRes != 0) activity.getString(item.layer.labelRes) else "Sticker"}"
+            is EditorLayerItem.ImageOverlayItem -> {
+                val idx = snapshot.imageOverlays.indexOfFirst { it.id == item.id }.coerceAtLeast(0) + 1
+                item.layer.customName?.takeIf { it.isNotBlank() } ?: "Image %02d".format(Locale.US, idx)
+            }
+            is EditorLayerItem.MergedLayer -> {
+                val idx = snapshot.mergedLayers.indexOfFirst { it.id == item.id }.coerceAtLeast(0) + 1
+                item.layer.customName.takeIf { it.isNotBlank() } ?: "Merged Layer — %02d".format(Locale.US, idx)
+            }
+            is EditorLayerItem.ImageLayer -> activity.getString(R.string.layers_main_image)
+            is EditorLayerItem.BackgroundLayer -> activity.getString(R.string.layers_background)
+        }
     }
 
     private fun showMergeOptionsMenu() {
@@ -426,7 +653,7 @@ class LayersPanelController(
                     context = activity,
                     targetIds = pair,
                     includeHidden = true,
-                    customMergedName = "Merged Down"
+                    customMergedName = "Merged Layer — Down"
                 ) { ok ->
                     if (ok) {
                         Snackbar.make(binding.root, R.string.layers_merge_success, Snackbar.LENGTH_SHORT).show()
@@ -480,7 +707,7 @@ class LayersPanelController(
                     context = activity,
                     targetIds = visibleIds,
                     includeHidden = false,
-                    customMergedName = "Merged Visible (${visibleIds.size})"
+                    customMergedName = "Merged Layer — Visible (${visibleIds.size})"
                 ) { ok ->
                     if (ok) {
                         Snackbar.make(binding.root, R.string.layers_merge_success, Snackbar.LENGTH_SHORT).show()
@@ -511,23 +738,13 @@ class LayersPanelController(
 
     private fun showLayerActionsDialog(item: EditorLayerItem) {
         val actionsBinding = PanelLayerActionsBinding.inflate(LayoutInflater.from(activity))
-        actionsBinding.tvLayerActionsTitle.text = when (item) {
-            is EditorLayerItem.GroupLayer -> item.group.name
-            is EditorLayerItem.TextLayer -> item.layer.customName ?: item.layer.text
-            is EditorLayerItem.ShapeLayer -> item.layer.customName ?: activity.getString(item.layer.type.labelRes)
-            is EditorLayerItem.StickerLayer -> item.layer.customName?.takeIf { it.isNotBlank() }
-                ?: if (item.layer.labelRes != 0) activity.getString(item.layer.labelRes) else "Sticker"
-            is EditorLayerItem.ImageOverlayItem -> item.layer.customName ?: "Image Overlay"
-            is EditorLayerItem.MergedLayer -> item.layer.customName
-            is EditorLayerItem.ImageLayer -> activity.getString(R.string.layers_main_image)
-            is EditorLayerItem.BackgroundLayer -> activity.getString(R.string.layers_background)
-        }
+        val snap = viewModel.uiState.value.workingSnapshot
+        actionsBinding.tvLayerActionsTitle.text = resolveLayerDisplayTitle(item, snap)
 
         actionsBinding.actionLayerVisibility.setText(
             if (item.isVisible) R.string.layers_hide else R.string.layers_show
         )
 
-        val snap = viewModel.uiState.value.workingSnapshot
         val currentLock = snap.getOverlayLockMode(item.id)
         styleLockPill(actionsBinding.actionLockNone, currentLock == LayerLockMode.NONE)
         styleLockPill(actionsBinding.actionLockPosition, currentLock == LayerLockMode.POSITION)
@@ -576,6 +793,15 @@ class LayersPanelController(
             .setView(actionsBinding.root)
             .create()
 
+        actionsBinding.actionLayerSelect.setOnClickListener {
+            dialog.dismiss()
+            viewModel.selectLayerFromPanel(item)
+        }
+        actionsBinding.actionLayerInfo.setOnClickListener {
+            dialog.dismiss()
+            showLayerInfoDialog(item)
+        }
+
         if (canBlendOrFx) {
             val activeBlend = snap.getLayerBlendMode(item.id)
             val dp = activity.resources.displayMetrics.density
@@ -603,6 +829,14 @@ class LayersPanelController(
                 dialog.dismiss()
                 viewModel.openEffectsForLayer(item.id)
             }
+        }
+
+        val isImageOrMerged = item is EditorLayerItem.ImageOverlayItem || item is EditorLayerItem.MergedLayer
+        actionsBinding.actionLayerReplaceBg.visibility =
+            if (isImageOrMerged && onReplacePhotoBg != null) View.VISIBLE else View.GONE
+        actionsBinding.actionLayerReplaceBg.setOnClickListener {
+            dialog.dismiss()
+            onReplacePhotoBg?.invoke(item.id)
         }
 
         actionsBinding.actionLayerDuplicate.setOnClickListener {
@@ -684,10 +918,103 @@ class LayersPanelController(
         }
         actionsBinding.actionLayerDelete.setOnClickListener {
             dialog.dismiss()
-            viewModel.deleteLayer(item)
+            confirmAndDeleteLayer(item)
         }
 
         dialog.show()
+    }
+
+    private fun showLayerInfoDialog(item: EditorLayerItem) {
+        val infoBinding = DialogLayerInfoBinding.inflate(LayoutInflater.from(activity))
+        val state = viewModel.uiState.value
+        val snap = state.workingSnapshot
+        val cw = state.originalWidth.coerceAtLeast(1080)
+        val ch = state.originalHeight.coerceAtLeast(1080)
+
+        infoBinding.ivLayerInfoPreview.setImageBitmap(
+            LayerThumbnailRenderer.getOrRenderThumbnail(activity, item, snap, sizePx = 128)
+        )
+        val displayName = resolveLayerDisplayTitle(item, snap)
+        infoBinding.tvLayerInfoTitle.text = displayName
+
+        val typeName = when (item) {
+            is EditorLayerItem.ImageOverlayItem, is EditorLayerItem.ImageLayer -> activity.getString(R.string.layers_type_image)
+            is EditorLayerItem.TextLayer -> activity.getString(R.string.layers_type_text)
+            is EditorLayerItem.StickerLayer -> activity.getString(R.string.layers_type_sticker)
+            is EditorLayerItem.ShapeLayer -> activity.getString(R.string.layers_type_shape)
+            is EditorLayerItem.GroupLayer -> activity.getString(R.string.layers_type_group)
+            is EditorLayerItem.MergedLayer -> activity.getString(R.string.layers_type_merged)
+            is EditorLayerItem.BackgroundLayer -> activity.getString(R.string.layers_background)
+        }
+        infoBinding.tvLayerInfoTypeBadge.text = typeName
+
+        fun addInfoRow(label: String, value: String) {
+            val dp = activity.resources.displayMetrics.density
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(0, (6 * dp).toInt(), 0, (6 * dp).toInt())
+            }
+            val tvL = TextView(activity).apply {
+                text = label
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(activity, R.color.text_secondary))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val tvV = TextView(activity).apply {
+                text = value
+                textSize = 12f
+                gravity = Gravity.END
+                setTextColor(ContextCompat.getColor(activity, R.color.text_primary))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+            row.addView(tvL)
+            row.addView(tvV)
+            infoBinding.layoutLayerInfoRows.addView(row)
+        }
+
+        addInfoRow(activity.getString(R.string.layers_info_name), displayName)
+        addInfoRow(activity.getString(R.string.layers_info_type), typeName)
+        addInfoRow(
+            activity.getString(R.string.layers_info_visibility),
+            activity.getString(if (item.isVisible) R.string.layers_info_visible_val else R.string.layers_info_hidden_val)
+        )
+        val lockStr = when (item.lockMode) {
+            LayerLockMode.NONE -> activity.getString(R.string.lock_mode_none)
+            LayerLockMode.POSITION -> activity.getString(R.string.lock_mode_position)
+            LayerLockMode.TRANSFORM -> activity.getString(R.string.lock_mode_transform)
+            LayerLockMode.EDIT -> activity.getString(R.string.lock_mode_edit)
+            LayerLockMode.ALL -> activity.getString(R.string.lock_mode_all)
+        }
+        addInfoRow(activity.getString(R.string.layers_info_lock), lockStr)
+
+        val tInfo = ObjectTransformManager.getTransformInfo(snap, item.id, cw, ch)
+        if (tInfo != null) {
+            val px = (tInfo.x * cw).roundToInt()
+            val py = (tInfo.y * ch).roundToInt()
+            val shortSide = min(cw, ch).toFloat()
+            val wPx = (tInfo.widthRatio * shortSide).roundToInt().coerceAtLeast(1)
+            val hPx = (tInfo.heightRatio * shortSide).roundToInt().coerceAtLeast(1)
+            addInfoRow(activity.getString(R.string.layers_info_position), "$px px, $py px")
+            addInfoRow(activity.getString(R.string.layers_info_dimensions), "$wPx × $hPx px")
+            addInfoRow(activity.getString(R.string.layers_info_rotation), "${tInfo.rotationDegrees.roundToInt()}°")
+        }
+
+        val opPct = (ObjectTransformManager.getObjectOpacity(snap, item.id) * 100f).roundToInt().coerceIn(0, 100)
+        addInfoRow(activity.getString(R.string.layers_info_opacity), "$opPct%")
+
+        val groupName = item.parentGroupId?.let { snap.findGroup(it)?.name }
+            ?: if (item is EditorLayerItem.GroupLayer) "${item.childCount} child layers"
+            else activity.getString(R.string.layers_info_none_group)
+        addInfoRow(activity.getString(R.string.layers_info_group), groupName)
+
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(R.string.layers_info_title)
+            .setView(infoBinding.root)
+            .setPositiveButton(R.string.layers_info_close, null)
+            .show()
     }
 
     private fun styleLockPill(view: TextView, active: Boolean) {
@@ -702,16 +1029,8 @@ class LayersPanelController(
 
     private fun showRenameDialog(item: EditorLayerItem) {
         val ctx: Context = activity
-        val initial = when (item) {
-            is EditorLayerItem.GroupLayer -> item.group.name
-            is EditorLayerItem.ImageOverlayItem -> item.layer.customName ?: "Image Layer"
-            is EditorLayerItem.TextLayer -> item.layer.customName ?: item.layer.text
-            is EditorLayerItem.ShapeLayer -> item.layer.customName ?: ctx.getString(item.layer.type.labelRes)
-            is EditorLayerItem.StickerLayer -> item.layer.customName?.takeIf { it.isNotBlank() }
-                ?: if (item.layer.labelRes != 0) ctx.getString(item.layer.labelRes) else "Sticker"
-            is EditorLayerItem.MergedLayer -> item.layer.customName
-            else -> ""
-        }
+        val snap = viewModel.uiState.value.workingSnapshot
+        val initial = resolveLayerDisplayTitle(item, snap)
         val editText = TextInputEditText(ctx).apply {
             setHint(R.string.layers_rename_hint)
             setText(initial)

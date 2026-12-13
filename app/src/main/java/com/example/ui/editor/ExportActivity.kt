@@ -37,6 +37,7 @@ import com.example.model.ExportResolutionPreset
 import com.example.model.ExportScope
 import com.example.model.ExportSettings
 import com.example.utils.InsetsHelper
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -56,6 +57,7 @@ class ExportActivity : AppCompatActivity() {
     private var isExporting = false
     private var validSelectedLayerId: String? = null
     private var checkerboardDrawable: BitmapDrawable? = null
+    private var hasConfirmedJpgFallback = false
 
     private val resPresetViews = mutableMapOf<ExportResolutionPreset, TextView>()
     private val qualityPresetViews = mutableMapOf<ExportQualityPreset, TextView>()
@@ -204,6 +206,7 @@ class ExportActivity : AppCompatActivity() {
             }
         }
         fmt.btnExportFormatJpg.setOnClickListener {
+            hasConfirmedJpgFallback = false
             updateSettings { it.copy(format = ExportFormat.JPG, preserveTransparency = false) }
         }
         fmt.btnExportFormatWebp.setOnClickListener {
@@ -311,6 +314,7 @@ class ExportActivity : AppCompatActivity() {
         }
 
         binding.btnJpgBgWhite.setOnClickListener {
+            hasConfirmedJpgFallback = true
             updateSettings { it.copy(solidBackgroundFallbackColor = Color.WHITE) }
         }
         binding.btnJpgBgCustom.setOnClickListener {
@@ -319,6 +323,7 @@ class ExportActivity : AppCompatActivity() {
                 initialColor = settings.solidBackgroundFallbackColor,
                 titleRes = R.string.export_jpg_bg_label
             ) { picked ->
+                hasConfirmedJpgFallback = true
                 updateSettings { it.copy(solidBackgroundFallbackColor = picked or (0xFF shl 24)) }
             }
         }
@@ -336,13 +341,75 @@ class ExportActivity : AppCompatActivity() {
 
         // Save buttons
         binding.btnExportSaveGallery.setOnClickListener {
-            performExport(targetSafUri = null)
+            ensureJpgFallbackThenRun {
+                performExport(targetSafUri = null)
+            }
         }
         binding.btnExportSaveFolder.setOnClickListener {
-            val base = ImageExportManager.sanitizeFileName(settings.fileName)
-                .ifBlank { ImageExportManager.defaultFileName() }
-            createDocumentLauncher.launch("$base.${settings.format.extension}")
+            ensureJpgFallbackThenRun {
+                val base = ImageExportManager.sanitizeFileName(settings.fileName)
+                    .ifBlank { ImageExportManager.defaultFileName() }
+                createDocumentLauncher.launch("$base.${settings.format.extension}")
+            }
         }
+    }
+
+    private fun isExportContentTransparent(): Boolean {
+        return settings.scope == ExportScope.SELECTED_OBJECT ||
+            document.isTransparentCanvas ||
+            document.snapshot.background.isTransparent()
+    }
+
+    private fun ensureJpgFallbackThenRun(onConfirmed: () -> Unit) {
+        if (settings.format == ExportFormat.JPG && isExportContentTransparent() && !hasConfirmedJpgFallback) {
+            showJpgTransparencyFallbackDialog(onConfirmed)
+        } else {
+            onConfirmed()
+        }
+    }
+
+    private fun showJpgTransparencyFallbackDialog(onConfirmed: () -> Unit) {
+        val options = arrayOf(
+            getString(R.string.canvas_bg_white),
+            getString(R.string.export_jpg_bg_black),
+            getString(R.string.export_jpg_bg_charcoal),
+            getString(R.string.bg_custom_color)
+        )
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.export_jpg_prompt_title)
+            .setMessage(R.string.export_jpg_prompt_message)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        hasConfirmedJpgFallback = true
+                        updateSettings { it.copy(solidBackgroundFallbackColor = Color.WHITE) }
+                        onConfirmed()
+                    }
+                    1 -> {
+                        hasConfirmedJpgFallback = true
+                        updateSettings { it.copy(solidBackgroundFallbackColor = Color.BLACK) }
+                        onConfirmed()
+                    }
+                    2 -> {
+                        hasConfirmedJpgFallback = true
+                        updateSettings { it.copy(solidBackgroundFallbackColor = 0xFF1F2430.toInt()) }
+                        onConfirmed()
+                    }
+                    else -> {
+                        ColorPickerDialogHelper.show(
+                            context = this,
+                            initialColor = settings.solidBackgroundFallbackColor,
+                            titleRes = R.string.export_jpg_bg_label
+                        ) { picked ->
+                            hasConfirmedJpgFallback = true
+                            updateSettings { it.copy(solidBackgroundFallbackColor = picked or (0xFF shl 24)) }
+                            onConfirmed()
+                        }
+                    }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
     }
 
     private fun updateSettings(transform: (ExportSettings) -> ExportSettings) {

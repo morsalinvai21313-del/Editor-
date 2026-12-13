@@ -652,7 +652,9 @@ object LayerOperationsManager {
             }
 
             val mergedId = "merged_${UUID.randomUUID()}"
-            val label = customMergedName?.takeIf { it.isNotBlank() } ?: "Merged (${targetIds.size} layers)"
+            val seqNum = snapshot.mergedLayers.size + 1
+            val label = customMergedName?.takeIf { it.isNotBlank() }
+                ?: "Merged Layer — %02d".format(java.util.Locale.US, seqNum)
             val mergedLayer = MergedOverlayLayer(
                 id = mergedId,
                 customName = label,

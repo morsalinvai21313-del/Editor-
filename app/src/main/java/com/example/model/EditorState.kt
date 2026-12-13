@@ -262,6 +262,29 @@ enum class BackgroundMode {
     TRANSPARENT, NONE, SOLID, CUSTOM_COLOR, GRADIENT, IMAGE
 }
 
+enum class BackgroundGradientType {
+    LINEAR, RADIAL, ANGULAR
+}
+
+enum class BackgroundScaleMode {
+    FIT, FILL, STRETCH, CENTER
+}
+
+data class BackgroundGradientStop(
+    val colorInt: Int,
+    val position: Float
+)
+
+data class BackgroundTextureConfig(
+    val textureId: String = "",
+    val scale: Float = 1f,
+    val offsetX: Float = 0f,
+    val offsetY: Float = 0f,
+    val rotationDegrees: Float = 0f,
+    val opacity: Float = 0.85f,
+    val tintColor: Int = Color.TRANSPARENT
+)
+
 enum class BackgroundGradientPreset(
     val startColor: Int,
     val endColor: Int,
@@ -285,24 +308,72 @@ data class BackgroundState(
     val imageUriString: String? = null,
     val cachedImagePath: String? = null,
     val paddingPercent: Float = 0f,
-    val isVisible: Boolean = true
+    val isVisible: Boolean = true,
+    val opacity: Float = 1f,
+    val gradientType: BackgroundGradientType = BackgroundGradientType.LINEAR,
+    val gradientStops: List<BackgroundGradientStop> = emptyList(),
+    val gradientCenterX: Float = 0.5f,
+    val gradientCenterY: Float = 0.5f,
+    val gradientScale: Float = 1f,
+    val builtinAssetId: String? = null,
+    val scaleMode: BackgroundScaleMode = BackgroundScaleMode.FILL,
+    val imageZoom: Float = 1f,
+    val imageOffsetX: Float = 0f,
+    val imageOffsetY: Float = 0f,
+    val imageRotation: Float = 0f,
+    val imageFlipH: Boolean = false,
+    val imageFlipV: Boolean = false,
+    val imageBrightness: Float = 0f,
+    val imageContrast: Float = 0f,
+    val imageSaturation: Float = 0f,
+    val blurRadius: Float = 0f,
+    val textureConfig: BackgroundTextureConfig? = null
 ) {
+    fun effectiveGradientStops(): List<BackgroundGradientStop> {
+        if (gradientStops.size >= 2) {
+            return gradientStops
+                .sortedBy { it.position }
+                .map { BackgroundGradientStop(it.colorInt, it.position.coerceIn(0f, 1f)) }
+        }
+        val startC = if (useCustomGradient) customGradientStartColor else gradientPreset.startColor
+        val endC = if (useCustomGradient) customGradientEndColor else gradientPreset.endColor
+        return listOf(
+            BackgroundGradientStop(startC, 0f),
+            BackgroundGradientStop(endC, 1f)
+        )
+    }
+
     fun isTransparent(): Boolean =
         !isVisible ||
-            mode == BackgroundMode.TRANSPARENT ||
-            mode == BackgroundMode.NONE ||
-            ((mode == BackgroundMode.SOLID || mode == BackgroundMode.CUSTOM_COLOR) && Color.alpha(solidColor) == 0)
+            opacity <= 0.01f ||
+            ((mode == BackgroundMode.TRANSPARENT ||
+                mode == BackgroundMode.NONE ||
+                ((mode == BackgroundMode.SOLID || mode == BackgroundMode.CUSTOM_COLOR) && Color.alpha(solidColor) == 0)) &&
+                (textureConfig == null || textureConfig.opacity <= 0.01f))
 
     fun hasExplicitFill(): Boolean =
         ((mode == BackgroundMode.SOLID || mode == BackgroundMode.CUSTOM_COLOR) && Color.alpha(solidColor) != 0) ||
             mode == BackgroundMode.GRADIENT ||
-            mode == BackgroundMode.IMAGE
+            mode == BackgroundMode.IMAGE ||
+            textureConfig != null
 
     fun isDefault(): Boolean =
         (mode == BackgroundMode.NONE || mode == BackgroundMode.TRANSPARENT) &&
             paddingPercent <= 0.1f &&
-            !useCustomGradient
+            !useCustomGradient &&
+            builtinAssetId == null &&
+            cachedImagePath == null &&
+            textureConfig == null &&
+            blurRadius <= 0.01f &&
+            opacity >= 0.99f
 }
+
+data class SavedBackgroundPreset(
+    val id: String,
+    val name: String,
+    val state: BackgroundState,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)
 
 sealed interface EditorLayerItem {
     val id: String
@@ -621,7 +692,11 @@ data class EditorSnapshot(
         return ordered
     }
 
-    fun buildOrderedLayers(width: Int, height: Int): List<EditorLayerItem> {
+    fun buildOrderedLayers(
+        width: Int,
+        height: Int,
+        includeBackgroundLayer: Boolean = true
+    ): List<EditorLayerItem> {
         val result = mutableListOf<EditorLayerItem>()
         val textMap = textLayers.associateBy { it.id }
         val shapeMap = shapeLayers.associateBy { it.id }
@@ -664,7 +739,7 @@ data class EditorSnapshot(
                 mergedMap[layerId]?.let { result.add(EditorLayerItem.MergedLayer(it)) }
             }
         }
-        if (background.hasExplicitFill()) {
+        if (includeBackgroundLayer && background.hasExplicitFill()) {
             result.add(
                 EditorLayerItem.BackgroundLayer(
                     mode = background.mode,

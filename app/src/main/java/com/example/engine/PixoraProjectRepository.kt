@@ -1408,19 +1408,7 @@ object PixoraProjectRepository {
         put("effectStack", JSONArray().apply {
             s.effectStack.forEach { put(serializeEffectNode(it)) }
         })
-        put("background", JSONObject().apply {
-            put("mode", s.background.mode.name)
-            put("solidColor", s.background.solidColor)
-            put("gradientPreset", s.background.gradientPreset.name)
-            put("useCustomGradient", s.background.useCustomGradient)
-            put("customGradientStartColor", s.background.customGradientStartColor)
-            put("customGradientEndColor", s.background.customGradientEndColor)
-            put("customGradientAngle", s.background.customGradientAngle.toDouble())
-            if (s.background.imageUriString != null) put("imageUriString", s.background.imageUriString)
-            if (s.background.cachedImagePath != null) put("cachedImagePath", s.background.cachedImagePath)
-            put("paddingPercent", s.background.paddingPercent.toDouble())
-            put("isVisible", s.background.isVisible)
-        })
+        put("background", ColorStudioManager.serializeBackgroundState(s.background))
         put("imageLayerVisible", s.imageLayerVisible)
         put("imageLayerBlendMode", s.imageLayerBlendMode.name)
         put("imageLayerLockMode", s.imageLayerLockMode.name)
@@ -1506,19 +1494,7 @@ object PixoraProjectRepository {
                 )
             } ?: EffectsState(),
             effectStack = readLayerArray("effectStack") { deserializeEffectNode(it) },
-            background = BackgroundState(
-                mode = enumOrDefault(bgObj.optString("mode"), BackgroundMode.TRANSPARENT),
-                solidColor = bgObj.optInt("solidColor", Color.TRANSPARENT),
-                gradientPreset = enumOrDefault(bgObj.optString("gradientPreset"), BackgroundGradientPreset.CORAL_SUNSET),
-                useCustomGradient = bgObj.optBoolean("useCustomGradient", false),
-                customGradientStartColor = bgObj.optInt("customGradientStartColor", 0xFFFF5E4D.toInt()),
-                customGradientEndColor = bgObj.optInt("customGradientEndColor", 0xFF8B5CF6.toInt()),
-                customGradientAngle = bgObj.optDouble("customGradientAngle", 45.0).toFloat(),
-                imageUriString = bgObj.optString("imageUriString", "").ifBlank { null },
-                cachedImagePath = bgCached,
-                paddingPercent = bgObj.optDouble("paddingPercent", 0.0).toFloat(),
-                isVisible = bgObj.optBoolean("isVisible", true)
-            ),
+            background = ColorStudioManager.deserializeBackgroundState(bgObj, restoredMap),
             imageLayerVisible = o.optBoolean("imageLayerVisible", true),
             imageLayerBlendMode = enumOrDefault(o.optString("imageLayerBlendMode"), LayerBlendMode.NORMAL),
             imageLayerLockMode = enumOrDefault(o.optString("imageLayerLockMode"), LayerLockMode.ALL),

@@ -38,6 +38,7 @@ enum class ContextualToolActionId {
     IMG_SHADOW,
     IMG_TRANSFORM,
     IMG_CUSTOM_BG_REMOVER,
+    IMG_REPLACE_BG,
 
     // Text Selected
     TXT_NEW_TEXT,

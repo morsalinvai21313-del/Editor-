@@ -1322,4 +1322,116 @@
     <string name="frame_corner_radius">Corner</string>
     <string name="frame_opacity">Opacity</string>
     <string name="frame_hint">Tap a frame to add it as an editable transparent layer, or customize selected frame.</string>
+
+    <!-- Phase 06: Professional Background Studio + Advanced Visual Layer Manager -->
+    <string name="color_saved_swatches_label">Palette &amp; Favorites</string>
+    <string name="color_recent_swatches_label">Recent Colors</string>
+    <string name="color_favorite_add">★ Favorite</string>
+    <string name="color_favorite_saved">★ Favorited</string>
+
+    <string name="tool_ctx_replace_bg">Replace BG</string>
+    <string name="layers_search_hint">Search layers…</string>
+    <string name="layers_filter_all">All</string>
+    <string name="layers_filter_images">Images</string>
+    <string name="layers_filter_text">Text</string>
+    <string name="layers_filter_stickers">Stickers</string>
+    <string name="layers_filter_shapes">Shapes</string>
+    <string name="layers_filter_groups">Groups</string>
+    <string name="layers_filter_merged">Merged</string>
+    <string name="layers_search_empty">No matching layers found</string>
+    <string name="layers_search_empty_sub">Clear your search or switch the filter chip to view all layers.</string>
+
+    <string name="layers_action_select">Select</string>
+    <string name="layers_action_info">View Layer Info</string>
+    <string name="layers_info_title">Layer Information</string>
+    <string name="layers_info_name">Name</string>
+    <string name="layers_info_type">Type</string>
+    <string name="layers_info_visibility">Visibility</string>
+    <string name="layers_info_lock">Lock State</string>
+    <string name="layers_info_position">Position (X, Y)</string>
+    <string name="layers_info_dimensions">Dimensions</string>
+    <string name="layers_info_rotation">Rotation</string>
+    <string name="layers_info_opacity">Opacity</string>
+    <string name="layers_info_group">Group</string>
+    <string name="layers_info_visible_val">Visible</string>
+    <string name="layers_info_hidden_val">Hidden</string>
+    <string name="layers_info_none_group">Top Level (Ungrouped)</string>
+    <string name="layers_info_close">Close</string>
+
+    <string name="layers_delete_scope_title">Delete Layer?</string>
+    <string name="layers_delete_single_only">Delete This Layer Only</string>
+    <string name="layers_delete_selected_batch">Delete Selected (%1$d Layers)</string>
+    <string name="layers_delete_single_msg">Remove \"%1$s\"? Other layers and the canvas background will stay intact.</string>
+    <string name="layers_delete_batch_msg">Remove %1$d selected layers? You can undo this action anytime.</string>
+
+    <string name="layers_type_image">Image</string>
+    <string name="layers_type_text">Text</string>
+    <string name="layers_type_sticker">Sticker</string>
+    <string name="layers_type_shape">Shape</string>
+    <string name="layers_type_group">Group</string>
+    <string name="layers_type_merged">Merged</string>
+
+    <string name="bg_tab_transparent">Transparent</string>
+    <string name="bg_tab_solid">Solid</string>
+    <string name="bg_tab_gradient">Gradient</string>
+    <string name="bg_tab_scenes">Scenes</string>
+    <string name="bg_tab_textures">Textures</string>
+    <string name="bg_tab_imported">Import</string>
+    <string name="bg_tab_saved">My Saved</string>
+
+    <string name="bg_cat_all">All</string>
+    <string name="bg_cat_nature">Nature</string>
+    <string name="bg_cat_village">Village</string>
+    <string name="bg_cat_city">City</string>
+    <string name="bg_cat_forest">Forest</string>
+    <string name="bg_cat_landscape">Landscape</string>
+    <string name="bg_cat_sky">Sky &amp; Clouds</string>
+    <string name="bg_cat_beach">Beach &amp; Sea</string>
+
+    <string name="bg_opacity_label">Opacity</string>
+    <string name="bg_grad_type_linear">Linear</string>
+    <string name="bg_grad_type_radial">Radial</string>
+    <string name="bg_grad_type_angular">Angular</string>
+    <string name="bg_grad_stops_label">Color Stops</string>
+    <string name="bg_grad_add_stop">+ Stop</string>
+    <string name="bg_grad_remove_stop">- Stop</string>
+    <string name="bg_grad_stop_pos">Stop Pos</string>
+    <string name="bg_grad_center_x">Center X</string>
+    <string name="bg_grad_center_y">Center Y</string>
+    <string name="bg_grad_scale">Scale</string>
+    <string name="bg_save_preset">Save Preset</string>
+    <string name="bg_save_preset_hint">Preset name</string>
+    <string name="bg_preset_saved">Saved background preset: %1$s</string>
+    <string name="bg_saved_empty">No saved backgrounds yet. Tap Save Preset on any color, gradient, scene, or texture.</string>
+    <string name="bg_imported_pick">Choose Photo From Gallery</string>
+    <string name="bg_imported_hint">Or tap Replace Photo BG on an image layer to swap its backdrop seamlessly.</string>
+
+    <string name="bg_scale_fit">Fit</string>
+    <string name="bg_scale_fill">Fill</string>
+    <string name="bg_scale_stretch">Stretch</string>
+    <string name="bg_scale_center">Center</string>
+    <string name="bg_zoom_label">Zoom</string>
+    <string name="bg_offset_x_label">Pos X</string>
+    <string name="bg_offset_y_label">Pos Y</string>
+    <string name="bg_rotation_label">Rotate</string>
+    <string name="bg_brightness_label">Bright</string>
+    <string name="bg_contrast_label">Contrast</string>
+    <string name="bg_saturation_label">Saturate</string>
+    <string name="bg_blur_label">BG Blur</string>
+    <string name="bg_blur_reset">Reset Blur</string>
+
+    <string name="bg_tex_scale">Scale</string>
+    <string name="bg_tex_offset_x">Offset X</string>
+    <string name="bg_tex_offset_y">Offset Y</string>
+    <string name="bg_tex_rotate">Rotate</string>
+    <string name="bg_tex_opacity">Opacity</string>
+    <string name="bg_tex_tint">Tint Color</string>
+    <string name="bg_tex_clear_tint">No Tint</string>
+
+    <string name="export_jpg_prompt_title">JPEG Does Not Support Transparency</string>
+    <string name="export_jpg_prompt_message">This canvas has a transparent background. Pick a solid fallback color for the JPEG export.</string>
+    <string name="export_jpg_bg_black">Black</string>
+    <string name="export_jpg_bg_charcoal">Charcoal</string>
+    <string name="photo_replace_bg_applied">Subject isolated — choose or customize your new background</string>
+    <string name="action_save">Save</string>
 </resources>

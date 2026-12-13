@@ -83,7 +83,8 @@ object ImageExportManager {
         isBlankProject: Boolean = false,
         blankWidth: Int = 1080,
         blankHeight: Int = 1080,
-        blankBackgroundColor: Int = android.graphics.Color.TRANSPARENT
+        blankBackgroundColor: Int = android.graphics.Color.TRANSPARENT,
+        solidBackgroundFallbackColor: Int = android.graphics.Color.WHITE
     ): Result<ExportResult> {
         return exportWithSettings(
             context = context,
@@ -96,7 +97,8 @@ object ImageExportManager {
                 quality = quality,
                 fileName = rawFileName,
                 preserveTransparency = format != ExportFormat.JPG &&
-                    (snapshot.background.isTransparent() || (isBlankProject && android.graphics.Color.alpha(blankBackgroundColor) == 0))
+                    (snapshot.background.isTransparent() || (isBlankProject && android.graphics.Color.alpha(blankBackgroundColor) == 0)),
+                solidBackgroundFallbackColor = solidBackgroundFallbackColor
             ),
             targetSafUri = null,
             isBlankProject = isBlankProject,

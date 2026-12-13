@@ -28,7 +28,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.R
 import com.example.data.HomeCatalog
-import com.example.data.StickerCatalog
 import com.example.data.StickerLibraryRepository
 import com.example.databinding.ActivityEditorBinding
 import com.example.engine.EditorSessionManager
@@ -38,8 +37,6 @@ import com.example.engine.PixoraProjectRepository
 import com.example.engine.ProjectRecoveryManager
 import com.example.model.AdjustmentState
 import com.example.model.AdjustmentType
-import com.example.model.BackgroundGradientPreset
-import com.example.model.BackgroundMode
 import com.example.model.ContextualToolActionId
 import com.example.model.ContextualToolItem
 import com.example.model.ContextualToolbarResolver
@@ -57,12 +54,11 @@ import com.example.model.ToolbarContextMode
 import com.example.model.VectorToolMode
 import com.example.model.VisualEffectType
 import com.example.ui.editor.adapters.AdjustmentChipAdapter
-import com.example.ui.editor.adapters.ColorSwatchAdapter
 import com.example.ui.editor.adapters.CropRatioAdapter
 import com.example.ui.editor.adapters.EditorToolAdapter
 import com.example.ui.editor.adapters.FilterAdapter
-import com.example.ui.editor.adapters.SwatchOption
 import com.example.ui.editor.panels.AlignDistributePanelController
+import com.example.ui.editor.panels.BackgroundStudioPanelController
 import com.example.ui.editor.panels.BlurStudioPanelController
 import com.example.ui.editor.panels.CanvasGuidesPanelController
 import com.example.ui.editor.panels.EffectsStudioPanelController
@@ -90,7 +86,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
     private lateinit var adjustmentAdapter: AdjustmentChipAdapter
     private lateinit var cropRatioAdapter: CropRatioAdapter
     private lateinit var filterAdapter: FilterAdapter
-    private lateinit var bgSwatchAdapter: ColorSwatchAdapter
+    private lateinit var backgroundStudioController: BackgroundStudioPanelController
     private lateinit var textStudioController: TextStudioPanelController
     private lateinit var shapeStudioController: ShapeStudioPanelController
     private lateinit var stickerStudioController: StickerStudioPanelController
@@ -110,14 +106,22 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
     private var activeToolbarMode: ToolbarContextMode? = null
     private var activeContextualActionId: ContextualToolActionId? = null
     private var lastToolbarHash: Int = 0
+    private var lastActiveTool: EditorToolType? = null
+    private var pendingReplacePhotoBg: Boolean = false
 
     private val customBgRemoverLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             activeContextualActionId = null
+            val isReplaceFlow = pendingReplacePhotoBg
+            pendingReplacePhotoBg = false
             if (result.resultCode == RESULT_OK && result.data != null) {
                 val layerId = result.data?.getStringExtra(CustomBgRemoverActivity.EXTRA_LAYER_ID).orEmpty()
                 val outPath = result.data?.getStringExtra(CustomBgRemoverActivity.EXTRA_RESULT_IMAGE_PATH).orEmpty()
-                viewModel.applyCustomBgRemoverResult(layerId, outPath)
+                val applied = viewModel.applyCustomBgRemoverResult(layerId, outPath)
+                if (applied && isReplaceFlow) {
+                    viewModel.selectTool(EditorToolType.BACKGROUND)
+                    Snackbar.make(binding.root, R.string.photo_replace_bg_applied, Snackbar.LENGTH_LONG).show()
+                }
             }
         }
 
@@ -725,12 +729,14 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                 return
             }
             ContextualToolActionId.IMG_CUSTOM_BG_REMOVER,
+            ContextualToolActionId.IMG_REPLACE_BG,
             ContextualToolActionId.TXT_COLOR_REMOVER,
             ContextualToolActionId.SHP_COLOR_REMOVER,
             ContextualToolActionId.STK_COLOR_REMOVER -> {
                 if (state.activeTool != null) {
                     viewModel.closeActiveToolPanel(commit = true)
                 }
+                val isReplaceFlow = item.id == ContextualToolActionId.IMG_REPLACE_BG
                 val latestState = viewModel.uiState.value
                 val snap = latestState.workingSnapshot
                 val targetId = latestState.selectedOverlayLayerId?.takeIf {
@@ -747,37 +753,12 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                         snap.findTextLayer(it) != null
                 }
                 if (targetId == null) {
+                    pendingReplacePhotoBg = false
                     Snackbar.make(binding.root, R.string.bg_rem_select_image_layer, Snackbar.LENGTH_SHORT).show()
                     return
                 }
-                if (snap.getOverlayLockMode(targetId).blocksEdit()) {
-                    Snackbar.make(binding.root, R.string.layer_edit_locked_toast, Snackbar.LENGTH_SHORT).show()
-                    return
-                }
                 activeContextualActionId = item.id
-                val directPath = snap.findImageOverlay(targetId)?.cachedImagePath
-                    ?: snap.findMergedLayer(targetId)?.bakedPngPath
-                if (!directPath.isNullOrBlank() && File(directPath).exists()) {
-                    customBgRemoverLauncher.launch(
-                        CustomBgRemoverActivity.createIntent(this, targetId, directPath)
-                    )
-                    return
-                }
-                lifecycleScope.launch {
-                    val prepared = withContext(Dispatchers.Default) {
-                        viewModel.prepareLayerForBgRemover(this@EditorActivity, targetId)
-                    }
-                    if (isFinishing || isDestroyed) return@launch
-                    val path = prepared?.sourcePngPath
-                    if (path.isNullOrBlank() || !File(path).exists()) {
-                        activeContextualActionId = null
-                        Snackbar.make(binding.root, R.string.bg_rem_error_load, Snackbar.LENGTH_SHORT).show()
-                    } else {
-                        customBgRemoverLauncher.launch(
-                            CustomBgRemoverActivity.createIntent(this@EditorActivity, targetId, path)
-                        )
-                    }
-                }
+                launchBgRemoverForLayer(targetId, isReplaceFlow)
                 return
             }
             else -> Unit
@@ -1059,81 +1040,17 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
     }
 
     private fun setupBackgroundPanel() {
-        val p = binding.panelBackground
-        val options = buildList {
-            StickerCatalog.getSolidBackgroundColors().forEach { add(SwatchOption.SolidColor(it)) }
-            BackgroundGradientPreset.entries.forEach { add(SwatchOption.GradientOption(it)) }
-        }
-        bgSwatchAdapter = ColorSwatchAdapter(options) { opt ->
-            when (opt) {
-                is SwatchOption.SolidColor -> viewModel.setBackgroundSolid(opt.colorInt)
-                is SwatchOption.GradientOption -> viewModel.setBackgroundGradient(opt.preset)
-                is SwatchOption.CustomGradient -> Unit
+        backgroundStudioController = BackgroundStudioPanelController(
+            activity = this,
+            binding = binding.panelBackground,
+            viewModel = viewModel,
+            onPickBackgroundImage = {
+                pickBackgroundImageLauncher.launch(
+                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                )
             }
-        }
-        p.rvBackgroundSwatches.layoutManager =
-            LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-        p.rvBackgroundSwatches.adapter = bgSwatchAdapter
-
-        p.btnBgTransparent.setOnClickListener { viewModel.setBackgroundTransparent() }
-        p.btnBgCustomColor.setOnClickListener {
-            val cur = viewModel.uiState.value.workingSnapshot.background
-            val initial = if (Color.alpha(cur.solidColor) == 0) 0xFF1F2430.toInt() else cur.solidColor
-            ColorPickerDialogHelper.show(
-                context = this,
-                initialColor = initial,
-                titleRes = R.string.bg_custom_color
-            ) { chosen ->
-                viewModel.setBackgroundCustomColor(chosen)
-            }
-        }
-        p.btnBgCustomGradient.setOnClickListener {
-            val cur = viewModel.uiState.value.workingSnapshot.background
-            viewModel.setBackgroundCustomGradient(
-                startColor = cur.customGradientStartColor,
-                endColor = cur.customGradientEndColor,
-                angleDegrees = cur.customGradientAngle
-            )
-        }
-        p.btnBgGradStart.setOnClickListener {
-            val cur = viewModel.uiState.value.workingSnapshot.background
-            ColorPickerDialogHelper.show(
-                context = this,
-                initialColor = cur.customGradientStartColor,
-                titleRes = R.string.bg_gradient_start
-            ) { chosen ->
-                viewModel.setBackgroundCustomGradient(chosen, cur.customGradientEndColor, cur.customGradientAngle)
-            }
-        }
-        p.btnBgGradEnd.setOnClickListener {
-            val cur = viewModel.uiState.value.workingSnapshot.background
-            ColorPickerDialogHelper.show(
-                context = this,
-                initialColor = cur.customGradientEndColor,
-                titleRes = R.string.bg_gradient_end
-            ) { chosen ->
-                viewModel.setBackgroundCustomGradient(cur.customGradientStartColor, chosen, cur.customGradientAngle)
-            }
-        }
-        p.sliderBgGradAngle.addOnChangeListener { _, value, fromUser ->
-            if (fromUser && !suppressSliderCallbacks) {
-                val cur = viewModel.uiState.value.workingSnapshot.background
-                p.tvBgGradAngleVal.text = "${value.roundToInt()}°"
-                viewModel.setBackgroundCustomGradient(cur.customGradientStartColor, cur.customGradientEndColor, value)
-            }
-        }
-        p.btnBgReplaceImage.setOnClickListener {
-            pickBackgroundImageLauncher.launch(
-                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-            )
-        }
-        p.sliderBgPadding.addOnChangeListener { _, value, fromUser ->
-            if (fromUser && !suppressSliderCallbacks) {
-                viewModel.updateBackgroundPadding(value)
-            }
-        }
-        p.btnBgCancel.setOnClickListener { viewModel.closeActiveToolPanel(commit = false) }
-        p.btnBgApply.setOnClickListener { viewModel.closeActiveToolPanel(commit = true) }
+        )
+        backgroundStudioController.setup()
     }
 
     private fun setupTransformPanel() {
@@ -1186,6 +1103,41 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         }
     }
 
+    private fun launchBgRemoverForLayer(targetId: String, isReplaceFlow: Boolean) {
+        val snap = viewModel.uiState.value.workingSnapshot
+        if (snap.getOverlayLockMode(targetId).blocksEdit()) {
+            activeContextualActionId = null
+            pendingReplacePhotoBg = false
+            Snackbar.make(binding.root, R.string.layer_edit_locked_toast, Snackbar.LENGTH_SHORT).show()
+            return
+        }
+        pendingReplacePhotoBg = isReplaceFlow
+        val directPath = snap.findImageOverlay(targetId)?.cachedImagePath
+            ?: snap.findMergedLayer(targetId)?.bakedPngPath
+        if (!directPath.isNullOrBlank() && File(directPath).exists()) {
+            customBgRemoverLauncher.launch(
+                CustomBgRemoverActivity.createIntent(this, targetId, directPath)
+            )
+            return
+        }
+        lifecycleScope.launch {
+            val prepared = withContext(Dispatchers.Default) {
+                viewModel.prepareLayerForBgRemover(this@EditorActivity, targetId)
+            }
+            if (isFinishing || isDestroyed) return@launch
+            val path = prepared?.sourcePngPath
+            if (path.isNullOrBlank() || !File(path).exists()) {
+                activeContextualActionId = null
+                pendingReplacePhotoBg = false
+                Snackbar.make(binding.root, R.string.bg_rem_error_load, Snackbar.LENGTH_SHORT).show()
+            } else {
+                customBgRemoverLauncher.launch(
+                    CustomBgRemoverActivity.createIntent(this@EditorActivity, targetId, path)
+                )
+            }
+        }
+    }
+
     private fun setupLayersPanel() {
         layersPanelController = LayersPanelController(
             activity = this,
@@ -1193,6 +1145,13 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
             viewModel = viewModel,
             onOpenImagePicker = {
                 launchMultiImageOverlayPicker()
+            },
+            onReplacePhotoBg = { layerId ->
+                if (viewModel.uiState.value.activeTool != null) {
+                    viewModel.closeActiveToolPanel(commit = true)
+                }
+                viewModel.selectOverlayLayer(layerId)
+                launchBgRemoverForLayer(layerId, isReplaceFlow = true)
             }
         )
         layersPanelController.setup()
@@ -1743,25 +1702,10 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                 EditorToolType.STICKERS -> stickerStudioController.render(state)
 
                 EditorToolType.BACKGROUND -> {
-                    val bg = state.workingSnapshot.background
-                    val p = binding.panelBackground
-                    p.sliderBgPadding.setSnappedValue(bg.paddingPercent)
-                    p.tvBgPaddingValue.text = getString(R.string.percent_format, bg.paddingPercent.roundToInt())
-                    styleTogglePill(p.btnBgTransparent, bg.isTransparent())
-                    styleTogglePill(p.btnBgCustomColor, bg.mode == BackgroundMode.CUSTOM_COLOR)
-                    val isCustomGrad = bg.mode == BackgroundMode.GRADIENT && bg.useCustomGradient
-                    styleTogglePill(p.btnBgCustomGradient, isCustomGrad)
-                    p.layoutBgCustomGradient.visibility = if (isCustomGrad) View.VISIBLE else View.GONE
-                    if (isCustomGrad) {
-                        p.sliderBgGradAngle.setSnappedValue(bg.customGradientAngle.coerceIn(0f, 360f))
-                        p.tvBgGradAngleVal.text = "${bg.customGradientAngle.roundToInt()}°"
+                    if (lastActiveTool != EditorToolType.BACKGROUND) {
+                        backgroundStudioController.onPanelOpened(state)
                     }
-                    val swatchSel = when {
-                        bg.mode == BackgroundMode.SOLID -> SwatchOption.SolidColor(bg.solidColor)
-                        bg.mode == BackgroundMode.GRADIENT && !bg.useCustomGradient -> SwatchOption.GradientOption(bg.gradientPreset)
-                        else -> null
-                    }
-                    bgSwatchAdapter.setSelected(swatchSel)
+                    backgroundStudioController.render(state)
                 }
 
                 EditorToolType.TRANSFORM -> transformPanelController.render(state)
@@ -1797,6 +1741,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
 
                 else -> Unit
             }
+            lastActiveTool = active
         } finally {
             suppressSliderCallbacks = false
         }
