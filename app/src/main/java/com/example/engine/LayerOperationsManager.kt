@@ -92,6 +92,7 @@ object LayerOperationsManager {
         ids.forEach { id ->
             if (snapshot.findGroup(id) != null) {
                 expandedIds.addAll(snapshot.getGroupChildIds(id))
+                expandedIds.addAll(MultiObjectTransformEngine.collectDescendantGroupIds(snapshot, id))
             }
         }
         val resetBackground = EditorLayerItem.LAYER_BACKGROUND_ID in expandedIds
@@ -321,31 +322,41 @@ object LayerOperationsManager {
         selectedIds: Set<String>,
         groupName: String = "Group ${snapshot.groups.size + 1}"
     ): Pair<EditorSnapshot, String?> {
-        val validOverlayIds = expandToOverlayIds(snapshot, selectedIds)
-        if (validOverlayIds.size < 2) return snapshot to null
+        val topUnits = MultiObjectTransformEngine.resolveTopLevelUnits(snapshot, selectedIds)
+        val validLeafCount = expandToOverlayIds(snapshot, selectedIds).size
+        if (topUnits.size < 2 && validLeafCount < 2) return snapshot to null
+
+        val directGroupUnits = topUnits.filter { snapshot.findGroup(it) != null }.toSet()
+        val directLeafUnits = topUnits.filter { snapshot.findGroup(it) == null }.toSet()
+        val commonOuterParent = topUnits.map { snapshot.getOverlayParentGroupId(it) }.distinct().singleOrNull()
 
         val groupId = "group_${UUID.randomUUID()}"
-        val group = LayerGroup(id = groupId, name = groupName)
+        val group = LayerGroup(id = groupId, name = groupName, parentGroupId = commonOuterParent)
         val nextSnap = snapshot.copy(
-            groups = snapshot.groups + group,
-            textLayers = snapshot.textLayers.map { if (it.id in validOverlayIds) it.copy(parentGroupId = groupId) else it },
-            shapeLayers = snapshot.shapeLayers.map { if (it.id in validOverlayIds) it.copy(parentGroupId = groupId) else it },
-            stickerLayers = snapshot.stickerLayers.map { if (it.id in validOverlayIds) it.copy(parentGroupId = groupId) else it },
-            imageOverlays = snapshot.imageOverlays.map { if (it.id in validOverlayIds) it.copy(parentGroupId = groupId) else it },
-            mergedLayers = snapshot.mergedLayers.map { if (it.id in validOverlayIds) it.copy(parentGroupId = groupId) else it }
+            groups = snapshot.groups.map {
+                if (it.id in directGroupUnits) it.copy(parentGroupId = groupId) else it
+            } + group,
+            textLayers = snapshot.textLayers.map { if (it.id in directLeafUnits) it.copy(parentGroupId = groupId) else it },
+            shapeLayers = snapshot.shapeLayers.map { if (it.id in directLeafUnits) it.copy(parentGroupId = groupId) else it },
+            stickerLayers = snapshot.stickerLayers.map { if (it.id in directLeafUnits) it.copy(parentGroupId = groupId) else it },
+            imageOverlays = snapshot.imageOverlays.map { if (it.id in directLeafUnits) it.copy(parentGroupId = groupId) else it },
+            mergedLayers = snapshot.mergedLayers.map { if (it.id in directLeafUnits) it.copy(parentGroupId = groupId) else it }
         )
         return pruneEmptyGroups(nextSnap) to groupId
     }
 
     fun ungroup(snapshot: EditorSnapshot, groupId: String): EditorSnapshot {
-        if (snapshot.findGroup(groupId) == null) return snapshot
+        val targetGroup = snapshot.findGroup(groupId) ?: return snapshot
+        val reparentTo = targetGroup.parentGroupId
         return snapshot.copy(
-            groups = snapshot.groups.filterNot { it.id == groupId },
-            textLayers = snapshot.textLayers.map { if (it.parentGroupId == groupId) it.copy(parentGroupId = null) else it },
-            shapeLayers = snapshot.shapeLayers.map { if (it.parentGroupId == groupId) it.copy(parentGroupId = null) else it },
-            stickerLayers = snapshot.stickerLayers.map { if (it.parentGroupId == groupId) it.copy(parentGroupId = null) else it },
-            imageOverlays = snapshot.imageOverlays.map { if (it.parentGroupId == groupId) it.copy(parentGroupId = null) else it },
-            mergedLayers = snapshot.mergedLayers.map { if (it.parentGroupId == groupId) it.copy(parentGroupId = null) else it }
+            groups = snapshot.groups
+                .filterNot { it.id == groupId }
+                .map { if (it.parentGroupId == groupId) it.copy(parentGroupId = reparentTo) else it },
+            textLayers = snapshot.textLayers.map { if (it.parentGroupId == groupId) it.copy(parentGroupId = reparentTo) else it },
+            shapeLayers = snapshot.shapeLayers.map { if (it.parentGroupId == groupId) it.copy(parentGroupId = reparentTo) else it },
+            stickerLayers = snapshot.stickerLayers.map { if (it.parentGroupId == groupId) it.copy(parentGroupId = reparentTo) else it },
+            imageOverlays = snapshot.imageOverlays.map { if (it.parentGroupId == groupId) it.copy(parentGroupId = reparentTo) else it },
+            mergedLayers = snapshot.mergedLayers.map { if (it.parentGroupId == groupId) it.copy(parentGroupId = reparentTo) else it }
         )
     }
 

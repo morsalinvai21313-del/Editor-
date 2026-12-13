@@ -203,7 +203,7 @@ class LayersPanelController(
         }
 
         binding.btnGroupLayers.setOnClickListener {
-            if (viewModel.uiState.value.selectedLayerIds.size < 2) {
+            if (viewModel.uiState.value.validMultiSelectionIds().size < 2) {
                 Snackbar.make(binding.root, R.string.layer_min_two_for_group, Snackbar.LENGTH_SHORT).show()
             } else {
                 viewModel.groupSelectedLayers()

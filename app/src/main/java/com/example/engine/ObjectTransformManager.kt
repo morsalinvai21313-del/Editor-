@@ -449,10 +449,11 @@ object ObjectTransformManager {
         snapshot.findGroup(targetId)?.let { group ->
             val info = getTransformInfo(snapshot, group.id, canvasWidth, canvasHeight) ?: return snapshot
             val childSet = snapshot.getGroupChildIds(group.id).toSet()
+            val nestedGroupIds = MultiObjectTransformEngine.collectDescendantGroupIds(snapshot, group.id) + group.id
             val factor = ((fx + fy) * 0.5f).coerceIn(0.05f, 20f)
             val resizedGroup = snapshot.copy(
                 groups = snapshot.groups.map {
-                    if (it.id == group.id) it.copy(scale = (it.scale * factor).coerceIn(0.25f, 4.0f)) else it
+                    if (it.id in nestedGroupIds) it.copy(scale = (it.scale * factor).coerceIn(0.25f, 4.0f)) else it
                 },
                 textLayers = snapshot.textLayers.map {
                     if (it.id in childSet && !snapshot.getOverlayLockMode(it.id).blocksTransform()) {
@@ -632,6 +633,7 @@ object ObjectTransformManager {
             val c = cos(rad).toFloat()
             val s = sin(rad).toFloat()
             val childSet = snapshot.getGroupChildIds(group.id).toSet()
+            val nestedGroupIds = MultiObjectTransformEngine.collectDescendantGroupIds(snapshot, group.id) + group.id
 
             fun rotatePt(px: Float, py: Float): Pair<Float, Float> {
                 val dx = (px - info.x) * canvasWidth.coerceAtLeast(1)
@@ -646,7 +648,11 @@ object ObjectTransformManager {
 
             val rotatedGroup = snapshot.copy(
                 groups = snapshot.groups.map {
-                    if (it.id == group.id) it.copy(rotationDegrees = targetAngle) else it
+                    if (it.id == group.id) {
+                        it.copy(rotationDegrees = targetAngle)
+                    } else if (it.id in nestedGroupIds) {
+                        it.copy(rotationDegrees = wrapDegrees(it.rotationDegrees + delta))
+                    } else it
                 },
                 textLayers = snapshot.textLayers.map {
                     if (it.id in childSet && !snapshot.getOverlayLockMode(it.id).blocksTransform()) {
@@ -839,6 +845,12 @@ object ObjectTransformManager {
             }
         )
     }
+
+    internal fun scaleLayerText(t: TextOverlayLayer, fx: Float, fy: Float, aspectLocked: Boolean): TextOverlayLayer =
+        scaleText(t, fx, fy, aspectLocked)
+
+    internal fun scaleLayerSticker(st: StickerOverlayLayer, fx: Float, fy: Float, aspectLocked: Boolean): StickerOverlayLayer =
+        scaleSticker(st, fx, fy, aspectLocked)
 
     private fun scaleText(t: TextOverlayLayer, fx: Float, fy: Float, aspectLocked: Boolean): TextOverlayLayer {
         return if (aspectLocked) {

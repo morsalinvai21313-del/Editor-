@@ -250,4 +250,17 @@ object CanvasCoordinateMapper {
             fx to fy
         }
     }
+
+    fun computeOrientedBoxCorners(
+        cx: Float,
+        cy: Float,
+        halfWidth: Float,
+        halfHeight: Float,
+        rotationDegrees: Float
+    ): List<PointF> = listOf(
+        rotatePoint(cx - halfWidth, cy - halfHeight, cx, cy, rotationDegrees),
+        rotatePoint(cx + halfWidth, cy - halfHeight, cx, cy, rotationDegrees),
+        rotatePoint(cx + halfWidth, cy + halfHeight, cx, cy, rotationDegrees),
+        rotatePoint(cx - halfWidth, cy + halfHeight, cx, cy, rotationDegrees)
+    )
 }

@@ -85,6 +85,10 @@ object TextEffectRenderer {
                 canvas.save()
                 canvas.translate(cx, cy)
                 canvas.rotate(layer.rotationDegrees)
+                canvas.scale(
+                    if (layer.flipHorizontal) -1f else 1f,
+                    if (layer.flipVertical) -1f else 1f
+                )
                 canvas.drawBitmap(
                     cached.bitmap,
                     -cached.bitmap.width / 2f,
@@ -137,6 +141,8 @@ object TextEffectRenderer {
             x = 0f,
             y = 0f,
             rotationDegrees = 0f,
+            flipHorizontal = false,
+            flipVertical = false,
             isLocked = false,
             lockMode = LayerLockMode.NONE,
             parentGroupId = null
@@ -445,6 +451,10 @@ object TextEffectRenderer {
         canvas.save()
         canvas.translate(cx, cy)
         canvas.rotate(layer.rotationDegrees)
+        canvas.scale(
+            if (layer.flipHorizontal) -1f else 1f,
+            if (layer.flipVertical) -1f else 1f
+        )
 
         // 1. Background Behind Text
         if (layer.background.shape != TextBackgroundShape.NONE) {

@@ -171,6 +171,97 @@
                     android:textSize="12sp" />
             </LinearLayout>
 
+            <!-- Row 4: Rulers & Guides & Align & Distribute -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnMoreGuidesGrid"
+                    style="@style/Pixora.Button.SecondaryPill"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="8dp"
+                    android:tag="more_guides_grid_button"
+                    android:text="@string/ed_tool_canvas_guides"
+                    android:textSize="12sp"
+                    app:icon="@drawable/ic_ruler"
+                    app:iconSize="16dp"
+                    app:iconTint="@color/text_primary" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnMoreAlignDistribute"
+                    style="@style/Pixora.Button.SecondaryPill"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="8dp"
+                    android:tag="more_align_distribute_button"
+                    android:text="@string/ed_tool_align_distribute"
+                    android:textSize="12sp"
+                    app:icon="@drawable/ic_distribute"
+                    app:iconSize="16dp"
+                    app:iconTint="@color/text_primary" />
+            </LinearLayout>
+
+            <!-- Row 5: Multi-Select & Transform -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnMoreMultiSelect"
+                    style="@style/Pixora.Button.SecondaryPill"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="8dp"
+                    android:tag="more_multi_select_button"
+                    android:text="@string/studio_multi_select"
+                    android:textSize="12sp"
+                    app:icon="@drawable/ic_select_multi"
+                    app:iconSize="16dp"
+                    app:iconTint="@color/text_primary" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnMoreTransform"
+                    style="@style/Pixora.Button.SecondaryPill"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="2"
+                    android:minHeight="48dp"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="8dp"
+                    android:tag="more_transform_button"
+                    android:text="@string/studio_transform_btn"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
         </LinearLayout>
     </androidx.core.widget.NestedScrollView>
 

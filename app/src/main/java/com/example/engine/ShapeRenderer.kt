@@ -79,6 +79,10 @@ object ShapeRenderer {
                 canvas.save()
                 canvas.translate(cx, cy)
                 canvas.rotate(layer.rotationDegrees)
+                canvas.scale(
+                    if (layer.flipHorizontal) -1f else 1f,
+                    if (layer.flipVertical) -1f else 1f
+                )
                 canvas.drawBitmap(
                     cached,
                     -cached.width / 2f,
@@ -93,6 +97,10 @@ object ShapeRenderer {
         canvas.save()
         canvas.translate(cx, cy)
         canvas.rotate(layer.rotationDegrees)
+        canvas.scale(
+            if (layer.flipHorizontal) -1f else 1f,
+            if (layer.flipVertical) -1f else 1f
+        )
         val localBounds = RectF(-halfW, -halfH, halfW, halfH)
         drawDirectShape(canvas, localBounds, shortSide, layer)
         canvas.restore()

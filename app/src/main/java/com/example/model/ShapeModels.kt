@@ -164,6 +164,8 @@ data class ShapeOverlayLayer(
     val widthRatio: Float = type.defaultWidthRatio,
     val heightRatio: Float = type.defaultHeightRatio,
     val rotationDegrees: Float = 0f,
+    val flipHorizontal: Boolean = false,
+    val flipVertical: Boolean = false,
     val opacity: Float = 1f,
     val aspectLocked: Boolean = true,
     val fillColor: Int = 0xFFFF525A.toInt(),

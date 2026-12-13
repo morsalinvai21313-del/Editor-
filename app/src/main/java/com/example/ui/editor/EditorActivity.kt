@@ -62,7 +62,9 @@ import com.example.ui.editor.adapters.CropRatioAdapter
 import com.example.ui.editor.adapters.EditorToolAdapter
 import com.example.ui.editor.adapters.FilterAdapter
 import com.example.ui.editor.adapters.SwatchOption
+import com.example.ui.editor.panels.AlignDistributePanelController
 import com.example.ui.editor.panels.BlurStudioPanelController
+import com.example.ui.editor.panels.CanvasGuidesPanelController
 import com.example.ui.editor.panels.EffectsStudioPanelController
 import com.example.ui.editor.panels.LayersPanelController
 import com.example.ui.editor.panels.ShapeStudioPanelController
@@ -95,6 +97,8 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
     private lateinit var effectsStudioController: EffectsStudioPanelController
     private lateinit var blurStudioController: BlurStudioPanelController
     private lateinit var transformPanelController: TransformPanelController
+    private lateinit var alignDistributeController: AlignDistributePanelController
+    private lateinit var canvasGuidesController: CanvasGuidesPanelController
     private lateinit var layersPanelController: LayersPanelController
 
     private var pendingInitialTool: EditorToolType? = null
@@ -319,6 +323,9 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         setupShapePanel()
         setupStickersPanel()
         setupTransformPanel()
+        setupAlignDistributePanel()
+        setupCanvasGuidesPanel()
+        setupQuickCanvasTools()
         setupBackgroundPanel()
         setupLayersPanel()
         setupMoreToolsPanel()
@@ -499,6 +506,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
             }
             binding.overlayCanvas.updateImageBounds(bounds)
             binding.maskCanvas.updateImageBounds(bounds)
+            binding.rulerGuidesOverlay.updateImageBounds(bounds)
         }
 
         binding.maskCanvas.onStrokeCommitted = { stroke ->
@@ -528,6 +536,18 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         binding.overlayCanvas.onLayerRotated = { layerId, angleDeg ->
             viewModel.rotateOverlayLayer(layerId, angleDeg)
         }
+        binding.overlayCanvas.onMultiSelectionChanged = { ids ->
+            viewModel.setMultiSelectedLayerIds(ids)
+        }
+        binding.overlayCanvas.onMultiMoved = { dxNorm, dyNorm ->
+            viewModel.moveMultiSelectionByDelta(dxNorm, dyNorm)
+        }
+        binding.overlayCanvas.onMultiResized = { factorX, factorY, pivotX, pivotY ->
+            viewModel.resizeMultiSelectionAroundPivot(factorX, factorY, pivotX, pivotY)
+        }
+        binding.overlayCanvas.onMultiRotated = { deltaDeg, pivotX, pivotY ->
+            viewModel.rotateMultiSelectionAroundPivot(deltaDeg, pivotX, pivotY)
+        }
         binding.overlayCanvas.onLayerDragFinished = {
             viewModel.finishOverlayDrag()
         }
@@ -554,6 +574,16 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         }
         binding.overlayCanvas.onVectorNodeDoubleTapped = { subIdx, ptIdx ->
             viewModel.toggleVectorNodeMode(subIdx, ptIdx)
+        }
+
+        binding.rulerGuidesOverlay.onGuideCreated = { orientation, normPos ->
+            viewModel.addGuide(orientation, normPos)
+        }
+        binding.rulerGuidesOverlay.onGuideMoved = { guideId, normPos, commit ->
+            viewModel.moveGuide(guideId, normPos, commit)
+        }
+        binding.rulerGuidesOverlay.onGuideDeleted = { guideId ->
+            viewModel.deleteGuide(guideId)
         }
 
         binding.cropOverlay.onCropChanged = { rect ->
@@ -601,6 +631,16 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
             ContextualToolActionId.COMMON_DELETE -> {
                 activeContextualActionId = null
                 viewModel.deleteSelectedObject()
+                return
+            }
+            ContextualToolActionId.MULTI_GROUP -> {
+                activeContextualActionId = null
+                viewModel.groupSelectedLayers()
+                return
+            }
+            ContextualToolActionId.GRP_UNGROUP -> {
+                activeContextualActionId = null
+                viewModel.ungroupSelected()
                 return
             }
             ContextualToolActionId.GEN_IMPORT -> {
@@ -1039,6 +1079,47 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         transformPanelController.setup()
     }
 
+    private fun setupAlignDistributePanel() {
+        alignDistributeController = AlignDistributePanelController(
+            activity = this,
+            binding = binding.panelAlignDistribute,
+            viewModel = viewModel
+        )
+        alignDistributeController.setup()
+    }
+
+    private fun setupCanvasGuidesPanel() {
+        canvasGuidesController = CanvasGuidesPanelController(
+            activity = this,
+            binding = binding.panelCanvasGuides,
+            viewModel = viewModel
+        )
+        canvasGuidesController.setup()
+    }
+
+    private fun setupQuickCanvasTools() {
+        binding.btnQuickMultiSelect.setOnClickListener {
+            viewModel.toggleMultiSelectMode()
+        }
+        binding.btnQuickSelectAll.setOnClickListener {
+            viewModel.selectAllOverlays()
+        }
+        binding.btnQuickClearSelection.setOnClickListener {
+            viewModel.clearSelection()
+        }
+        binding.btnQuickGuides.setOnClickListener {
+            val cur = viewModel.uiState.value.activeTool
+            if (cur == EditorToolType.CANVAS_GUIDES) {
+                viewModel.closeActiveToolPanel(commit = true)
+            } else {
+                viewModel.selectTool(EditorToolType.CANVAS_GUIDES)
+            }
+        }
+        binding.btnQuickSnap.setOnClickListener {
+            viewModel.toggleSnappingEnabled()
+        }
+    }
+
     private fun setupLayersPanel() {
         layersPanelController = LayersPanelController(
             activity = this,
@@ -1075,6 +1156,19 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         }
         p.btnMoreResetAll.setOnClickListener {
             viewModel.resetAllEdits()
+        }
+        p.btnMoreGuidesGrid.setOnClickListener {
+            viewModel.selectTool(EditorToolType.CANVAS_GUIDES)
+        }
+        p.btnMoreAlignDistribute.setOnClickListener {
+            viewModel.selectTool(EditorToolType.ALIGN_DISTRIBUTE)
+        }
+        p.btnMoreMultiSelect.setOnClickListener {
+            viewModel.closeActiveToolPanel(commit = true)
+            viewModel.toggleMultiSelectMode()
+        }
+        p.btnMoreTransform.setOnClickListener {
+            viewModel.selectTool(EditorToolType.TRANSFORM)
         }
         p.btnMoreClose.setOnClickListener {
             viewModel.closeActiveToolPanel(commit = false)
@@ -1290,6 +1384,10 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         binding.tvEyedropperBadge.visibility =
             if (state.isEyedropperActive && state.hasImage) View.VISIBLE else View.GONE
 
+        val validMulti = state.validMultiSelectionIds()
+        val (docW, docH) = state.outputDimensions().let { (ow, oh) ->
+            if (ow > 0 && oh > 0) ow to oh else state.originalWidth.coerceAtLeast(1) to state.originalHeight.coerceAtLeast(1)
+        }
         val hasOverlays = snapshotForDisplay.hasOverlays()
         val isVectorDrawing = state.vectorToolMode != VectorToolMode.NONE
         if (state.hasImage && (hasOverlays || state.isEyedropperActive || isVectorDrawing) && !hasCropPreview) {
@@ -1299,6 +1397,8 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                     state.activeTool == EditorToolType.SHAPE ||
                     state.activeTool == EditorToolType.STICKERS ||
                     state.activeTool == EditorToolType.TRANSFORM ||
+                    state.activeTool == EditorToolType.ALIGN_DISTRIBUTE ||
+                    state.activeTool == EditorToolType.CANVAS_GUIDES ||
                     state.activeTool == EditorToolType.LAYERS ||
                     state.activeTool == EditorToolType.IMAGE_SHADOW ||
                     state.activeTool == EditorToolType.ADJUST ||
@@ -1307,11 +1407,10 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                     state.activeTool == EditorToolType.BLUR ||
                     state.activeTool == EditorToolType.ROTATE ||
                     state.activeTool == EditorToolType.FLIP ||
+                    state.isMultiSelectMode ||
+                    validMulti.size >= 2 ||
                     (state.activeTool == null && state.selectedOverlayLayerId != null)
                 )
-            val (docW, docH) = state.outputDimensions().let { (ow, oh) ->
-                if (ow > 0 && oh > 0) ow to oh else state.originalWidth.coerceAtLeast(1) to state.originalHeight.coerceAtLeast(1)
-            }
             binding.overlayCanvas.setState(
                 bounds = bounds,
                 newSnapshot = snapshotForDisplay,
@@ -1323,10 +1422,59 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                 documentHeight = docH,
                 activeVectorToolMode = state.vectorToolMode,
                 activeVectorSubpathIndex = state.selectedVectorSubpathIndex,
-                activeVectorPointIndex = state.selectedVectorPointIndex
+                activeVectorPointIndex = state.selectedVectorPointIndex,
+                multiSelectedIds = validMulti,
+                multiSelectMode = state.isMultiSelectMode
             )
         } else {
             binding.overlayCanvas.visibility = View.GONE
+        }
+
+        // Ruler, Custom Guides & Grid Overlay
+        val rulerCfg = snapshotForDisplay.rulerSettings
+        val gridCfg = snapshotForDisplay.gridSettings
+        val showRulersAndGuides = state.hasImage &&
+            !hasCropPreview &&
+            !state.isComparingBefore &&
+            (rulerCfg.showRulers || rulerCfg.showGuides || gridCfg.showGrid || state.activeTool == EditorToolType.CANVAS_GUIDES)
+        if (showRulersAndGuides) {
+            binding.rulerGuidesOverlay.visibility = View.VISIBLE
+            binding.rulerGuidesOverlay.setState(
+                bounds = bounds,
+                documentWidth = docW,
+                documentHeight = docH,
+                guides = snapshotForDisplay.guides,
+                rulerSettings = rulerCfg,
+                gridSettings = gridCfg,
+                interactive = !state.isEyedropperActive && state.vectorToolMode == VectorToolMode.NONE && !state.isMaskEditing
+            )
+        } else {
+            binding.rulerGuidesOverlay.visibility = View.GONE
+        }
+
+        // Compact Canvas Studio Quick Tools Bar
+        val showQuickTools = state.hasImage &&
+            !isCropMode &&
+            !state.isComparingBefore &&
+            !state.isMaskEditing &&
+            !state.isEyedropperActive
+        binding.scrollCanvasQuickTools.visibility = if (showQuickTools) View.VISIBLE else View.GONE
+        if (showQuickTools) {
+            val multiActive = state.isMultiSelectMode || validMulti.size >= 2
+            styleTogglePill(binding.btnQuickMultiSelect, multiActive)
+            binding.btnQuickMultiSelect.text = if (validMulti.size >= 2) {
+                getString(R.string.studio_multi_select_active, validMulti.size)
+            } else {
+                getString(R.string.studio_multi_select)
+            }
+            binding.btnQuickSelectAll.visibility = if (multiActive && hasOverlays) View.VISIBLE else View.GONE
+            val hasAnySel = validMulti.isNotEmpty() || state.selectedOverlayLayerId != null
+            binding.btnQuickClearSelection.visibility = if (hasAnySel || state.isMultiSelectMode) View.VISIBLE else View.GONE
+            val guidesActive = state.activeTool == EditorToolType.CANVAS_GUIDES ||
+                gridCfg.showGrid ||
+                snapshotForDisplay.guides.isNotEmpty()
+            styleTogglePill(binding.btnQuickGuides, guidesActive)
+            styleTogglePill(binding.btnQuickSnap, snapshotForDisplay.snappingEnabled && snapshotForDisplay.snapSettings.snapEnabled)
         }
 
         // Interactive Mask & FX Focal Center Canvas
@@ -1378,7 +1526,8 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         }
         val toolbarHash = resolvedToolbar.contextMode.hashCode() * 31 +
             (activeContextualActionId?.hashCode() ?: 0) * 17 +
-            (state.activeTool?.hashCode() ?: 0)
+            (state.activeTool?.hashCode() ?: 0) * 7 +
+            validMulti.size
         if (toolbarHash != lastToolbarHash || modeChanged) {
             lastToolbarHash = toolbarHash
             toolAdapter.submitContext(
@@ -1433,6 +1582,8 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         binding.panelLayers.root.visibility = if (active == EditorToolType.LAYERS) View.VISIBLE else View.GONE
         binding.panelImageShadow.root.visibility = if (active == EditorToolType.IMAGE_SHADOW) View.VISIBLE else View.GONE
         binding.panelMoreTools.root.visibility = if (active == EditorToolType.MORE) View.VISIBLE else View.GONE
+        binding.panelAlignDistribute.root.visibility = if (active == EditorToolType.ALIGN_DISTRIBUTE) View.VISIBLE else View.GONE
+        binding.panelCanvasGuides.root.visibility = if (active == EditorToolType.CANVAS_GUIDES) View.VISIBLE else View.GONE
 
         suppressSliderCallbacks = true
         try {
@@ -1549,6 +1700,10 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                 }
 
                 EditorToolType.TRANSFORM -> transformPanelController.render(state)
+
+                EditorToolType.ALIGN_DISTRIBUTE -> alignDistributeController.render(state)
+
+                EditorToolType.CANVAS_GUIDES -> canvasGuidesController.render(state)
 
                 EditorToolType.LAYERS -> layersPanelController.render(state)
 

@@ -105,8 +105,7 @@ object ImageOverlayRenderer {
         val hitBoxes = mutableListOf<OverlayHitBox>()
         orderedIds.forEach { layerId ->
             if (!snapshot.isOverlayVisibleInHierarchy(layerId)) return@forEach
-            val groupOpacity = snapshot.getOverlayParentGroupId(layerId)
-                ?.let { snapshot.findGroup(it)?.opacity } ?: 1f
+            val groupOpacity = snapshot.getHierarchyGroupOpacity(layerId)
 
             val blendMode = snapshot.getLayerBlendMode(layerId)
             val layerEffects = snapshot.effectsForTarget(layerId)

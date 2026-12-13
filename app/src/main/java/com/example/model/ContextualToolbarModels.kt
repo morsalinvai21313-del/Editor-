@@ -11,7 +11,8 @@ enum class ToolbarContextMode {
     TEXT,
     SHAPE,
     STICKER,
-    GROUP
+    GROUP,
+    MULTI_SELECT
 }
 
 enum class ContextualToolActionId {
@@ -84,6 +85,13 @@ enum class ContextualToolActionId {
     STK_ROTATE,
     STK_FLIP,
     STK_COLOR_REMOVER,
+
+    // Multi-Select & Group Contextual Actions
+    MULTI_GROUP,
+    GRP_UNGROUP,
+    MULTI_ALIGN,
+    MULTI_DISTRIBUTE,
+    MULTI_TRANSFORM,
 
     // Common Object Actions (mandatory inside every contextual object toolbar)
     COMMON_COPY,
@@ -190,17 +198,35 @@ object ContextualToolbarResolver {
     )
 
     val groupTools: List<ContextualToolItem> = listOf(
-        ContextualToolItem(ContextualToolActionId.IMG_TRANSFORM, R.string.ed_tool_transform, R.drawable.ic_resize, EditorToolType.TRANSFORM),
+        ContextualToolItem(ContextualToolActionId.GRP_UNGROUP, R.string.tool_ctx_ungroup, R.drawable.ic_ungroup),
+        ContextualToolItem(ContextualToolActionId.IMG_TRANSFORM, R.string.tool_ctx_transform, R.drawable.ic_resize, EditorToolType.TRANSFORM),
+        ContextualToolItem(ContextualToolActionId.MULTI_ALIGN, R.string.tool_ctx_align, R.drawable.ic_align_center, EditorToolType.ALIGN_DISTRIBUTE),
         ContextualToolItem(ContextualToolActionId.IMG_OPACITY, R.string.tool_ctx_opacity, R.drawable.ic_opacity, EditorToolType.TRANSFORM),
         ContextualToolItem(ContextualToolActionId.GEN_LAYERS, R.string.ed_tool_layers, R.drawable.ic_layers, EditorToolType.LAYERS),
-        ContextualToolItem(ContextualToolActionId.GEN_BACKGROUND, R.string.ed_tool_background, R.drawable.ic_background, EditorToolType.BACKGROUND),
         ContextualToolItem(ContextualToolActionId.COMMON_COPY, R.string.tool_ctx_copy, R.drawable.ic_duplicate),
         ContextualToolItem(ContextualToolActionId.COMMON_DELETE, R.string.tool_ctx_delete, R.drawable.ic_delete, isDestructive = true)
     )
 
+    val multiSelectTools: List<ContextualToolItem> = listOf(
+        ContextualToolItem(ContextualToolActionId.MULTI_GROUP, R.string.tool_ctx_group, R.drawable.ic_group),
+        ContextualToolItem(ContextualToolActionId.MULTI_ALIGN, R.string.tool_ctx_align, R.drawable.ic_align_center, EditorToolType.ALIGN_DISTRIBUTE),
+        ContextualToolItem(ContextualToolActionId.MULTI_DISTRIBUTE, R.string.tool_ctx_distribute, R.drawable.ic_distribute, EditorToolType.ALIGN_DISTRIBUTE),
+        ContextualToolItem(ContextualToolActionId.COMMON_COPY, R.string.tool_ctx_duplicate, R.drawable.ic_duplicate),
+        ContextualToolItem(ContextualToolActionId.COMMON_DELETE, R.string.tool_ctx_delete, R.drawable.ic_delete, isDestructive = true),
+        ContextualToolItem(ContextualToolActionId.MULTI_TRANSFORM, R.string.tool_ctx_transform, R.drawable.ic_resize, EditorToolType.TRANSFORM)
+    )
+
     fun resolve(state: EditorUiState): ResolvedContextualToolbar {
-        val selId = state.selectedOverlayLayerId
         val snap = state.workingSnapshot
+        val validMulti = state.selectedLayerIds.filter { snap.hasOverlayOrGroupId(it) }
+        if (validMulti.size >= 2) {
+            return ResolvedContextualToolbar(
+                contextMode = ToolbarContextMode.MULTI_SELECT,
+                selectedLayerId = state.selectedOverlayLayerId ?: validMulti.lastOrNull(),
+                items = multiSelectTools
+            )
+        }
+        val selId = state.selectedOverlayLayerId ?: validMulti.firstOrNull()
         if (selId.isNullOrBlank()) {
             return ResolvedContextualToolbar(ToolbarContextMode.GENERAL, null, generalTools)
         }
@@ -219,6 +245,7 @@ object ContextualToolbarResolver {
             ToolbarContextMode.SHAPE -> shapeTools
             ToolbarContextMode.STICKER -> stickerTools
             ToolbarContextMode.GROUP -> groupTools
+            ToolbarContextMode.MULTI_SELECT -> multiSelectTools
         }
         return ResolvedContextualToolbar(
             contextMode = mode,

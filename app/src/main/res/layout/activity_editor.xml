@@ -165,6 +165,102 @@
             android:layout_height="match_parent"
             android:visibility="gone" />
 
+        <com.example.ui.widgets.RulerGuidesOverlayView
+            android:id="@+id/rulerGuidesOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:visibility="gone" />
+
+        <!-- Compact Canvas Studio Quick Strip (stays clear of 22dp rulers) -->
+        <HorizontalScrollView
+            android:id="@+id/scrollCanvasQuickTools"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_marginStart="28dp"
+            android:layout_marginTop="26dp"
+            android:layout_marginEnd="8dp"
+            android:overScrollMode="never"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pill_glass"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="3dp">
+
+                <TextView
+                    android:id="@+id/btnQuickMultiSelect"
+                    android:layout_width="wrap_content"
+                    android:layout_height="26dp"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/bg_pill_dark"
+                    android:gravity="center"
+                    android:paddingHorizontal="8dp"
+                    android:tag="quick_multi_select_button"
+                    android:text="@string/studio_multi_select"
+                    android:textColor="@color/text_primary"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/btnQuickSelectAll"
+                    android:layout_width="wrap_content"
+                    android:layout_height="26dp"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/bg_pill_dark"
+                    android:gravity="center"
+                    android:paddingHorizontal="8dp"
+                    android:tag="quick_select_all_button"
+                    android:text="@string/studio_select_all"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/btnQuickClearSelection"
+                    android:layout_width="wrap_content"
+                    android:layout_height="26dp"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/bg_pill_dark"
+                    android:gravity="center"
+                    android:paddingHorizontal="8dp"
+                    android:tag="quick_clear_selection_button"
+                    android:text="@string/studio_clear_sel"
+                    android:textColor="@color/accent_coral"
+                    android:textSize="10sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/btnQuickGuides"
+                    android:layout_width="wrap_content"
+                    android:layout_height="26dp"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/bg_pill_dark"
+                    android:gravity="center"
+                    android:paddingHorizontal="8dp"
+                    android:tag="quick_guides_button"
+                    android:text="@string/studio_guides_grid"
+                    android:textColor="@color/text_primary"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/btnQuickSnap"
+                    android:layout_width="wrap_content"
+                    android:layout_height="26dp"
+                    android:background="@drawable/bg_pill_coral"
+                    android:gravity="center"
+                    android:paddingHorizontal="8dp"
+                    android:tag="quick_snap_button"
+                    android:text="@string/studio_snap"
+                    android:textColor="@color/text_primary"
+                    android:textSize="10sp" />
+            </LinearLayout>
+        </HorizontalScrollView>
+
         <TextView
             android:id="@+id/tvBeforeAfterBadge"
             android:layout_width="wrap_content"
@@ -505,6 +601,16 @@
         <include
             android:id="@+id/panelMoreTools"
             layout="@layout/panel_more_tools"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/panelAlignDistribute"
+            layout="@layout/panel_align_distribute"
+            android:visibility="gone" />
+
+        <include
+            android:id="@+id/panelCanvasGuides"
+            layout="@layout/panel_canvas_guides"
             android:visibility="gone" />
 
     </FrameLayout>

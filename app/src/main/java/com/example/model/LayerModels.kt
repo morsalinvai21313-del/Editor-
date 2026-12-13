@@ -24,7 +24,8 @@ data class LayerGroup(
     val opacity: Float = 1f,
     val isCollapsed: Boolean = false,
     val scale: Float = 1f,
-    val rotationDegrees: Float = 0f
+    val rotationDegrees: Float = 0f,
+    val parentGroupId: String? = null
 ) {
     val isLocked: Boolean get() = lockMode.isLocked()
 }

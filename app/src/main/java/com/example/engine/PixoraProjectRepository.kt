@@ -10,6 +10,7 @@ import com.example.model.AppliedEffectNode
 import com.example.model.BackgroundGradientPreset
 import com.example.model.BackgroundMode
 import com.example.model.BackgroundState
+import com.example.model.CanvasGuide
 import com.example.model.CropAspectRatio
 import com.example.model.EditorDocument
 import com.example.model.EditorSnapshot
@@ -19,6 +20,8 @@ import com.example.model.EffectsState
 import com.example.model.FilterPreset
 import com.example.model.FilterState
 import com.example.model.GradientType
+import com.example.model.GridSettings
+import com.example.model.GuideOrientation
 import com.example.model.ImageOverlayLayer
 import com.example.model.LayerBlendMode
 import com.example.model.LayerGroup
@@ -33,6 +36,7 @@ import com.example.model.PixoraProjectConstants
 import com.example.model.PixoraProjectDocument
 import com.example.model.PixoraProjectLoadResult
 import com.example.model.PixoraProjectSummary
+import com.example.model.RulerGuideSettings
 import com.example.model.ShapeBevelStyle
 import com.example.model.ShapeEmbossMode
 import com.example.model.ShapeEmbossStyle
@@ -40,6 +44,7 @@ import com.example.model.ShapeGlowStyle
 import com.example.model.ShapeOverlayLayer
 import com.example.model.ShapeSurfaceStyle
 import com.example.model.ShapeType
+import com.example.model.SnapSettings
 import com.example.model.StickerFormat
 import com.example.model.StickerOverlayLayer
 import com.example.model.StrokeAlignment
@@ -123,6 +128,7 @@ object PixoraProjectRepository {
         "transform", "adjustments", "filter", "effects", "effectStack", "background",
         "imageLayerVisible", "imageLayerBlendMode", "imageLayerLockMode", "backgroundLockMode",
         "snappingEnabled", "constrainToCanvas", "flattenedImagePath",
+        "guides", "rulerSettings", "gridSettings", "snapSettings",
         "textLayers", "shapeLayers", "stickerLayers", "imageOverlays", "mergedLayers",
         "groups", "overlayOrder"
     )
@@ -1417,6 +1423,37 @@ object PixoraProjectRepository {
         put("backgroundLockMode", s.backgroundLockMode.name)
         put("snappingEnabled", s.snappingEnabled)
         put("constrainToCanvas", s.constrainToCanvas)
+        put("guides", JSONArray().apply {
+            s.guides.forEach { g ->
+                put(JSONObject().apply {
+                    put("id", g.id)
+                    put("orientation", g.orientation.name)
+                    put("normPosition", g.normPosition.toDouble())
+                    put("isLocked", g.isLocked)
+                    put("isCenterGuide", g.isCenterGuide)
+                })
+            }
+        })
+        put("rulerSettings", JSONObject().apply {
+            put("showRulers", s.rulerSettings.showRulers)
+            put("showGuides", s.rulerSettings.showGuides)
+            put("lockGuides", s.rulerSettings.lockGuides)
+            put("snapToGuides", s.rulerSettings.snapToGuides)
+        })
+        put("gridSettings", JSONObject().apply {
+            put("showGrid", s.gridSettings.showGrid)
+            put("gridSpacingPx", s.gridSettings.gridSpacingPx.toDouble())
+            put("snapToGrid", s.gridSettings.snapToGrid)
+        })
+        put("snapSettings", JSONObject().apply {
+            put("snapEnabled", s.snapSettings.snapEnabled)
+            put("snapToObjects", s.snapSettings.snapToObjects)
+            put("snapToGrid", s.snapSettings.snapToGrid)
+            put("snapToCanvasCenter", s.snapSettings.snapToCanvasCenter)
+            put("snapToGuides", s.snapSettings.snapToGuides)
+            put("sensitivityPx", s.snapSettings.sensitivityPx.toDouble())
+            put("showDistanceIndicators", s.snapSettings.showDistanceIndicators)
+        })
         if (s.flattenedImagePath != null) put("flattenedImagePath", s.flattenedImagePath)
 
         put("textLayers", JSONArray().apply { s.textLayers.forEach { put(serializeTextLayer(it)) } })
@@ -1495,6 +1532,41 @@ object PixoraProjectRepository {
             } ?: emptyList(),
             snappingEnabled = o.optBoolean("snappingEnabled", true),
             constrainToCanvas = o.optBoolean("constrainToCanvas", true),
+            guides = readLayerArray("guides") { go ->
+                CanvasGuide(
+                    id = go.optString("id", "guide_${UUID.randomUUID()}"),
+                    orientation = enumOrDefault(go.optString("orientation"), GuideOrientation.HORIZONTAL),
+                    normPosition = go.optDouble("normPosition", 0.5).toFloat().coerceIn(0f, 1f),
+                    isLocked = go.optBoolean("isLocked", false),
+                    isCenterGuide = go.optBoolean("isCenterGuide", false)
+                )
+            },
+            rulerSettings = o.optJSONObject("rulerSettings")?.let { ro ->
+                RulerGuideSettings(
+                    showRulers = ro.optBoolean("showRulers", true),
+                    showGuides = ro.optBoolean("showGuides", true),
+                    lockGuides = ro.optBoolean("lockGuides", false),
+                    snapToGuides = ro.optBoolean("snapToGuides", true)
+                )
+            } ?: RulerGuideSettings(),
+            gridSettings = o.optJSONObject("gridSettings")?.let { gr ->
+                GridSettings(
+                    showGrid = gr.optBoolean("showGrid", false),
+                    gridSpacingPx = gr.optDouble("gridSpacingPx", 64.0).toFloat().coerceIn(8f, 512f),
+                    snapToGrid = gr.optBoolean("snapToGrid", false)
+                )
+            } ?: GridSettings(),
+            snapSettings = o.optJSONObject("snapSettings")?.let { ss ->
+                SnapSettings(
+                    snapEnabled = ss.optBoolean("snapEnabled", o.optBoolean("snappingEnabled", true)),
+                    snapToObjects = ss.optBoolean("snapToObjects", true),
+                    snapToGrid = ss.optBoolean("snapToGrid", false),
+                    snapToCanvasCenter = ss.optBoolean("snapToCanvasCenter", true),
+                    snapToGuides = ss.optBoolean("snapToGuides", true),
+                    sensitivityPx = ss.optDouble("sensitivityPx", 18.0).toFloat().coerceIn(4f, 64f),
+                    showDistanceIndicators = ss.optBoolean("showDistanceIndicators", true)
+                )
+            } ?: SnapSettings(snapEnabled = o.optBoolean("snappingEnabled", true)),
             flattenedImagePath = o.optString("flattenedImagePath", "").ifBlank { null }?.let { restoredMap[it] ?: it },
             extraFieldsJson = extractExtraFieldsJson(o, KNOWN_SNAPSHOT_KEYS)
         )
@@ -1872,6 +1944,7 @@ object PixoraProjectRepository {
         put("isCollapsed", g.isCollapsed)
         put("scale", g.scale.toDouble())
         put("rotationDegrees", g.rotationDegrees.toDouble())
+        if (g.parentGroupId != null) put("parentGroupId", g.parentGroupId)
     }
 
     private fun deserializeGroup(o: JSONObject): LayerGroup = LayerGroup(
@@ -1882,7 +1955,8 @@ object PixoraProjectRepository {
         opacity = o.optDouble("opacity", 1.0).toFloat(),
         isCollapsed = o.optBoolean("isCollapsed", false),
         scale = o.optDouble("scale", 1.0).toFloat(),
-        rotationDegrees = o.optDouble("rotationDegrees", 0.0).toFloat()
+        rotationDegrees = o.optDouble("rotationDegrees", 0.0).toFloat(),
+        parentGroupId = o.optString("parentGroupId", "").ifBlank { null }
     )
 
     private fun serializeTextLayer(l: TextOverlayLayer): JSONObject = JSONObject().apply {
@@ -1904,6 +1978,8 @@ object PixoraProjectRepository {
         put("y", l.y.toDouble())
         put("scale", l.scale.toDouble())
         put("rotationDegrees", l.rotationDegrees.toDouble())
+        put("flipHorizontal", l.flipHorizontal)
+        put("flipVertical", l.flipVertical)
         put("background", JSONObject().apply {
             val b = l.background
             put("shape", b.shape.name)
@@ -2015,6 +2091,8 @@ object PixoraProjectRepository {
                 o.has("rotation") -> o.optDouble("rotation", 0.0).toFloat()
                 else -> 0f
             },
+            flipHorizontal = o.optBoolean("flipHorizontal", false),
+            flipVertical = o.optBoolean("flipVertical", false),
             background = if (bo == null) TextBackgroundStyle() else TextBackgroundStyle(
                 shape = enumOrDefault(bo.optString("shape"), TextBackgroundShape.NONE),
                 solidColor = bo.optInt("solidColor", 0xCC121214.toInt()),
@@ -2092,6 +2170,8 @@ object PixoraProjectRepository {
         put("widthRatio", l.widthRatio.toDouble())
         put("heightRatio", l.heightRatio.toDouble())
         put("rotationDegrees", l.rotationDegrees.toDouble())
+        put("flipHorizontal", l.flipHorizontal)
+        put("flipVertical", l.flipVertical)
         put("opacity", l.opacity.toDouble())
         put("aspectLocked", l.aspectLocked)
         put("fillColor", l.fillColor)
@@ -2170,6 +2250,8 @@ object PixoraProjectRepository {
                 o.has("rotation") -> o.optDouble("rotation", 0.0).toFloat()
                 else -> 0f
             },
+            flipHorizontal = o.optBoolean("flipHorizontal", false),
+            flipVertical = o.optBoolean("flipVertical", false),
             opacity = when {
                 o.has("opacity") -> o.optDouble("opacity", 1.0).toFloat()
                 o.has("alpha") -> o.optDouble("alpha", 1.0).toFloat()

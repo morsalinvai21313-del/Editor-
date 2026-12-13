@@ -237,6 +237,8 @@ data class TextOverlayLayer(
     val y: Float = 0.5f,
     val scale: Float = 1f,
     val rotationDegrees: Float = 0f,
+    val flipHorizontal: Boolean = false,
+    val flipVertical: Boolean = false,
     val background: TextBackgroundStyle = TextBackgroundStyle(),
     val shadow: TextShadowStyle = TextShadowStyle(),
     val extrusion3d: Text3DStyle = Text3DStyle(),

@@ -339,7 +339,7 @@ sealed interface EditorLayerItem {
         override val isVisible: Boolean get() = group.isVisible
         override val lockMode: LayerLockMode get() = group.lockMode
         override val isLocked: Boolean get() = group.isLocked
-        override val parentGroupId: String? get() = null
+        override val parentGroupId: String? get() = group.parentGroupId
     }
 
     data class ImageOverlayItem(
@@ -418,6 +418,10 @@ data class EditorSnapshot(
     val overlayOrder: List<String> = emptyList(),
     val snappingEnabled: Boolean = true,
     val constrainToCanvas: Boolean = true,
+    val guides: List<CanvasGuide> = emptyList(),
+    val rulerSettings: RulerGuideSettings = RulerGuideSettings(),
+    val gridSettings: GridSettings = GridSettings(),
+    val snapSettings: SnapSettings = SnapSettings(),
     val flattenedImagePath: String? = null,
     val extraFieldsJson: String? = null
 ) {
@@ -477,40 +481,114 @@ data class EditorSnapshot(
             ?: findStickerLayer(id)?.parentGroupId
             ?: findImageOverlay(id)?.parentGroupId
             ?: findMergedLayer(id)?.parentGroupId
+            ?: findGroup(id)?.parentGroupId
     }
 
+    fun getRootAncestorGroupId(id: String?): String? {
+        var cur = id ?: return null
+        val visited = HashSet<String>()
+        var parent = getOverlayParentGroupId(cur)
+        var lastGroup: String? = if (findGroup(cur) != null) cur else null
+        while (parent != null && visited.add(parent)) {
+            if (findGroup(parent) != null) {
+                lastGroup = parent
+            }
+            cur = parent
+            parent = getOverlayParentGroupId(cur)
+        }
+        return lastGroup
+    }
+
+    fun getGroupDirectChildGroupIds(groupId: String): List<String> =
+        groups.filter { it.parentGroupId == groupId && it.id != groupId }.map { it.id }
+
     fun getGroupChildIds(groupId: String): List<String> {
-        return effectiveOverlayOrder().filter { getOverlayParentGroupId(it) == groupId }
+        val result = mutableListOf<String>()
+        val directChildGroups = getGroupDirectChildGroupIds(groupId).toSet()
+        val visited = hashSetOf(groupId)
+        val groupScope = LinkedHashSet<String>()
+        groupScope.add(groupId)
+        val queue = ArrayDeque<String>()
+        directChildGroups.forEach { queue.addLast(it) }
+        while (queue.isNotEmpty()) {
+            val gid = queue.removeFirst()
+            if (visited.add(gid)) {
+                groupScope.add(gid)
+                getGroupDirectChildGroupIds(gid).forEach { queue.addLast(it) }
+            }
+        }
+        effectiveOverlayOrder().forEach { oid ->
+            val pid = getOverlayParentGroupId(oid)
+            if (pid != null && pid in groupScope) {
+                result.add(oid)
+            }
+        }
+        return result
     }
 
     fun getOverlayLockMode(id: String?): LayerLockMode {
         if (id == null) return LayerLockMode.NONE
         if (id == EditorLayerItem.LAYER_BACKGROUND_ID) return backgroundLockMode
-        findGroup(id)?.let { return it.lockMode }
-        val parentMode = getOverlayParentGroupId(id)?.let { findGroup(it)?.lockMode } ?: LayerLockMode.NONE
-        val ownMode = findTextLayer(id)?.effectiveLockMode
+        val ownMode = findGroup(id)?.lockMode
+            ?: findTextLayer(id)?.effectiveLockMode
             ?: findShapeLayer(id)?.effectiveLockMode
             ?: findStickerLayer(id)?.effectiveLockMode
             ?: findImageOverlay(id)?.lockMode
             ?: findMergedLayer(id)?.effectiveLockMode
             ?: LayerLockMode.NONE
-        return if (parentMode == LayerLockMode.ALL) LayerLockMode.ALL
-        else if (ownMode != LayerLockMode.NONE) ownMode
-        else parentMode
+        var ancestorLockedAll = false
+        var ancestorFirstLock = LayerLockMode.NONE
+        var curParent = getOverlayParentGroupId(id)
+        val visited = HashSet<String>()
+        while (curParent != null && visited.add(curParent)) {
+            val gMode = findGroup(curParent)?.lockMode ?: LayerLockMode.NONE
+            if (gMode == LayerLockMode.ALL) {
+                ancestorLockedAll = true
+                break
+            }
+            if (gMode != LayerLockMode.NONE && ancestorFirstLock == LayerLockMode.NONE) {
+                ancestorFirstLock = gMode
+            }
+            curParent = findGroup(curParent)?.parentGroupId
+        }
+        return when {
+            ancestorLockedAll -> LayerLockMode.ALL
+            ownMode != LayerLockMode.NONE -> ownMode
+            else -> ancestorFirstLock
+        }
     }
 
     fun isOverlayLocked(id: String?): Boolean = getOverlayLockMode(id).blocksTransform()
 
     fun isOverlayVisibleInHierarchy(id: String): Boolean {
-        val ownVisible = findTextLayer(id)?.isVisible
+        val ownVisible = findGroup(id)?.isVisible
+            ?: findTextLayer(id)?.isVisible
             ?: findShapeLayer(id)?.isVisible
             ?: findStickerLayer(id)?.isVisible
             ?: findImageOverlay(id)?.isVisible
             ?: findMergedLayer(id)?.isVisible
             ?: true
         if (!ownVisible) return false
-        val gid = getOverlayParentGroupId(id) ?: return true
-        return findGroup(gid)?.isVisible ?: true
+        var gid = getOverlayParentGroupId(id)
+        val visited = HashSet<String>()
+        while (gid != null && visited.add(gid)) {
+            val grp = findGroup(gid) ?: break
+            if (!grp.isVisible) return false
+            gid = grp.parentGroupId
+        }
+        return true
+    }
+
+    fun getHierarchyGroupOpacity(id: String): Float {
+        var acc = 1f
+        var gid = getOverlayParentGroupId(id)
+        val visited = HashSet<String>()
+        while (gid != null && visited.add(gid)) {
+            val grp = findGroup(gid) ?: break
+            acc *= grp.opacity.coerceIn(0f, 1f)
+            gid = grp.parentGroupId
+        }
+        return acc.coerceIn(0f, 1f)
     }
 
     fun isAspectLocked(id: String?): Boolean {
@@ -550,13 +628,33 @@ data class EditorSnapshot(
         val mergedMap = mergedLayers.associateBy { it.id }
         val emittedGroups = HashSet<String>()
 
-        effectiveOverlayOrder().asReversed().forEach { layerId ->
-            val gid = getOverlayParentGroupId(layerId)
-            val group = gid?.let { findGroup(it) }
-            if (group != null && emittedGroups.add(group.id)) {
-                result.add(EditorLayerItem.GroupLayer(group, getGroupChildIds(group.id).size))
+        fun ancestorChainTopDown(groupId: String): List<LayerGroup> {
+            val chain = mutableListOf<LayerGroup>()
+            var cur: String? = groupId
+            val visited = HashSet<String>()
+            while (cur != null && visited.add(cur)) {
+                val g = findGroup(cur) ?: break
+                chain.add(g)
+                cur = g.parentGroupId
             }
-            if (group == null || !group.isCollapsed) {
+            return chain.asReversed()
+        }
+
+        effectiveOverlayOrder().asReversed().forEach { layerId ->
+            val directGid = getOverlayParentGroupId(layerId)
+            val chain = directGid?.let { ancestorChainTopDown(it) } ?: emptyList()
+            var anyAncestorCollapsed = false
+            chain.forEach { grp ->
+                val parentCollapsed = anyAncestorCollapsed
+                if (!parentCollapsed && emittedGroups.add(grp.id)) {
+                    val directAndNestedCount = getGroupChildIds(grp.id).size + getGroupDirectChildGroupIds(grp.id).size
+                    result.add(EditorLayerItem.GroupLayer(grp, directAndNestedCount))
+                }
+                if (grp.isCollapsed) {
+                    anyAncestorCollapsed = true
+                }
+            }
+            if (!anyAncestorCollapsed) {
                 textMap[layerId]?.let { result.add(EditorLayerItem.TextLayer(it)) }
                 shapeMap[layerId]?.let { result.add(EditorLayerItem.ShapeLayer(it)) }
                 stickerMap[layerId]?.let { result.add(EditorLayerItem.StickerLayer(it)) }
@@ -597,7 +695,9 @@ enum class EditorToolType(
     LAYERS(R.string.ed_tool_layers, R.drawable.ic_layers),
     MORE(R.string.ed_tool_more, R.drawable.ic_more_horiz),
     IMAGE_SHADOW(R.string.tool_ctx_shadow, R.drawable.ic_shadow),
-    CUSTOM_BG_REMOVER(R.string.ed_tool_custom_bg_remover, R.drawable.ic_remove_bg)
+    CUSTOM_BG_REMOVER(R.string.ed_tool_custom_bg_remover, R.drawable.ic_remove_bg),
+    CANVAS_GUIDES(R.string.ed_tool_canvas_guides, R.drawable.ic_ruler),
+    ALIGN_DISTRIBUTE(R.string.ed_tool_align_distribute, R.drawable.ic_align_center)
 }
 
 enum class ExportFormat(val extension: String, val mimeType: String) {

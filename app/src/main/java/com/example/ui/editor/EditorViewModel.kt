@@ -27,8 +27,10 @@ import com.example.engine.ImageRenderPipeline
 import com.example.engine.ImageTransformManager
 import com.example.engine.LayerOperationsManager
 import com.example.engine.LayerZOrderAction
+import com.example.engine.MultiObjectTransformEngine
 import com.example.engine.ObjectAlignmentAction
 import com.example.engine.ObjectAlignmentManager
+import com.example.engine.ObjectTransformInfo
 import com.example.engine.ObjectTransformManager
 import com.example.engine.PixoraProjectRepository
 import com.example.engine.SvgVectorCodec
@@ -39,6 +41,7 @@ import com.example.model.AppliedEffectNode
 import com.example.model.BackgroundGradientPreset
 import com.example.model.BackgroundMode
 import com.example.model.BackgroundState
+import com.example.model.CanvasGuide
 import com.example.model.ContextualToolbarResolver
 import com.example.model.CropAspectRatio
 import com.example.model.CustomFilterPreset
@@ -46,6 +49,10 @@ import com.example.model.EditorDocument
 import com.example.model.EditorLayerItem
 import com.example.model.EditorSnapshot
 import com.example.model.EditorToolType
+import com.example.model.GridSettings
+import com.example.model.GuideOrientation
+import com.example.model.RulerGuideSettings
+import com.example.model.SnapSettings
 import com.example.model.ResolvedContextualToolbar
 import com.example.model.EffectMaskConfig
 import com.example.model.EffectParams
@@ -144,6 +151,8 @@ data class EditorUiState(
     val selectedEffect: EffectType = EffectType.BLUR,
     val selectedOverlayLayerId: String? = null,
     val selectedLayerIds: Set<String> = emptySet(),
+    val isMultiSelectMode: Boolean = false,
+    val selectedGuideId: String? = null,
     val rangeAnchorLayerId: String? = null,
     val isEyedropperActive: Boolean = false,
     val eyedropperTarget: EyedropperTarget = EyedropperTarget.TEXT_FILL,
@@ -232,8 +241,8 @@ data class EditorUiState(
         workingSnapshot.findImageOverlay(id)?.let { return Triple(it.rotationDegrees, it.flipHorizontal, it.flipVertical) }
         workingSnapshot.findMergedLayer(id)?.let { return Triple(it.rotationDegrees, it.flipHorizontal, it.flipVertical) }
         workingSnapshot.findStickerLayer(id)?.let { return Triple(it.rotationDegrees, it.flipHorizontal, it.flipVertical) }
-        workingSnapshot.findTextLayer(id)?.let { return Triple(it.rotationDegrees, false, false) }
-        workingSnapshot.findShapeLayer(id)?.let { return Triple(it.rotationDegrees, false, false) }
+        workingSnapshot.findTextLayer(id)?.let { return Triple(it.rotationDegrees, it.flipHorizontal, it.flipVertical) }
+        workingSnapshot.findShapeLayer(id)?.let { return Triple(it.rotationDegrees, it.flipHorizontal, it.flipVertical) }
         return null
     }
 
@@ -243,7 +252,12 @@ data class EditorUiState(
     fun activeEffectNode(): AppliedEffectNode? =
         workingSnapshot.effectStack.firstOrNull { it.id == activeEffectNodeId }
 
+    fun validMultiSelectionIds(): Set<String> =
+        selectedLayerIds.filter { workingSnapshot.hasOverlayOrGroupId(it) }.toSet()
+
     fun selectedTransformTargetId(): String? {
+        val validMulti = validMultiSelectionIds()
+        if (validMulti.size >= 2) return validMulti.first()
         val id = selectedOverlayLayerId ?: return null
         val cw = originalWidth.takeIf { it > 0 } ?: 1080
         val ch = originalHeight.takeIf { it > 0 } ?: 1080
@@ -254,6 +268,17 @@ data class EditorUiState(
                 ch
             ) != null
         ) id else null
+    }
+
+    fun selectedTransformInfo(): ObjectTransformInfo? {
+        val cw = originalWidth.takeIf { it > 0 } ?: 1080
+        val ch = originalHeight.takeIf { it > 0 } ?: 1080
+        val validMulti = validMultiSelectionIds()
+        if (validMulti.size >= 2) {
+            return MultiObjectTransformEngine.getSelectionTransformInfo(workingSnapshot, validMulti, cw, ch)
+        }
+        val id = selectedOverlayLayerId ?: return null
+        return ObjectTransformManager.getTransformInfo(workingSnapshot, id, cw, ch)
     }
 }
 
@@ -882,11 +907,12 @@ class EditorViewModel : ViewModel() {
                 }
             }
             EditorToolType.TRANSFORM -> {
+                val multiValid = state.selectedLayerIds.filter { currentCommitted.hasOverlayOrGroupId(it) }.toSet()
                 val curSel = state.selectedOverlayLayerId
-                val validTarget = if (curSel != null && ObjectTransformManager.getTransformInfo(currentCommitted, curSel) != null) {
-                    curSel
-                } else {
-                    currentCommitted.effectiveOverlayOrder().lastOrNull()
+                val validTarget = when {
+                    multiValid.size >= 2 -> curSel?.takeIf { it in multiValid } ?: multiValid.first()
+                    curSel != null && ObjectTransformManager.getTransformInfo(currentCommitted, curSel) != null -> curSel
+                    else -> currentCommitted.effectiveOverlayOrder().lastOrNull()
                 }
                 _uiState.update {
                     it.copy(
@@ -894,6 +920,36 @@ class EditorViewModel : ViewModel() {
                         isEyedropperActive = false,
                         vectorToolMode = VectorToolMode.NONE,
                         selectedOverlayLayerId = validTarget,
+                        selectedLayerIds = if (multiValid.size >= 2) multiValid else it.selectedLayerIds,
+                        workingSnapshot = currentCommitted
+                    )
+                }
+            }
+            EditorToolType.ALIGN_DISTRIBUTE -> {
+                val multiValid = state.selectedLayerIds.filter { currentCommitted.hasOverlayOrGroupId(it) }.toSet()
+                val curSel = state.selectedOverlayLayerId
+                val validTarget = when {
+                    multiValid.size >= 2 -> curSel?.takeIf { it in multiValid } ?: multiValid.first()
+                    curSel != null && currentCommitted.hasOverlayOrGroupId(curSel) -> curSel
+                    else -> currentCommitted.effectiveOverlayOrder().lastOrNull()
+                }
+                _uiState.update {
+                    it.copy(
+                        activeTool = EditorToolType.ALIGN_DISTRIBUTE,
+                        isEyedropperActive = false,
+                        vectorToolMode = VectorToolMode.NONE,
+                        selectedOverlayLayerId = validTarget,
+                        selectedLayerIds = if (multiValid.size >= 2) multiValid else it.selectedLayerIds,
+                        workingSnapshot = currentCommitted
+                    )
+                }
+            }
+            EditorToolType.CANVAS_GUIDES -> {
+                _uiState.update {
+                    it.copy(
+                        activeTool = EditorToolType.CANVAS_GUIDES,
+                        isEyedropperActive = false,
+                        vectorToolMode = VectorToolMode.NONE,
                         workingSnapshot = currentCommitted
                     )
                 }
@@ -1056,6 +1112,7 @@ class EditorViewModel : ViewModel() {
         val currentCommitted = _uiState.value.committedSnapshot
         val prev = historyManager.undo(currentCommitted) ?: return
         panelBaselineSnapshot = prev
+        directDragBaselineSnapshot = null
         EditorSessionManager.updateActiveSnapshot(prev, markDirty = prev.hasChanges())
         _uiState.update { state ->
             val validSel = state.selectedOverlayLayerId?.takeIf { prev.hasOverlayOrGroupId(it) }
@@ -1093,6 +1150,7 @@ class EditorViewModel : ViewModel() {
         val currentCommitted = _uiState.value.committedSnapshot
         val next = historyManager.redo(currentCommitted) ?: return
         panelBaselineSnapshot = next
+        directDragBaselineSnapshot = null
         EditorSessionManager.updateActiveSnapshot(next, markDirty = true)
         _uiState.update { state ->
             val validSel = state.selectedOverlayLayerId?.takeIf { next.hasOverlayOrGroupId(it) }
@@ -1131,6 +1189,7 @@ class EditorViewModel : ViewModel() {
             EditorSessionManager.updateActiveSnapshot(clean, markDirty = false)
         }
         panelBaselineSnapshot = clean
+        directDragBaselineSnapshot = null
         _uiState.update {
             it.copy(
                 activeTool = null,
@@ -1434,27 +1493,16 @@ class EditorViewModel : ViewModel() {
 
     fun toggleFlipHorizontal() {
         _uiState.update { state ->
-            val targetId = state.selectedOverlayLayerId ?: return@update state
-            val snap = state.workingSnapshot
-            if (snap.getOverlayLockMode(targetId).blocksTransform()) return@update state
-            val nextSnap = when {
-                snap.findImageOverlay(targetId) != null -> snap.copy(
-                    imageOverlays = snap.imageOverlays.map {
-                        if (it.id == targetId) it.copy(flipHorizontal = !it.flipHorizontal) else it
-                    }
-                )
-                snap.findMergedLayer(targetId) != null -> snap.copy(
-                    mergedLayers = snap.mergedLayers.map {
-                        if (it.id == targetId) it.copy(flipHorizontal = !it.flipHorizontal) else it
-                    }
-                )
-                snap.findStickerLayer(targetId) != null -> snap.copy(
-                    stickerLayers = snap.stickerLayers.map {
-                        if (it.id == targetId) it.copy(flipHorizontal = !it.flipHorizontal) else it
-                    }
-                )
-                else -> return@update state
-            }
+            val targets = state.validMultiSelectionIds().ifEmpty { setOfNotNull(state.selectedOverlayLayerId) }
+            if (targets.isEmpty()) return@update state
+            val nextSnap = MultiObjectTransformEngine.flipSelection(
+                snapshot = state.workingSnapshot,
+                selectedIds = targets,
+                horizontal = true,
+                vertical = false,
+                canvasWidth = effectiveDocWidth(state),
+                canvasHeight = effectiveDocHeight(state)
+            )
             state.copy(workingSnapshot = nextSnap)
         }
         commitWorkingIfIdle()
@@ -1463,27 +1511,16 @@ class EditorViewModel : ViewModel() {
 
     fun toggleFlipVertical() {
         _uiState.update { state ->
-            val targetId = state.selectedOverlayLayerId ?: return@update state
-            val snap = state.workingSnapshot
-            if (snap.getOverlayLockMode(targetId).blocksTransform()) return@update state
-            val nextSnap = when {
-                snap.findImageOverlay(targetId) != null -> snap.copy(
-                    imageOverlays = snap.imageOverlays.map {
-                        if (it.id == targetId) it.copy(flipVertical = !it.flipVertical) else it
-                    }
-                )
-                snap.findMergedLayer(targetId) != null -> snap.copy(
-                    mergedLayers = snap.mergedLayers.map {
-                        if (it.id == targetId) it.copy(flipVertical = !it.flipVertical) else it
-                    }
-                )
-                snap.findStickerLayer(targetId) != null -> snap.copy(
-                    stickerLayers = snap.stickerLayers.map {
-                        if (it.id == targetId) it.copy(flipVertical = !it.flipVertical) else it
-                    }
-                )
-                else -> return@update state
-            }
+            val targets = state.validMultiSelectionIds().ifEmpty { setOfNotNull(state.selectedOverlayLayerId) }
+            if (targets.isEmpty()) return@update state
+            val nextSnap = MultiObjectTransformEngine.flipSelection(
+                snapshot = state.workingSnapshot,
+                selectedIds = targets,
+                horizontal = false,
+                vertical = true,
+                canvasWidth = effectiveDocWidth(state),
+                canvasHeight = effectiveDocHeight(state)
+            )
             state.copy(workingSnapshot = nextSnap)
         }
         commitWorkingIfIdle()
@@ -1511,6 +1548,12 @@ class EditorViewModel : ViewModel() {
                     if (it.id == targetId) it.copy(flipHorizontal = false, flipVertical = false) else it
                 },
                 stickerLayers = rotatedZero.stickerLayers.map {
+                    if (it.id == targetId) it.copy(flipHorizontal = false, flipVertical = false) else it
+                },
+                textLayers = rotatedZero.textLayers.map {
+                    if (it.id == targetId) it.copy(flipHorizontal = false, flipVertical = false) else it
+                },
+                shapeLayers = rotatedZero.shapeLayers.map {
                     if (it.id == targetId) it.copy(flipHorizontal = false, flipVertical = false) else it
                 }
             )
@@ -2028,6 +2071,8 @@ class EditorViewModel : ViewModel() {
             state.copy(
                 selectedOverlayLayerId = newLayer.id,
                 fxTargetLayerId = newLayer.id,
+                selectedLayerIds = emptySet(),
+                isMultiSelectMode = false,
                 workingSnapshot = nextSnap,
                 studioRefreshTick = state.studioRefreshTick + 1
             )
@@ -2061,6 +2106,8 @@ class EditorViewModel : ViewModel() {
             state.copy(
                 selectedOverlayLayerId = copyLayer.id,
                 fxTargetLayerId = copyLayer.id,
+                selectedLayerIds = emptySet(),
+                isMultiSelectMode = false,
                 workingSnapshot = nextSnap
             )
         }
@@ -2327,6 +2374,8 @@ class EditorViewModel : ViewModel() {
             state.copy(
                 selectedOverlayLayerId = newLayer.id,
                 fxTargetLayerId = newLayer.id,
+                selectedLayerIds = emptySet(),
+                isMultiSelectMode = false,
                 vectorToolMode = VectorToolMode.NONE,
                 selectedVectorPointIndex = null,
                 workingSnapshot = nextSnap
@@ -2359,6 +2408,9 @@ class EditorViewModel : ViewModel() {
             )
             state.copy(
                 selectedOverlayLayerId = copyLayer.id,
+                fxTargetLayerId = copyLayer.id,
+                selectedLayerIds = emptySet(),
+                isMultiSelectMode = false,
                 workingSnapshot = nextSnap
             )
         }
@@ -2435,6 +2487,9 @@ class EditorViewModel : ViewModel() {
             _uiState.update { state ->
                 state.copy(
                     selectedOverlayLayerId = newLayer.id,
+                    fxTargetLayerId = newLayer.id,
+                    selectedLayerIds = emptySet(),
+                    isMultiSelectMode = false,
                     workingSnapshot = state.workingSnapshot.copy(
                         shapeLayers = state.workingSnapshot.shapeLayers + newLayer,
                         overlayOrder = state.workingSnapshot.effectiveOverlayOrder() + newLayer.id
@@ -2498,6 +2553,9 @@ class EditorViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(
                 selectedOverlayLayerId = newLayer.id,
+                fxTargetLayerId = newLayer.id,
+                selectedLayerIds = emptySet(),
+                isMultiSelectMode = false,
                 workingSnapshot = state.workingSnapshot.copy(
                     shapeLayers = state.workingSnapshot.shapeLayers + newLayer,
                     overlayOrder = state.workingSnapshot.effectiveOverlayOrder() + newLayer.id
@@ -2814,6 +2872,8 @@ class EditorViewModel : ViewModel() {
             state.copy(
                 selectedOverlayLayerId = newLayer.id,
                 fxTargetLayerId = newLayer.id,
+                selectedLayerIds = emptySet(),
+                isMultiSelectMode = false,
                 workingSnapshot = bounded
             )
         }
@@ -2913,6 +2973,32 @@ class EditorViewModel : ViewModel() {
 
     fun copySelectedObject(): String? {
         val stateBefore = _uiState.value
+        val validMulti = stateBefore.validMultiSelectionIds()
+        if (validMulti.size >= 2) {
+            if (stateBefore.activeTool != null && stateBefore.workingSnapshot != panelBaselineSnapshot) {
+                val committed = stateBefore.workingSnapshot
+                historyManager.recordState(panelBaselineSnapshot, committed)
+                EditorSessionManager.updateActiveSnapshot(committed, markDirty = true)
+                panelBaselineSnapshot = committed
+            }
+            val cw = effectiveDocWidth(stateBefore)
+            val ch = effectiveDocHeight(stateBefore)
+            var currentSnap = stateBefore.workingSnapshot
+            val createdIds = linkedSetOf<String>()
+            MultiObjectTransformEngine.resolveTopLevelUnits(currentSnap, validMulti).forEach { unitId ->
+                val (next, newId) = LayerOperationsManager.duplicateById(currentSnap, unitId, cw, ch)
+                currentSnap = next
+                if (newId != null) createdIds.add(newId)
+            }
+            if (createdIds.isEmpty()) return null
+            commitLayerSnapshot(
+                nextSnap = currentSnap,
+                selectedOverlayId = createdIds.lastOrNull(),
+                selectedLayerIds = createdIds,
+                needsBitmapRender = false
+            )
+            return createdIds.lastOrNull()
+        }
         val targetId = stateBefore.selectedOverlayLayerId ?: return null
         if (stateBefore.activeTool != null && stateBefore.workingSnapshot != panelBaselineSnapshot) {
             val committed = stateBefore.workingSnapshot
@@ -2945,10 +3031,16 @@ class EditorViewModel : ViewModel() {
 
     fun deleteSelectedObject(): Boolean {
         val state = _uiState.value
-        val targetId = state.selectedOverlayLayerId ?: return false
-        if (!state.workingSnapshot.hasOverlayOrGroupId(targetId)) return false
+        val validMulti = state.validMultiSelectionIds()
+        val targets = if (validMulti.size >= 2) {
+            validMulti
+        } else {
+            val targetId = state.selectedOverlayLayerId ?: return false
+            if (!state.workingSnapshot.hasOverlayOrGroupId(targetId)) return false
+            setOf(targetId)
+        }
 
-        val nextSnap = LayerOperationsManager.deleteByIds(state.workingSnapshot, setOf(targetId))
+        val nextSnap = LayerOperationsManager.deleteByIds(state.workingSnapshot, targets)
         val base = state.committedSnapshot
         if (nextSnap != base) {
             historyManager.recordState(base, nextSnap)
@@ -2967,7 +3059,7 @@ class EditorViewModel : ViewModel() {
                 committedSnapshot = nextSnap,
                 selectedOverlayLayerId = null,
                 fxTargetLayerId = null,
-                selectedLayerIds = cur.selectedLayerIds - targetId,
+                selectedLayerIds = emptySet(),
                 activeEffectNodeId = cur.activeEffectNodeId?.takeIf { id ->
                     nextSnap.effectStack.any { it.id == id }
                 },
@@ -3198,7 +3290,8 @@ class EditorViewModel : ViewModel() {
         _uiState.update {
             it.copy(
                 selectedOverlayLayerId = layerId,
-                fxTargetLayerId = layerId
+                fxTargetLayerId = layerId,
+                selectedLayerIds = if (it.isMultiSelectMode) it.selectedLayerIds else emptySet()
             )
         }
         refreshThumbnailsForSelection()
@@ -3214,12 +3307,124 @@ class EditorViewModel : ViewModel() {
             return
         }
         val active = state.activeTool
-        if (active != null && active !in setOf(EditorToolType.BACKGROUND, EditorToolType.LAYERS, EditorToolType.MORE)) {
+        if (active != null && active !in setOf(
+                EditorToolType.BACKGROUND,
+                EditorToolType.LAYERS,
+                EditorToolType.MORE,
+                EditorToolType.CANVAS_GUIDES
+            )
+        ) {
             closeActiveToolPanel(commit = true)
         }
         _uiState.update { cur ->
-            if (cur.selectedOverlayLayerId == null && cur.fxTargetLayerId == null) cur
-            else cur.copy(selectedOverlayLayerId = null, fxTargetLayerId = null)
+            if (cur.selectedOverlayLayerId == null && cur.fxTargetLayerId == null && cur.selectedLayerIds.isEmpty()) cur
+            else cur.copy(selectedOverlayLayerId = null, fxTargetLayerId = null, selectedLayerIds = emptySet())
+        }
+    }
+
+    fun toggleMultiSelectMode() {
+        setMultiSelectMode(!_uiState.value.isMultiSelectMode)
+    }
+
+    fun setMultiSelectMode(enabled: Boolean) {
+        _uiState.update { state ->
+            val nextMulti = if (enabled) {
+                val valid = state.validMultiSelectionIds()
+                if (valid.isNotEmpty()) valid
+                else state.selectedOverlayLayerId?.takeIf { state.workingSnapshot.hasOverlayOrGroupId(it) }
+                    ?.let { setOf(it) } ?: emptySet()
+            } else {
+                state.selectedLayerIds
+            }
+            state.copy(isMultiSelectMode = enabled, selectedLayerIds = nextMulti)
+        }
+    }
+
+    fun setMultiSelectedLayerIds(ids: Set<String>, primaryId: String? = null) {
+        _uiState.update { state ->
+            val valid = ids.filter { state.workingSnapshot.hasOverlayOrGroupId(it) }.toSet()
+            val nextPrimary = primaryId?.takeIf { it in valid }
+                ?: state.selectedOverlayLayerId?.takeIf { it in valid }
+                ?: valid.lastOrNull()
+            if (state.activeTool == null) {
+                directDragBaselineSnapshot = state.committedSnapshot
+            }
+            state.copy(
+                selectedLayerIds = valid,
+                selectedOverlayLayerId = nextPrimary,
+                fxTargetLayerId = nextPrimary
+            )
+        }
+    }
+
+    fun selectAllOverlays() {
+        val state = _uiState.value
+        val snap = state.workingSnapshot
+        val topUnits = snap.effectiveOverlayOrder().map { id ->
+            snap.getRootAncestorGroupId(id) ?: id
+        }.toSet()
+        setMultiSelectedLayerIds(topUnits, topUnits.lastOrNull())
+    }
+
+    fun clearSelection() {
+        _uiState.update {
+            it.copy(
+                selectedOverlayLayerId = null,
+                fxTargetLayerId = null,
+                selectedLayerIds = emptySet(),
+                isMultiSelectMode = false
+            )
+        }
+    }
+
+    fun moveMultiSelectionByDelta(dxNorm: Float, dyNorm: Float) {
+        _uiState.update { state ->
+            val multi = state.validMultiSelectionIds()
+            if (multi.isEmpty()) return@update state
+            val next = MultiObjectTransformEngine.moveSelectionByDelta(
+                snapshot = state.workingSnapshot,
+                selectedIds = multi,
+                rawDx = dxNorm,
+                rawDy = dyNorm,
+                canvasWidth = effectiveDocWidth(state),
+                canvasHeight = effectiveDocHeight(state)
+            )
+            state.copy(workingSnapshot = next)
+        }
+    }
+
+    fun resizeMultiSelectionAroundPivot(factorX: Float, factorY: Float, pivotX: Float, pivotY: Float) {
+        _uiState.update { state ->
+            val multi = state.validMultiSelectionIds()
+            if (multi.isEmpty()) return@update state
+            val next = MultiObjectTransformEngine.resizeSelectionAroundPivot(
+                snapshot = state.workingSnapshot,
+                selectedIds = multi,
+                factorX = factorX,
+                factorY = factorY,
+                pivotX = pivotX,
+                pivotY = pivotY,
+                canvasWidth = effectiveDocWidth(state),
+                canvasHeight = effectiveDocHeight(state)
+            )
+            state.copy(workingSnapshot = next)
+        }
+    }
+
+    fun rotateMultiSelectionAroundPivot(deltaDeg: Float, pivotX: Float, pivotY: Float) {
+        _uiState.update { state ->
+            val multi = state.validMultiSelectionIds()
+            if (multi.isEmpty()) return@update state
+            val next = MultiObjectTransformEngine.rotateSelectionAroundPivot(
+                snapshot = state.workingSnapshot,
+                selectedIds = multi,
+                deltaDegrees = deltaDeg,
+                pivotX = pivotX,
+                pivotY = pivotY,
+                canvasWidth = effectiveDocWidth(state),
+                canvasHeight = effectiveDocHeight(state)
+            )
+            state.copy(workingSnapshot = next)
         }
     }
 
@@ -3276,14 +3481,48 @@ class EditorViewModel : ViewModel() {
     }
 
     fun setTransformAspectLocked(locked: Boolean) {
-        val id = _uiState.value.selectedTransformTargetId() ?: return
+        val stateCur = _uiState.value
+        val validMulti = stateCur.validMultiSelectionIds()
+        if (validMulti.size >= 2) {
+            val leaves = MultiObjectTransformEngine.expandToLeafOverlayIds(stateCur.workingSnapshot, validMulti)
+            _uiState.update { state ->
+                var snap = state.workingSnapshot
+                leaves.forEach { leafId ->
+                    snap = ObjectTransformManager.setAspectLocked(snap, leafId, locked)
+                }
+                state.copy(workingSnapshot = snap)
+            }
+            return
+        }
+        val id = stateCur.selectedTransformTargetId() ?: return
         _uiState.update { state ->
             state.copy(workingSnapshot = ObjectTransformManager.setAspectLocked(state.workingSnapshot, id, locked))
         }
     }
 
     fun setTransformScale(scale: Float) {
-        val id = _uiState.value.selectedTransformTargetId() ?: return
+        val stateCur = _uiState.value
+        val validMulti = stateCur.validMultiSelectionIds()
+        if (validMulti.size >= 2) {
+            val curInfo = stateCur.selectedTransformInfo() ?: return
+            val factor = (scale / curInfo.scale.coerceAtLeast(0.05f)).coerceIn(0.15f, 4.0f)
+            _uiState.update { state ->
+                state.copy(
+                    workingSnapshot = MultiObjectTransformEngine.resizeSelectionAroundPivot(
+                        snapshot = state.workingSnapshot,
+                        selectedIds = validMulti,
+                        factorX = factor,
+                        factorY = factor,
+                        pivotX = curInfo.x,
+                        pivotY = curInfo.y,
+                        canvasWidth = effectiveDocWidth(state),
+                        canvasHeight = effectiveDocHeight(state)
+                    )
+                )
+            }
+            return
+        }
+        val id = stateCur.selectedTransformTargetId() ?: return
         _uiState.update { state ->
             state.copy(
                 workingSnapshot = ObjectTransformManager.setObjectScale(
@@ -3298,7 +3537,29 @@ class EditorViewModel : ViewModel() {
     }
 
     fun setTransformWidthRatio(widthRatio: Float) {
-        val id = _uiState.value.selectedTransformTargetId() ?: return
+        val stateCur = _uiState.value
+        val validMulti = stateCur.validMultiSelectionIds()
+        if (validMulti.size >= 2) {
+            val curInfo = stateCur.selectedTransformInfo() ?: return
+            val fx = (widthRatio / curInfo.widthRatio.coerceAtLeast(0.02f)).coerceIn(0.15f, 4.0f)
+            val fy = if (curInfo.aspectLocked) fx else 1f
+            _uiState.update { state ->
+                state.copy(
+                    workingSnapshot = MultiObjectTransformEngine.resizeSelectionAroundPivot(
+                        snapshot = state.workingSnapshot,
+                        selectedIds = validMulti,
+                        factorX = fx,
+                        factorY = fy,
+                        pivotX = curInfo.x,
+                        pivotY = curInfo.y,
+                        canvasWidth = effectiveDocWidth(state),
+                        canvasHeight = effectiveDocHeight(state)
+                    )
+                )
+            }
+            return
+        }
+        val id = stateCur.selectedTransformTargetId() ?: return
         _uiState.update { state ->
             state.copy(
                 workingSnapshot = ObjectTransformManager.setObjectWidthHeight(
@@ -3314,7 +3575,29 @@ class EditorViewModel : ViewModel() {
     }
 
     fun setTransformHeightRatio(heightRatio: Float) {
-        val id = _uiState.value.selectedTransformTargetId() ?: return
+        val stateCur = _uiState.value
+        val validMulti = stateCur.validMultiSelectionIds()
+        if (validMulti.size >= 2) {
+            val curInfo = stateCur.selectedTransformInfo() ?: return
+            val fy = (heightRatio / curInfo.heightRatio.coerceAtLeast(0.02f)).coerceIn(0.15f, 4.0f)
+            val fx = if (curInfo.aspectLocked) fy else 1f
+            _uiState.update { state ->
+                state.copy(
+                    workingSnapshot = MultiObjectTransformEngine.resizeSelectionAroundPivot(
+                        snapshot = state.workingSnapshot,
+                        selectedIds = validMulti,
+                        factorX = fx,
+                        factorY = fy,
+                        pivotX = curInfo.x,
+                        pivotY = curInfo.y,
+                        canvasWidth = effectiveDocWidth(state),
+                        canvasHeight = effectiveDocHeight(state)
+                    )
+                )
+            }
+            return
+        }
+        val id = stateCur.selectedTransformTargetId() ?: return
         _uiState.update { state ->
             state.copy(
                 workingSnapshot = ObjectTransformManager.setObjectWidthHeight(
@@ -3329,8 +3612,120 @@ class EditorViewModel : ViewModel() {
         }
     }
 
+    fun setTransformPositionXY(xNorm: Float?, yNorm: Float?) {
+        val stateCur = _uiState.value
+        val cw = effectiveDocWidth(stateCur)
+        val ch = effectiveDocHeight(stateCur)
+        val validMulti = stateCur.validMultiSelectionIds()
+        if (validMulti.size >= 2) {
+            val curInfo = MultiObjectTransformEngine.getSelectionTransformInfo(stateCur.workingSnapshot, validMulti, cw, ch)
+                ?: return
+            _uiState.update { state ->
+                state.copy(
+                    workingSnapshot = MultiObjectTransformEngine.moveSelectionToCenter(
+                        snapshot = state.workingSnapshot,
+                        selectedIds = validMulti,
+                        targetCenterX = xNorm ?: curInfo.x,
+                        targetCenterY = yNorm ?: curInfo.y,
+                        canvasWidth = cw,
+                        canvasHeight = ch
+                    )
+                )
+            }
+            commitWorkingIfIdle()
+            return
+        }
+        val id = stateCur.selectedTransformTargetId() ?: return
+        val info = ObjectTransformManager.getTransformInfo(stateCur.workingSnapshot, id, cw, ch) ?: return
+        _uiState.update { state ->
+            state.copy(
+                workingSnapshot = ObjectTransformManager.moveObject(
+                    snapshot = state.workingSnapshot,
+                    targetId = id,
+                    newX = xNorm ?: info.x,
+                    newY = yNorm ?: info.y,
+                    canvasWidth = cw,
+                    canvasHeight = ch
+                )
+            )
+        }
+        commitWorkingIfIdle()
+    }
+
+    fun setTransformSizePx(widthPx: Float?, heightPx: Float?) {
+        val stateCur = _uiState.value
+        val cw = effectiveDocWidth(stateCur)
+        val ch = effectiveDocHeight(stateCur)
+        val shortSide = min(cw, ch).toFloat().coerceAtLeast(1f)
+        val wRatio = widthPx?.let { (it / shortSide).coerceIn(0.02f, 4.0f) }
+        val hRatio = heightPx?.let { (it / shortSide).coerceIn(0.02f, 4.0f) }
+
+        val validMulti = stateCur.validMultiSelectionIds()
+        if (validMulti.size >= 2) {
+            val curInfo = stateCur.selectedTransformInfo() ?: return
+            val fx = wRatio?.let { (it / curInfo.widthRatio.coerceAtLeast(0.02f)).coerceIn(0.15f, 4.0f) } ?: 1f
+            val fy = hRatio?.let { (it / curInfo.heightRatio.coerceAtLeast(0.02f)).coerceIn(0.15f, 4.0f) }
+                ?: if (wRatio != null && curInfo.aspectLocked) fx else 1f
+            val finalFx = if (wRatio == null && hRatio != null && curInfo.aspectLocked) fy else fx
+            _uiState.update { state ->
+                state.copy(
+                    workingSnapshot = MultiObjectTransformEngine.resizeSelectionAroundPivot(
+                        snapshot = state.workingSnapshot,
+                        selectedIds = validMulti,
+                        factorX = finalFx,
+                        factorY = fy,
+                        pivotX = curInfo.x,
+                        pivotY = curInfo.y,
+                        canvasWidth = cw,
+                        canvasHeight = ch
+                    )
+                )
+            }
+            commitWorkingIfIdle()
+            return
+        }
+        val id = stateCur.selectedTransformTargetId() ?: return
+        val info = ObjectTransformManager.getTransformInfo(stateCur.workingSnapshot, id, cw, ch) ?: return
+        _uiState.update { state ->
+            val updated = if (info.isGroup) {
+                val factor = when {
+                    wRatio != null -> (wRatio / info.widthRatio.coerceAtLeast(0.02f)).coerceIn(0.15f, 4.0f)
+                    hRatio != null -> (hRatio / info.heightRatio.coerceAtLeast(0.02f)).coerceIn(0.15f, 4.0f)
+                    else -> 1f
+                }
+                ObjectTransformManager.resizeObjectByFactors(state.workingSnapshot, id, factor, factor, cw, ch)
+            } else {
+                ObjectTransformManager.setObjectWidthHeight(state.workingSnapshot, id, wRatio, hRatio, cw, ch)
+            }
+            state.copy(workingSnapshot = updated)
+        }
+        commitWorkingIfIdle()
+    }
+
     fun setTransformRotation(degrees: Float, isDelta: Boolean = false) {
-        val id = _uiState.value.selectedTransformTargetId() ?: return
+        val stateCur = _uiState.value
+        val validMulti = stateCur.validMultiSelectionIds()
+        if (validMulti.size >= 2) {
+            val curInfo = stateCur.selectedTransformInfo() ?: return
+            val cw = effectiveDocWidth(stateCur)
+            val ch = effectiveDocHeight(stateCur)
+            val delta = if (isDelta) degrees else degrees - curInfo.rotationDegrees
+            _uiState.update { state ->
+                state.copy(
+                    workingSnapshot = MultiObjectTransformEngine.rotateSelectionAroundPivot(
+                        snapshot = state.workingSnapshot,
+                        selectedIds = validMulti,
+                        deltaDegrees = delta,
+                        pivotX = curInfo.x,
+                        pivotY = curInfo.y,
+                        canvasWidth = cw,
+                        canvasHeight = ch
+                    )
+                )
+            }
+            return
+        }
+        val id = stateCur.selectedTransformTargetId() ?: return
         _uiState.update { state ->
             state.copy(
                 workingSnapshot = ObjectTransformManager.setObjectRotation(
@@ -3345,42 +3740,308 @@ class EditorViewModel : ViewModel() {
         }
     }
 
+    fun setTransformFlip(horizontal: Boolean, vertical: Boolean) {
+        val stateCur = _uiState.value
+        val targets = stateCur.validMultiSelectionIds().ifEmpty {
+            setOfNotNull(stateCur.selectedTransformTargetId())
+        }
+        if (targets.isEmpty()) return
+        _uiState.update { state ->
+            state.copy(
+                workingSnapshot = MultiObjectTransformEngine.flipSelection(
+                    snapshot = state.workingSnapshot,
+                    selectedIds = targets,
+                    horizontal = horizontal,
+                    vertical = vertical,
+                    canvasWidth = effectiveDocWidth(state),
+                    canvasHeight = effectiveDocHeight(state)
+                )
+            )
+        }
+        commitWorkingIfIdle()
+    }
+
+    fun resetSelectedTransform() {
+        val stateCur = _uiState.value
+        val targets = stateCur.validMultiSelectionIds().ifEmpty {
+            setOfNotNull(stateCur.selectedTransformTargetId())
+        }
+        if (targets.isEmpty()) return
+        _uiState.update { state ->
+            state.copy(
+                workingSnapshot = MultiObjectTransformEngine.resetTransform(state.workingSnapshot, targets)
+            )
+        }
+        commitWorkingIfIdle()
+    }
+
     fun setTransformOpacity(opacity: Float) {
-        val id = _uiState.value.selectedTransformTargetId() ?: return
+        val stateCur = _uiState.value
+        val validMulti = stateCur.validMultiSelectionIds()
+        if (validMulti.size >= 2) {
+            val units = MultiObjectTransformEngine.resolveTopLevelUnits(stateCur.workingSnapshot, validMulti)
+            _uiState.update { state ->
+                var snap = state.workingSnapshot
+                units.forEach { uid ->
+                    snap = ObjectTransformManager.setObjectOpacity(snap, uid, opacity)
+                }
+                state.copy(workingSnapshot = snap)
+            }
+            return
+        }
+        val id = stateCur.selectedTransformTargetId() ?: return
         _uiState.update { state ->
             state.copy(workingSnapshot = ObjectTransformManager.setObjectOpacity(state.workingSnapshot, id, opacity))
         }
     }
 
     fun nudgeSelectedTransformObject(dx: Float, dy: Float) {
-        val id = _uiState.value.selectedTransformTargetId() ?: return
+        val stateCur = _uiState.value
+        val validMulti = stateCur.validMultiSelectionIds()
+        if (validMulti.size >= 2) {
+            moveMultiSelectionByDelta(dx, dy)
+            commitWorkingIfIdle()
+            return
+        }
+        val id = stateCur.selectedTransformTargetId() ?: return
         _uiState.update { state ->
             val cw = effectiveDocWidth(state)
             val ch = effectiveDocHeight(state)
             val info = ObjectTransformManager.getTransformInfo(state.workingSnapshot, id, cw, ch) ?: return@update state
             state.copy(workingSnapshot = ObjectTransformManager.moveObject(state.workingSnapshot, id, info.x + dx, info.y + dy, cw, ch))
         }
+        commitWorkingIfIdle()
     }
 
     fun alignSelectedObject(action: ObjectAlignmentAction) {
-        val id = _uiState.value.selectedTransformTargetId() ?: return
+        val stateCur = _uiState.value
+        val targets = stateCur.validMultiSelectionIds().ifEmpty {
+            setOfNotNull(stateCur.selectedTransformTargetId())
+        }
+        if (targets.isEmpty()) return
         _uiState.update { state ->
             state.copy(
-                workingSnapshot = ObjectAlignmentManager.alignObject(
-                    state.workingSnapshot,
-                    id,
-                    action,
-                    effectiveDocWidth(state),
-                    effectiveDocHeight(state)
+                workingSnapshot = ObjectAlignmentManager.alignOrDistributeSelection(
+                    snapshot = state.workingSnapshot,
+                    selectedIds = targets,
+                    action = action,
+                    canvasWidth = effectiveDocWidth(state),
+                    canvasHeight = effectiveDocHeight(state)
+                )
+            )
+        }
+        commitWorkingIfIdle()
+    }
+
+    fun toggleSnappingEnabled() {
+        _uiState.update { state ->
+            val nextEnabled = !state.workingSnapshot.snappingEnabled
+            state.copy(
+                workingSnapshot = state.workingSnapshot.copy(
+                    snappingEnabled = nextEnabled,
+                    snapSettings = state.workingSnapshot.snapSettings.copy(snapEnabled = nextEnabled)
+                )
+            )
+        }
+        commitWorkingIfIdle()
+    }
+
+    fun toggleSnapToObjects() {
+        _uiState.update { state ->
+            val cfg = state.workingSnapshot.snapSettings
+            state.copy(workingSnapshot = state.workingSnapshot.copy(snapSettings = cfg.copy(snapToObjects = !cfg.snapToObjects)))
+        }
+        commitWorkingIfIdle()
+    }
+
+    fun toggleSnapToGrid() {
+        _uiState.update { state ->
+            val next = !state.workingSnapshot.gridSettings.snapToGrid
+            state.copy(
+                workingSnapshot = state.workingSnapshot.copy(
+                    gridSettings = state.workingSnapshot.gridSettings.copy(snapToGrid = next),
+                    snapSettings = state.workingSnapshot.snapSettings.copy(snapToGrid = next)
+                )
+            )
+        }
+        commitWorkingIfIdle()
+    }
+
+    fun toggleSnapToGuides() {
+        _uiState.update { state ->
+            val next = !state.workingSnapshot.rulerSettings.snapToGuides
+            state.copy(
+                workingSnapshot = state.workingSnapshot.copy(
+                    rulerSettings = state.workingSnapshot.rulerSettings.copy(snapToGuides = next),
+                    snapSettings = state.workingSnapshot.snapSettings.copy(snapToGuides = next)
+                )
+            )
+        }
+        commitWorkingIfIdle()
+    }
+
+    fun toggleSnapToCanvasCenter() {
+        _uiState.update { state ->
+            val cfg = state.workingSnapshot.snapSettings
+            state.copy(workingSnapshot = state.workingSnapshot.copy(snapSettings = cfg.copy(snapToCanvasCenter = !cfg.snapToCanvasCenter)))
+        }
+        commitWorkingIfIdle()
+    }
+
+    fun toggleDistanceIndicators() {
+        _uiState.update { state ->
+            val cfg = state.workingSnapshot.snapSettings
+            state.copy(workingSnapshot = state.workingSnapshot.copy(snapSettings = cfg.copy(showDistanceIndicators = !cfg.showDistanceIndicators)))
+        }
+        commitWorkingIfIdle()
+    }
+
+    fun setSnapSensitivityPx(sensitivityPx: Float) {
+        val clamped = sensitivityPx.coerceIn(4f, 48f)
+        _uiState.update { state ->
+            state.copy(
+                workingSnapshot = state.workingSnapshot.copy(
+                    snapSettings = state.workingSnapshot.snapSettings.copy(sensitivityPx = clamped)
                 )
             )
         }
     }
 
-    fun toggleSnappingEnabled() {
+    fun toggleRulers() {
         _uiState.update { state ->
-            state.copy(workingSnapshot = state.workingSnapshot.copy(snappingEnabled = !state.workingSnapshot.snappingEnabled))
+            val rs = state.workingSnapshot.rulerSettings
+            state.copy(workingSnapshot = state.workingSnapshot.copy(rulerSettings = rs.copy(showRulers = !rs.showRulers)))
         }
+        commitWorkingIfIdle()
+    }
+
+    fun toggleGuides() {
+        _uiState.update { state ->
+            val rs = state.workingSnapshot.rulerSettings
+            state.copy(workingSnapshot = state.workingSnapshot.copy(rulerSettings = rs.copy(showGuides = !rs.showGuides)))
+        }
+        commitWorkingIfIdle()
+    }
+
+    fun toggleLockGuides() {
+        _uiState.update { state ->
+            val rs = state.workingSnapshot.rulerSettings
+            state.copy(workingSnapshot = state.workingSnapshot.copy(rulerSettings = rs.copy(lockGuides = !rs.lockGuides)))
+        }
+        commitWorkingIfIdle()
+    }
+
+    fun toggleGrid() {
+        _uiState.update { state ->
+            val gs = state.workingSnapshot.gridSettings
+            state.copy(workingSnapshot = state.workingSnapshot.copy(gridSettings = gs.copy(showGrid = !gs.showGrid)))
+        }
+        commitWorkingIfIdle()
+    }
+
+    fun setGridSpacingPx(spacingPx: Float) {
+        val clamped = spacingPx.coerceIn(8f, 512f)
+        _uiState.update { state ->
+            val gs = state.workingSnapshot.gridSettings
+            state.copy(workingSnapshot = state.workingSnapshot.copy(gridSettings = gs.copy(gridSpacingPx = clamped)))
+        }
+    }
+
+    fun addGuide(orientation: GuideOrientation, normPos: Float, isCenter: Boolean = false): String {
+        val newId = "guide_${UUID.randomUUID()}"
+        val guide = CanvasGuide(
+            id = newId,
+            orientation = orientation,
+            normPosition = normPos.coerceIn(0f, 1f),
+            isCenterGuide = isCenter
+        )
+        _uiState.update { state ->
+            val rs = state.workingSnapshot.rulerSettings
+            state.copy(
+                selectedGuideId = newId,
+                workingSnapshot = state.workingSnapshot.copy(
+                    guides = state.workingSnapshot.guides + guide,
+                    rulerSettings = rs.copy(showGuides = true)
+                )
+            )
+        }
+        commitWorkingIfIdle()
+        return newId
+    }
+
+    fun moveGuide(guideId: String, normPos: Float, commit: Boolean = false) {
+        val clamped = normPos.coerceIn(0f, 1f)
+        _uiState.update { state ->
+            if (state.activeTool == null && directDragBaselineSnapshot == null) {
+                directDragBaselineSnapshot = state.committedSnapshot
+            }
+            val nextGuides = state.workingSnapshot.guides.map { g ->
+                if (g.id == guideId && !g.isLocked && !state.workingSnapshot.rulerSettings.lockGuides) {
+                    g.copy(normPosition = clamped)
+                } else g
+            }
+            state.copy(
+                selectedGuideId = guideId,
+                workingSnapshot = state.workingSnapshot.copy(guides = nextGuides)
+            )
+        }
+        if (commit) {
+            finishOverlayDrag()
+        }
+    }
+
+    fun deleteGuide(guideId: String) {
+        _uiState.update { state ->
+            state.copy(
+                selectedGuideId = if (state.selectedGuideId == guideId) null else state.selectedGuideId,
+                workingSnapshot = state.workingSnapshot.copy(
+                    guides = state.workingSnapshot.guides.filterNot { it.id == guideId }
+                )
+            )
+        }
+        commitWorkingIfIdle()
+    }
+
+    fun toggleGuideLock(guideId: String) {
+        _uiState.update { state ->
+            state.copy(
+                workingSnapshot = state.workingSnapshot.copy(
+                    guides = state.workingSnapshot.guides.map { g ->
+                        if (g.id == guideId) g.copy(isLocked = !g.isLocked) else g
+                    }
+                )
+            )
+        }
+        commitWorkingIfIdle()
+    }
+
+    fun addCenterGuides() {
+        _uiState.update { state ->
+            val existing = state.workingSnapshot.guides
+            val hasCenterH = existing.any { it.orientation == GuideOrientation.HORIZONTAL && kotlin.math.abs(it.normPosition - 0.5f) < 0.002f }
+            val hasCenterV = existing.any { it.orientation == GuideOrientation.VERTICAL && kotlin.math.abs(it.normPosition - 0.5f) < 0.002f }
+            val added = buildList {
+                if (!hasCenterV) add(CanvasGuide(id = "guide_center_v_${UUID.randomUUID()}", orientation = GuideOrientation.VERTICAL, normPosition = 0.5f, isCenterGuide = true))
+                if (!hasCenterH) add(CanvasGuide(id = "guide_center_h_${UUID.randomUUID()}", orientation = GuideOrientation.HORIZONTAL, normPosition = 0.5f, isCenterGuide = true))
+            }
+            state.copy(
+                workingSnapshot = state.workingSnapshot.copy(
+                    guides = existing + added,
+                    rulerSettings = state.workingSnapshot.rulerSettings.copy(showGuides = true)
+                )
+            )
+        }
+        commitWorkingIfIdle()
+    }
+
+    fun clearAllGuides() {
+        _uiState.update { state ->
+            state.copy(
+                selectedGuideId = null,
+                workingSnapshot = state.workingSnapshot.copy(guides = emptyList())
+            )
+        }
+        commitWorkingIfIdle()
     }
 
     fun toggleConstrainToCanvas() {
@@ -3619,6 +4280,7 @@ class EditorViewModel : ViewModel() {
             EditorSessionManager.updateActiveSnapshot(nextSnap, markDirty = nextSnap.hasChanges())
         }
         panelBaselineSnapshot = nextSnap
+        directDragBaselineSnapshot = null
         val nextTransparent = nextSnap.background.isTransparent()
         val nextBgColor = if (nextSnap.background.mode == BackgroundMode.SOLID ||
             nextSnap.background.mode == BackgroundMode.CUSTOM_COLOR
@@ -3905,7 +4567,8 @@ class EditorViewModel : ViewModel() {
 
     fun groupSelectedLayers(groupName: String? = null) {
         val state = _uiState.value
-        val ids = if (state.selectedLayerIds.size >= 2) state.selectedLayerIds else return
+        val valid = state.validMultiSelectionIds()
+        val ids = if (valid.size >= 2) valid else return
         val label = groupName?.takeIf { it.isNotBlank() } ?: "Group ${state.workingSnapshot.groups.size + 1}"
         val (nextSnap, groupId) = LayerOperationsManager.groupSelectedLayers(state.workingSnapshot, ids, label)
         if (groupId == null) return
@@ -3914,11 +4577,32 @@ class EditorViewModel : ViewModel() {
             selectedOverlayId = groupId,
             selectedLayerIds = emptySet()
         )
+        _uiState.update { it.copy(isMultiSelectMode = false) }
     }
 
     fun ungroupLayer(groupId: String) {
-        val nextSnap = LayerOperationsManager.ungroup(_uiState.value.workingSnapshot, groupId)
-        commitLayerSnapshot(nextSnap = nextSnap, selectedLayerIds = emptySet())
+        val snap = _uiState.value.workingSnapshot
+        val directChildGroups = snap.getGroupDirectChildGroupIds(groupId)
+        val directChildLeaves = snap.effectiveOverlayOrder().filter { snap.getOverlayParentGroupId(it) == groupId }
+        val restored = (directChildGroups + directChildLeaves).toSet()
+        val nextSnap = LayerOperationsManager.ungroup(snap, groupId)
+        val nextPrimary = restored.lastOrNull()
+        commitLayerSnapshot(
+            nextSnap = nextSnap,
+            selectedOverlayId = nextPrimary,
+            selectedLayerIds = if (restored.size >= 2) restored else emptySet()
+        )
+    }
+
+    fun ungroupSelected(): Boolean {
+        val state = _uiState.value
+        val snap = state.workingSnapshot
+        val targetGroupId = state.selectedOverlayLayerId?.takeIf { snap.findGroup(it) != null }
+            ?: state.selectedLayerIds.firstOrNull { snap.findGroup(it) != null }
+            ?: state.selectedOverlayLayerId?.let { snap.getOverlayParentGroupId(it) }
+            ?: return false
+        ungroupLayer(targetGroupId)
+        return true
     }
 
     fun toggleGroupCollapsed(groupId: String) {
@@ -4319,6 +5003,7 @@ class EditorViewModel : ViewModel() {
         historyManager.recordState(before, after)
         EditorSessionManager.updateActiveSnapshot(after, markDirty = true)
         panelBaselineSnapshot = after
+        directDragBaselineSnapshot = null
         _uiState.update { cur ->
             cur.copy(
                 committedSnapshot = after,

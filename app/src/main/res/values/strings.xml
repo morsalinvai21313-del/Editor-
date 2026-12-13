@@ -1185,4 +1185,79 @@
     <string name="cd_bg_rem_reset">Reset background remover edits</string>
     <string name="cd_bg_rem_cancel">Cancel background removal</string>
     <string name="cd_bg_rem_apply">Apply background removal to layer</string>
+
+    <!-- Phase 03: Advanced Canvas & Object Studio -->
+    <string name="studio_multi_select">Multi</string>
+    <string name="studio_multi_select_active">Multi (%1$d)</string>
+    <string name="studio_select_all">Select All</string>
+    <string name="studio_clear_sel">Clear</string>
+    <string name="studio_guides_grid">Guides</string>
+    <string name="studio_snap">Snap</string>
+    <string name="studio_transform_btn">Transform</string>
+
+    <string name="tool_ctx_group">Group</string>
+    <string name="tool_ctx_ungroup">Ungroup</string>
+    <string name="tool_ctx_align">Align</string>
+    <string name="tool_ctx_distribute">Distribute</string>
+    <string name="tool_ctx_duplicate">Duplicate</string>
+    <string name="tool_ctx_transform">Transform</string>
+    <string name="ed_tool_canvas_guides">Rulers &amp; Guides</string>
+    <string name="ed_tool_align_distribute">Align &amp; Distribute</string>
+
+    <string name="transform_x_px">X (px)</string>
+    <string name="transform_y_px">Y (px)</string>
+    <string name="transform_w_px">W (px)</string>
+    <string name="transform_h_px">H (px)</string>
+    <string name="transform_flip_h">Flip H</string>
+    <string name="transform_flip_v">Flip V</string>
+    <string name="transform_reset_all">Reset</string>
+    <string name="transform_step_1">1 px</string>
+    <string name="transform_step_10">10 px</string>
+    <string name="transform_multi_badge">Multi-Select (%1$d items)</string>
+    <string name="transform_group_badge">Group: %1$s</string>
+
+    <string name="align_distribute_title">Align &amp; Distribute</string>
+    <string name="align_section_label">Align Selection</string>
+    <string name="distribute_section_label">Distribute Centers (3+ items)</string>
+    <string name="equal_space_section_label">Equal Spacing (3+ items)</string>
+    <string name="distribute_h">Distribute H</string>
+    <string name="distribute_v">Distribute V</string>
+    <string name="equal_space_h">Equal Gap H</string>
+    <string name="equal_space_v">Equal Gap V</string>
+    <string name="snap_to_objects">Snap to Objects</string>
+    <string name="snap_to_grid">Snap to Grid</string>
+    <string name="snap_to_guides">Snap to Guides</string>
+    <string name="snap_to_center">Snap Center</string>
+    <string name="snap_sensitivity">Sensitivity</string>
+    <string name="snap_distance_badges">Distance Hints</string>
+
+    <string name="guides_panel_title">Rulers, Guides &amp; Grid</string>
+    <string name="canvas_guides_title">Rulers, Guides &amp; Grid</string>
+    <string name="guides_show_rulers">Show Rulers</string>
+    <string name="guides_show_guides">Show Guides</string>
+    <string name="guides_lock_guides">Lock Guides</string>
+    <string name="guides_lock">Lock</string>
+    <string name="guides_snap">Snap Guides</string>
+    <string name="guides_show_grid">Show Grid</string>
+    <string name="guides_grid_spacing">Grid Spacing</string>
+    <string name="guides_add_h">+ H Guide</string>
+    <string name="guides_add_v">+ V Guide</string>
+    <string name="guides_add_center">Center Guides</string>
+    <string name="guides_clear_all">Clear Guides</string>
+    <string name="guides_clear">Clear</string>
+    <string name="guides_drag_hint">Drag from top or left ruler onto canvas to create guides. Drag back to ruler to delete.</string>
+    <string name="guides_drag_tip">Drag from top or left ruler onto canvas to add guides.</string>
+    <string name="guides_release_delete">Release in ruler to delete guide</string>
+    <string name="guides_active_list_empty">No custom guides yet. Drag from a ruler or tap + H / + V Guide.</string>
+    <string name="guides_count_format">%1$d guides</string>
+    <string name="multi_select_hint_toast">Multi-Select ON: Tap objects or drag rectangle to select multiple</string>
+    <string name="transform_x_label">X</string>
+    <string name="transform_y_label">Y</string>
+    <string name="transform_w_label">W</string>
+    <string name="transform_h_label">H</string>
+    <string name="distribute_horizontal">Distribute H</string>
+    <string name="distribute_vertical">Distribute V</string>
+    <string name="snap_distances">Distances</string>
+    <string name="align_target_canvas">Canvas</string>
+    <string name="align_target_selection">%1$d selected</string>
 </resources>

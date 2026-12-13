@@ -20,6 +20,7 @@
         app:layout_constraintTop_toTopOf="parent">
 
         <TextView
+            android:id="@+id/tvTransformTitle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
@@ -106,7 +107,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
 
-            <!-- Transform Size / Scale / Rotate / Aspect Lock -->
+            <!-- Transform Size / Numeric X-Y-W-H / Scale / Rotate / Flip / Aspect Lock -->
             <LinearLayout
                 android:id="@+id/sectionTransformControls"
                 android:layout_width="match_parent"
@@ -117,14 +118,49 @@
                 <HorizontalScrollView android:layout_width="match_parent" android:layout_height="32dp" android:scrollbars="none">
                     <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center_vertical" android:orientation="horizontal">
                         <TextView android:id="@+id/btnTransformAspectLock" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_coral" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/transform_aspect_lock" android:textColor="@color/text_primary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnTransformFlipH" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/transform_flip_h" android:textColor="@color/text_primary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnTransformFlipV" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/transform_flip_v" android:textColor="@color/text_primary" android:textSize="11sp" />
                         <TextView android:id="@+id/btnTransformRotMinus90" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="-90°" android:textColor="@color/text_primary" android:textSize="11sp" />
                         <TextView android:id="@+id/btnTransformRotPlus90" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/transform_rot_90" android:textColor="@color/text_primary" android:textSize="11sp" />
                         <TextView android:id="@+id/btnTransformRot180" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/transform_rot_180" android:textColor="@color/text_primary" android:textSize="11sp" />
-                        <TextView android:id="@+id/btnTransformRotReset" android:layout_width="wrap_content" android:layout_height="26dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/transform_reset_rot" android:textColor="@color/accent_coral" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnTransformRotReset" android:layout_width="wrap_content" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/transform_reset_rot" android:textColor="@color/text_primary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnTransformResetAll" android:layout_width="wrap_content" android:layout_height="26dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:text="@string/transform_reset_all" android:textColor="@color/accent_coral" android:textSize="11sp" />
                     </LinearLayout>
                 </HorizontalScrollView>
 
-                <LinearLayout android:layout_width="match_parent" android:layout_height="30dp" android:gravity="center_vertical" android:orientation="horizontal">
+                <!-- Numeric Position X / Y (px) -->
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:gravity="center_vertical" android:orientation="horizontal">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/bg_pill_dark" android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="6dp">
+                        <TextView android:layout_width="18dp" android:layout_height="wrap_content" android:text="@string/transform_x_label" android:textColor="@color/text_secondary" android:textSize="11sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/btnTransformXDec" android:layout_width="22dp" android:layout_height="24dp" android:gravity="center" android:text="−" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                        <EditText android:id="@+id/etTransformX" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="@null" android:gravity="center" android:imeOptions="actionDone" android:importantForAutofill="no" android:inputType="numberSigned" android:maxLines="1" android:textColor="@color/text_primary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnTransformXInc" android:layout_width="22dp" android:layout_height="24dp" android:gravity="center" android:text="+" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:background="@drawable/bg_pill_dark" android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="6dp">
+                        <TextView android:layout_width="18dp" android:layout_height="wrap_content" android:text="@string/transform_y_label" android:textColor="@color/text_secondary" android:textSize="11sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/btnTransformYDec" android:layout_width="22dp" android:layout_height="24dp" android:gravity="center" android:text="−" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                        <EditText android:id="@+id/etTransformY" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="@null" android:gravity="center" android:imeOptions="actionDone" android:importantForAutofill="no" android:inputType="numberSigned" android:maxLines="1" android:textColor="@color/text_primary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnTransformYInc" android:layout_width="22dp" android:layout_height="24dp" android:gravity="center" android:text="+" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <!-- Numeric Size W / H (px) -->
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center_vertical" android:orientation="horizontal">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="6dp" android:layout_weight="1" android:background="@drawable/bg_pill_dark" android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="6dp">
+                        <TextView android:layout_width="18dp" android:layout_height="wrap_content" android:text="@string/transform_w_label" android:textColor="@color/text_secondary" android:textSize="11sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/btnTransformWDec" android:layout_width="22dp" android:layout_height="24dp" android:gravity="center" android:text="−" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                        <EditText android:id="@+id/etTransformW" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="@null" android:gravity="center" android:imeOptions="actionDone" android:importantForAutofill="no" android:inputType="number" android:maxLines="1" android:textColor="@color/text_primary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnTransformWInc" android:layout_width="22dp" android:layout_height="24dp" android:gravity="center" android:text="+" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:background="@drawable/bg_pill_dark" android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="6dp">
+                        <TextView android:layout_width="18dp" android:layout_height="wrap_content" android:text="@string/transform_h_label" android:textColor="@color/text_secondary" android:textSize="11sp" android:textStyle="bold" />
+                        <TextView android:id="@+id/btnTransformHDec" android:layout_width="22dp" android:layout_height="24dp" android:gravity="center" android:text="−" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                        <EditText android:id="@+id/etTransformH" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="@null" android:gravity="center" android:imeOptions="actionDone" android:importantForAutofill="no" android:inputType="number" android:maxLines="1" android:textColor="@color/text_primary" android:textSize="11sp" />
+                        <TextView android:id="@+id/btnTransformHInc" android:layout_width="22dp" android:layout_height="24dp" android:gravity="center" android:text="+" android:textColor="@color/text_secondary" android:textSize="13sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <LinearLayout android:layout_width="match_parent" android:layout_height="30dp" android:layout_marginTop="4dp" android:gravity="center_vertical" android:orientation="horizontal">
                     <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/transform_scale_pct" android:textColor="@color/text_secondary" android:textSize="11sp" />
                     <com.google.android.material.slider.Slider android:id="@+id/sliderTransformScale" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:value="100.0" android:valueFrom="20.0" android:valueTo="260.0" app:labelBehavior="gone" app:thumbColor="@color/text_primary" app:thumbRadius="6dp" app:trackColorActive="@color/accent_coral" app:trackColorInactive="@color/border_hairline" app:trackHeight="3dp" />
                     <TextView android:id="@+id/tvTransformScaleVal" android:layout_width="42dp" android:layout_height="wrap_content" android:gravity="end" android:textColor="@color/accent_coral" android:textSize="11sp" />
@@ -156,10 +192,11 @@
 
                 <LinearLayout android:layout_width="match_parent" android:layout_height="32dp" android:layout_marginTop="2dp" android:gravity="center_vertical" android:orientation="horizontal">
                     <TextView android:layout_width="56dp" android:layout_height="wrap_content" android:text="@string/transform_nudge" android:textColor="@color/text_secondary" android:textSize="11sp" />
-                    <TextView android:id="@+id/btnNudgeLeft" android:layout_width="36dp" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:text="←" android:textColor="@color/text_primary" android:textSize="12sp" />
-                    <TextView android:id="@+id/btnNudgeRight" android:layout_width="36dp" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:text="→" android:textColor="@color/text_primary" android:textSize="12sp" />
-                    <TextView android:id="@+id/btnNudgeUp" android:layout_width="36dp" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:text="↑" android:textColor="@color/text_primary" android:textSize="12sp" />
-                    <TextView android:id="@+id/btnNudgeDown" android:layout_width="36dp" android:layout_height="26dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:text="↓" android:textColor="@color/text_primary" android:textSize="12sp" />
+                    <TextView android:id="@+id/btnNudgeLeft" android:layout_width="34dp" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:text="←" android:textColor="@color/text_primary" android:textSize="12sp" />
+                    <TextView android:id="@+id/btnNudgeRight" android:layout_width="34dp" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:text="→" android:textColor="@color/text_primary" android:textSize="12sp" />
+                    <TextView android:id="@+id/btnNudgeUp" android:layout_width="34dp" android:layout_height="26dp" android:layout_marginEnd="6dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:text="↑" android:textColor="@color/text_primary" android:textSize="12sp" />
+                    <TextView android:id="@+id/btnNudgeDown" android:layout_width="34dp" android:layout_height="26dp" android:layout_marginEnd="8dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:text="↓" android:textColor="@color/text_primary" android:textSize="12sp" />
+                    <TextView android:id="@+id/btnNudgeStepToggle" android:layout_width="wrap_content" android:layout_height="26dp" android:background="@drawable/bg_pill_dark" android:gravity="center" android:paddingHorizontal="10dp" android:text="1px" android:textColor="@color/accent_coral" android:textSize="11sp" android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
 
