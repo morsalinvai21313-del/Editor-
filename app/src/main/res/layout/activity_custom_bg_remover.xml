@@ -92,7 +92,7 @@
         android:layout_weight="1"
         android:background="@color/bg_canvas">
 
-        <com.example.ui.widgets.BgRemoverCanvasView
+        <com.pixora.studio.editors.canvas.BgRemoverCanvasView
             android:id="@+id/bgRemoverCanvas"
             android:layout_width="match_parent"
             android:layout_height="match_parent" />

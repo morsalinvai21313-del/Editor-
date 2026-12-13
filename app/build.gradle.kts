@@ -9,11 +9,11 @@ plugins {
 }
 
 android {
-  namespace = "com.example"
+  namespace = "com.pixora.studio"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.pixora.kqxmrp"
+    applicationId = "com.pixora.studio"
     minSdk = 24
     targetSdk = 36
     versionCode = 1

@@ -13,7 +13,7 @@
         android:theme="@style/Theme.Pixora">
 
         <activity
-            android:name=".SplashActivity"
+            android:name=".activities.SplashActivity"
             android:exported="true"
             android:noHistory="true"
             android:theme="@style/Theme.Pixora.Splash">
@@ -24,42 +24,42 @@
         </activity>
 
         <activity
-            android:name=".MainActivity"
+            android:name=".activities.MainActivity"
             android:exported="true"
             android:theme="@style/Theme.Pixora" />
 
         <activity
-            android:name=".ui.editor.EditorActivity"
+            android:name=".activities.EditorActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"
             android:theme="@style/Theme.Pixora"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".ui.editor.ExportActivity"
+            android:name=".activities.ExportActivity"
             android:exported="false"
             android:theme="@style/Theme.Pixora"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".ui.editor.CustomBgRemoverActivity"
+            android:name=".activities.CustomBgRemoverActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"
             android:theme="@style/Theme.Pixora"
             android:windowSoftInputMode="adjustResize" />
 
         <activity
-            android:name=".ui.destinations.EditorDestinationActivity"
+            android:name=".activities.EditorDestinationActivity"
             android:exported="false"
             android:theme="@style/Theme.Pixora" />
 
         <activity
-            android:name=".ui.destinations.CollectionActivity"
+            android:name=".activities.CollectionActivity"
             android:exported="false"
             android:theme="@style/Theme.Pixora" />
 
         <activity
-            android:name=".ui.destinations.SettingsActivity"
+            android:name=".activities.SettingsActivity"
             android:exported="false"
             android:theme="@style/Theme.Pixora" />
 

@@ -141,31 +141,31 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/topToolbarDivider">
 
-        <com.example.ui.widgets.EditorCanvasView
+        <com.pixora.studio.editors.canvas.EditorCanvasView
             android:id="@+id/editorCanvas"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:contentDescription="@string/cd_editor_canvas" />
 
-        <com.example.ui.widgets.OverlayCanvasView
+        <com.pixora.studio.editors.canvas.OverlayCanvasView
             android:id="@+id/overlayCanvas"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:visibility="gone" />
 
-        <com.example.ui.widgets.MaskCanvasView
+        <com.pixora.studio.editors.canvas.MaskCanvasView
             android:id="@+id/maskCanvas"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:visibility="gone" />
 
-        <com.example.ui.widgets.CropOverlayView
+        <com.pixora.studio.editors.canvas.CropOverlayView
             android:id="@+id/cropOverlay"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:visibility="gone" />
 
-        <com.example.ui.widgets.RulerGuidesOverlayView
+        <com.pixora.studio.editors.canvas.RulerGuidesOverlayView
             android:id="@+id/rulerGuidesOverlay"
             android:layout_width="match_parent"
             android:layout_height="match_parent"

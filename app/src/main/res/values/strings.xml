@@ -1436,4 +1436,20 @@
     <string name="action_save">Save</string>
     <string name="splash_subtitle">Photo &amp; Design Studio</string>
     <string name="splash_loading_cd">Preparing studio workspace</string>
+
+    <!-- Phase 07: Professional Export Studio -->
+    <string name="export_preset_2k">2K (2560×1440)</string>
+    <string name="export_summary_format_quality">%1$s • %2$s</string>
+    <string name="export_transparency_alpha">Alpha Transparent</string>
+    <string name="export_transparency_opaque">Opaque Solid</string>
+    <string name="export_stage_preparing">Preparing high-resolution sources…</string>
+    <string name="export_stage_rendering">Rendering composition &amp; effects…</string>
+    <string name="export_stage_encoding">Encoding %1$s file…</string>
+    <string name="export_stage_saving">Writing DPI metadata &amp; saving…</string>
+    <string name="export_progress_percent">%1$d%%</string>
+    <string name="export_cancel_cta">Cancel Export</string>
+    <string name="export_cancelled_msg">Export cancelled. Original project unchanged.</string>
+    <string name="export_mem_warning">High resolution (%1$d×%2$d, ~%3$d MB RAM) — tiled compositing enabled.</string>
+    <string name="export_mem_blocked">Requested resolution (%1$d×%2$d) exceeds safe device memory (%3$d MB max). Lower custom dimensions.</string>
+    <string name="export_invalid_dims">Dimensions must be between 64 px and 8192 px.</string>
 </resources>

@@ -12,7 +12,7 @@
     android:paddingEnd="6dp"
     android:paddingBottom="6dp">
 
-    <com.example.ui.widgets.ShapePreviewView
+    <com.pixora.studio.editors.canvas.ShapePreviewView
         android:id="@+id/shapePreviewThumb"
         android:layout_width="36dp"
         android:layout_height="36dp" />

@@ -17,7 +17,7 @@
         android:paddingEnd="16dp"
         android:paddingBottom="14dp">
 
-        <com.example.ui.widgets.ColorSquarePickerView
+        <com.pixora.studio.editors.canvas.ColorSquarePickerView
             android:id="@+id/colorSquarePicker"
             android:layout_width="match_parent"
             android:layout_height="@dimen/color_picker_square_height" />

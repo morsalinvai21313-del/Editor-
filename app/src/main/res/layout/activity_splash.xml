@@ -7,7 +7,7 @@
     android:layout_height="match_parent"
     android:background="@color/bg_primary"
     android:tag="splash_screen_root"
-    tools:context=".SplashActivity">
+    tools:context=".activities.SplashActivity">
 
     <LinearLayout
         android:id="@+id/splashBrandContainer"
