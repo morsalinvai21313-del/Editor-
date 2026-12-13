@@ -1260,4 +1260,66 @@
     <string name="snap_distances">Distances</string>
     <string name="align_target_canvas">Canvas</string>
     <string name="align_target_selection">%1$d selected</string>
+
+    <!-- Phase 05: Sticker & Graphics Studio Upgrade -->
+    <string name="tool_ctx_color_adjust">Color</string>
+    <string name="tool_ctx_glow">Glow</string>
+    <string name="tool_ctx_blur">Blur</string>
+    <string name="tool_ctx_frames">Frames</string>
+
+    <string name="sticker_tab_frames">Frames</string>
+    <string name="sticker_eff_color">Color</string>
+    <string name="sticker_color_tint">Tint Color</string>
+    <string name="sticker_color_tint_strength">Tint</string>
+    <string name="sticker_color_brightness">Brightness</string>
+    <string name="sticker_color_contrast">Contrast</string>
+    <string name="sticker_color_saturation">Saturation</string>
+    <string name="sticker_color_reset">Reset Color</string>
+
+    <string name="sticker_outline_outer">Outer</string>
+    <string name="sticker_outline_inner">Inner</string>
+    <string name="sticker_outline_both">Both</string>
+    <string name="sticker_outline_rounded">Rounded</string>
+    <string name="sticker_outline_gradient">Gradient</string>
+    <string name="sticker_outline_gradient_2">Grad 2</string>
+    <string name="sticker_outline_add_layer">+ Layer</string>
+    <string name="sticker_outline_clear_layers">Clear Layers</string>
+    <string name="sticker_outline_layers_count">Layers: %1$d</string>
+
+    <string name="sticker_shadow_soft">Soft</string>
+    <string name="sticker_shadow_hard">Hard</string>
+    <string name="sticker_shadow_inner">Inner</string>
+    <string name="sticker_shadow_opacity">Opacity</string>
+    <string name="sticker_shadow_angle">Direction</string>
+
+    <string name="sticker_glow_dual">Dual Glow</string>
+    <string name="sticker_glow_dual_color">2nd Color</string>
+
+    <string name="sticker_recent_searches">Recent:</string>
+    <string name="sticker_clear_recent_searches">Clear</string>
+    <string name="sticker_studio_cats_label">Studio Collections</string>
+    <string name="sticker_all_24_cats_toggle">All Categories</string>
+
+    <string name="sticker_pack_export">Export Pack</string>
+    <string name="sticker_pack_import">Import Pack</string>
+    <string name="sticker_pack_exported">Exported pack: %1$s</string>
+    <string name="sticker_pack_imported">Imported pack: %1$s</string>
+    <string name="sticker_pack_import_failed">Could not import sticker pack file.</string>
+    <string name="sticker_multi_import_success">Imported %1$d graphics as layers</string>
+
+    <string name="frames_cat_all">All</string>
+    <string name="frames_cat_decorative">Decorative</string>
+    <string name="frames_cat_floral">Floral</string>
+    <string name="frames_cat_gaming">Gaming</string>
+    <string name="frames_cat_neon">Neon</string>
+    <string name="frames_cat_minimal">Minimal</string>
+    <string name="frames_cat_rounded">Rounded</string>
+    <string name="frames_cat_artistic">Artistic</string>
+    <string name="frames_cat_custom">Custom</string>
+    <string name="frame_primary_color">Frame Color</string>
+    <string name="frame_secondary_color">Accent</string>
+    <string name="frame_thickness">Thickness</string>
+    <string name="frame_corner_radius">Corner</string>
+    <string name="frame_opacity">Opacity</string>
+    <string name="frame_hint">Tap a frame to add it as an editable transparent layer, or customize selected frame.</string>
 </resources>

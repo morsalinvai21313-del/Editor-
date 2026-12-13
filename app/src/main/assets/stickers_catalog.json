@@ -81,6 +81,20 @@
     { "id": "builtin_border_frame", "name": "Prism Frame", "categoryId": "borders", "drawableName": "sticker_border_frame", "tags": ["border", "frame", "neon", "purple"] },
     { "id": "builtin_border_dotted", "name": "Dotted Border", "categoryId": "borders", "drawableName": "sticker_border_dotted", "tags": ["border", "dots", "cyan", "studio"] },
     { "id": "builtin_nature_mountain", "name": "Alpine Peaks", "categoryId": "nature", "drawableName": "sticker_nature_mountain", "tags": ["mountain", "nature", "landscape", "sun"] },
-    { "id": "builtin_nature_monstera", "name": "Monstera Leaf", "categoryId": "nature", "drawableName": "sticker_nature_monstera", "tags": ["leaf", "nature", "tropical", "green"] }
+    { "id": "builtin_nature_monstera", "name": "Monstera Leaf", "categoryId": "nature", "drawableName": "sticker_nature_monstera", "tags": ["leaf", "nature", "tropical", "green"] },
+    { "id": "builtin_islamic_crescent", "name": "Crescent Moon", "categoryId": "symbols", "drawableName": "sticker_islamic_crescent", "tags": ["islamic", "crescent", "ramadan", "eid", "moon", "gold"] },
+    { "id": "builtin_islamic_lantern", "name": "Fanoos Lantern", "categoryId": "symbols", "drawableName": "sticker_islamic_lantern", "tags": ["islamic", "lantern", "fanoos", "ramadan", "eid", "light"] },
+    { "id": "builtin_islamic_mandala", "name": "Geometric Mandala", "categoryId": "symbols", "drawableName": "sticker_islamic_mandala", "tags": ["islamic", "mandala", "arabesque", "geometric", "ornament"] },
+    { "id": "builtin_islamic_arch", "name": "Moroccan Arch", "categoryId": "symbols", "drawableName": "sticker_islamic_arch", "tags": ["islamic", "arch", "mosque", "pattern", "gold"] },
+    { "id": "builtin_bday_cake", "name": "Birthday Cake", "categoryId": "decorative", "drawableName": "sticker_bday_cake", "tags": ["birthday", "cake", "celebration", "party", "candles"] },
+    { "id": "builtin_bday_balloons", "name": "Party Balloons", "categoryId": "decorative", "drawableName": "sticker_bday_balloons", "tags": ["birthday", "balloons", "celebration", "party", "festive"] },
+    { "id": "builtin_bday_confetti", "name": "Confetti Popper", "categoryId": "decorative", "drawableName": "sticker_bday_confetti", "tags": ["birthday", "confetti", "celebration", "party"] },
+    { "id": "builtin_bday_gift", "name": "Gift Box", "categoryId": "decorative", "drawableName": "sticker_bday_gift", "tags": ["birthday", "gift", "present", "celebration", "ribbon"] },
+    { "id": "builtin_typo_new", "name": "NEW Stamp", "categoryId": "custom_collections", "drawableName": "sticker_typo_new", "tags": ["typography", "text", "new", "badge", "label"] },
+    { "id": "builtin_typo_vip", "name": "VIP Badge", "categoryId": "custom_collections", "drawableName": "sticker_typo_vip", "tags": ["typography", "text", "vip", "badge", "gold"] },
+    { "id": "builtin_typo_sale", "name": "SALE Tag", "categoryId": "custom_collections", "drawableName": "sticker_typo_sale", "tags": ["typography", "text", "sale", "promo", "tag"] },
+    { "id": "builtin_typo_glow", "name": "GLOW Sign", "categoryId": "custom_collections", "drawableName": "sticker_typo_glow", "tags": ["typography", "text", "glow", "neon", "badge"] },
+    { "id": "builtin_pro_grid", "name": "Reticle Grid", "categoryId": "abstract", "drawableName": "sticker_pro_grid", "tags": ["professional", "design", "grid", "reticle", "ui"] },
+    { "id": "builtin_pro_bracket", "name": "Editorial Bracket", "categoryId": "abstract", "drawableName": "sticker_pro_bracket", "tags": ["professional", "design", "bracket", "editorial", "layout"] }
   ]
 }

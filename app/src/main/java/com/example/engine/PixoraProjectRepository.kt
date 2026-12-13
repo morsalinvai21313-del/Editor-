@@ -19,6 +19,7 @@ import com.example.model.EffectParams
 import com.example.model.EffectsState
 import com.example.model.FilterPreset
 import com.example.model.FilterState
+import com.example.model.FrameCategory
 import com.example.model.GradientType
 import com.example.model.GridSettings
 import com.example.model.GuideOrientation
@@ -31,6 +32,7 @@ import com.example.model.MaskPoint
 import com.example.model.MaskStroke
 import com.example.model.MergedOverlayLayer
 import com.example.model.NormalizedRect
+import com.example.model.OutlinePlacement
 import com.example.model.PixoraFontRecord
 import com.example.model.PixoraProjectConstants
 import com.example.model.PixoraProjectDocument
@@ -45,7 +47,9 @@ import com.example.model.ShapeOverlayLayer
 import com.example.model.ShapeSurfaceStyle
 import com.example.model.ShapeType
 import com.example.model.SnapSettings
+import com.example.model.StickerColorAdjustment
 import com.example.model.StickerFormat
+import com.example.model.StickerFrameStyle
 import com.example.model.StickerOverlayLayer
 import com.example.model.StrokeAlignment
 import com.example.model.StrokeStyleMode
@@ -2385,6 +2389,23 @@ object PixoraProjectRepository {
         put("emboss", serializeShapeEmboss(l.emboss))
         put("extrusion3d", serialize3d(l.extrusion3d))
         put("blurRadius", l.blurRadius.toDouble())
+        put("colorAdjustment", JSONObject().apply {
+            put("tintColor", l.colorAdjustment.tintColor)
+            put("tintIntensity", l.colorAdjustment.tintIntensity.toDouble())
+            put("brightness", l.colorAdjustment.brightness.toDouble())
+            put("contrast", l.colorAdjustment.contrast.toDouble())
+            put("saturation", l.colorAdjustment.saturation.toDouble())
+        })
+        l.frameStyle?.let { f ->
+            put("frameStyle", JSONObject().apply {
+                put("category", f.category.name)
+                put("presetId", f.presetId)
+                put("primaryColor", f.primaryColor)
+                put("secondaryColor", f.secondaryColor)
+                put("thicknessPx", f.thicknessPx.toDouble())
+                put("cornerRadiusDp", f.cornerRadiusDp.toDouble())
+            })
+        }
         put("blendMode", l.blendMode.name)
         put("isVisible", l.isVisible)
         put("isLocked", l.isLocked)
@@ -2394,6 +2415,8 @@ object PixoraProjectRepository {
 
     private fun deserializeStickerLayer(o: JSONObject, restoredMap: Map<String, String>): StickerOverlayLayer {
         val rawPath = o.optString("assetPath", "").ifBlank { null }
+        val ca = o.optJSONObject("colorAdjustment")
+        val fs = o.optJSONObject("frameStyle")
         return StickerOverlayLayer(
             id = o.optString("id", "sticker_${UUID.randomUUID()}"),
             customName = o.optString("customName", "").ifBlank { null },
@@ -2426,6 +2449,21 @@ object PixoraProjectRepository {
             emboss = deserializeShapeEmboss(o.optJSONObject("emboss")),
             extrusion3d = deserialize3d(o.optJSONObject("extrusion3d")),
             blurRadius = o.optDouble("blurRadius", 0.0).toFloat(),
+            colorAdjustment = if (ca == null) StickerColorAdjustment() else StickerColorAdjustment(
+                tintColor = ca.optInt("tintColor", 0xFFFF525A.toInt()),
+                tintIntensity = ca.optDouble("tintIntensity", 0.0).toFloat(),
+                brightness = ca.optDouble("brightness", 0.0).toFloat(),
+                contrast = ca.optDouble("contrast", 0.0).toFloat(),
+                saturation = ca.optDouble("saturation", 0.0).toFloat()
+            ),
+            frameStyle = if (fs == null) null else StickerFrameStyle(
+                category = enumOrDefault(fs.optString("category"), FrameCategory.MINIMAL),
+                presetId = fs.optString("presetId", "frame_minimal_clean"),
+                primaryColor = fs.optInt("primaryColor", Color.WHITE),
+                secondaryColor = fs.optInt("secondaryColor", 0xFFFF525A.toInt()),
+                thicknessPx = fs.optDouble("thicknessPx", 12.0).toFloat(),
+                cornerRadiusDp = fs.optDouble("cornerRadiusDp", 18.0).toFloat()
+            ),
             blendMode = enumOrDefault(o.optString("blendMode"), LayerBlendMode.NORMAL),
             isVisible = o.optBoolean("isVisible", true),
             isLocked = o.optBoolean("isLocked", false),
@@ -2542,6 +2580,8 @@ object PixoraProjectRepository {
         put("width", s.width.toDouble())
         put("useGradient", s.useGradient)
         put("gradient", serializeGradient(s.gradient))
+        put("placement", s.placement.name)
+        put("roundedEdges", s.roundedEdges)
         put("extraStrokes", JSONArray().apply {
             s.extraStrokes.forEach { st ->
                 put(JSONObject().apply {
@@ -2577,7 +2617,9 @@ object PixoraProjectRepository {
             width = o.optDouble("width", 4.0).toFloat(),
             useGradient = o.optBoolean("useGradient", false),
             gradient = deserializeGradient(o.optJSONObject("gradient")),
-            extraStrokes = extraStrokes
+            extraStrokes = extraStrokes,
+            placement = enumOrDefault(o.optString("placement"), OutlinePlacement.OUTER),
+            roundedEdges = o.optBoolean("roundedEdges", true)
         )
     }
 
@@ -2617,6 +2659,8 @@ object PixoraProjectRepository {
         put("innerRadius", s.innerRadius.toDouble())
         put("innerIntensity", s.innerIntensity.toDouble())
         put("innerOpacity", s.innerOpacity.toDouble())
+        put("secondaryOuterEnabled", s.secondaryOuterEnabled)
+        put("secondaryOuterColor", s.secondaryOuterColor)
     }
 
     private fun deserializeShapeGlow(o: JSONObject?): ShapeGlowStyle {
@@ -2631,7 +2675,9 @@ object PixoraProjectRepository {
             innerColor = o.optInt("innerColor", Color.WHITE),
             innerRadius = o.optDouble("innerRadius", 10.0).toFloat(),
             innerIntensity = o.optDouble("innerIntensity", 0.70).toFloat(),
-            innerOpacity = o.optDouble("innerOpacity", 0.80).toFloat()
+            innerOpacity = o.optDouble("innerOpacity", 0.80).toFloat(),
+            secondaryOuterEnabled = o.optBoolean("secondaryOuterEnabled", false),
+            secondaryOuterColor = o.optInt("secondaryOuterColor", 0xFF38BDF8.toInt())
         )
     }
 

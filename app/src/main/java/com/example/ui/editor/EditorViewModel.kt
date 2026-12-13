@@ -62,6 +62,7 @@ import com.example.model.ExportFormat
 import com.example.model.ExportResult
 import com.example.model.FilterPreset
 import com.example.model.FilterState
+import com.example.model.FramePresetDefinition
 import com.example.model.GradientType
 import com.example.model.ImageOverlayLayer
 import com.example.model.LayerBlendMode
@@ -72,6 +73,7 @@ import com.example.model.MaskStroke
 import com.example.model.MaskToolMode
 import com.example.model.MergedOverlayLayer
 import com.example.model.NormalizedRect
+import com.example.model.OutlinePlacement
 import com.example.model.PixoraProjectConfig
 import com.example.model.PixoraProjectDocument
 import com.example.model.ShapeBooleanOp
@@ -79,6 +81,8 @@ import com.example.model.ShapeEmbossStyle
 import com.example.model.ShapeGlowStyle
 import com.example.model.ShapeOverlayLayer
 import com.example.model.ShapeType
+import com.example.model.StickerColorAdjustment
+import com.example.model.StickerFrameStyle
 import com.example.model.StickerLibraryAsset
 import com.example.model.StickerOverlayLayer
 import com.example.model.StrokeAlignment
@@ -92,6 +96,7 @@ import com.example.model.TextGradientConfig
 import com.example.model.TextOutlineStyle
 import com.example.model.TextOverlayLayer
 import com.example.model.TextPathPoint
+import com.example.model.TextShadowMode
 import com.example.model.TextShadowStyle
 import com.example.model.TextStrokeLayer
 import com.example.model.TextTransformMode
@@ -3332,6 +3337,125 @@ class EditorViewModel : ViewModel() {
 
     fun updateSelectedSticker3D(transform: (Text3DStyle) -> Text3DStyle) =
         updateSelectedSticker { it.copy(extrusion3d = transform(it.extrusion3d)) }
+
+    fun updateSelectedStickerColorAdjustment(transform: (StickerColorAdjustment) -> StickerColorAdjustment) =
+        updateSelectedSticker { it.copy(colorAdjustment = transform(it.colorAdjustment)) }
+
+    fun resetSelectedStickerColorAdjustment() =
+        updateSelectedSticker { it.copy(colorAdjustment = StickerColorAdjustment()) }
+
+    fun setSelectedStickerShadowMode(mode: TextShadowMode) {
+        updateSelectedStickerShadow {
+            it.copy(
+                enabled = true,
+                mode = mode,
+                innerEnabled = (mode == TextShadowMode.INNER)
+            )
+        }
+    }
+
+    fun setSelectedStickerShadowOpacity(opacity: Float) {
+        val clamped = opacity.coerceIn(0.05f, 1f)
+        updateSelectedStickerShadow { it.copy(enabled = true, opacity = clamped) }
+    }
+
+    fun setSelectedStickerShadowAngle(angleDegrees: Float) {
+        val wrapped = ((angleDegrees % 360f) + 360f) % 360f
+        updateSelectedStickerShadow { it.copy(enabled = true, angleDegrees = wrapped) }
+    }
+
+    fun setSelectedStickerOutlinePlacement(placement: OutlinePlacement) {
+        updateSelectedStickerOutline { it.copy(enabled = true, placement = placement) }
+    }
+
+    fun toggleSelectedStickerOutlineRounded() {
+        updateSelectedStickerOutline { it.copy(enabled = true, roundedEdges = !it.roundedEdges) }
+    }
+
+    fun toggleSelectedStickerOutlineGradient() {
+        updateSelectedStickerOutline {
+            val nextGrad = !it.useGradient
+            val cols = if (it.gradient.colors.size >= 2) it.gradient.colors else listOf(it.colorInt, 0xFF38BDF8.toInt())
+            it.copy(
+                enabled = true,
+                useGradient = nextGrad,
+                gradient = it.gradient.copy(enabled = nextGrad, colors = cols)
+            )
+        }
+    }
+
+    fun setSelectedStickerOutlineGradientColor(index: Int, colorInt: Int) {
+        updateSelectedStickerOutline {
+            val curCols = if (it.gradient.colors.size >= 2) it.gradient.colors.toMutableList()
+            else mutableListOf(it.colorInt, 0xFF38BDF8.toInt())
+            val safeIdx = index.coerceIn(0, curCols.lastIndex)
+            curCols[safeIdx] = colorInt
+            it.copy(
+                enabled = true,
+                useGradient = true,
+                colorInt = if (safeIdx == 0) colorInt else it.colorInt,
+                gradient = it.gradient.copy(enabled = true, colors = curCols)
+            )
+        }
+    }
+
+    fun addSelectedStickerOutlineExtraLayer(colorInt: Int = 0xFF38BDF8.toInt(), width: Float = 5f) {
+        updateSelectedStickerOutline {
+            val nextExtra = it.extraStrokes + TextStrokeLayer(colorInt = colorInt, width = width.coerceIn(1f, 24f))
+            it.copy(enabled = true, extraStrokes = nextExtra)
+        }
+    }
+
+    fun clearSelectedStickerOutlineExtraLayers() {
+        updateSelectedStickerOutline { it.copy(extraStrokes = emptyList()) }
+    }
+
+    fun toggleSelectedStickerDualGlow() {
+        updateSelectedStickerGlow {
+            val nextDual = !it.secondaryOuterEnabled
+            it.copy(
+                outerEnabled = if (nextDual) true else it.outerEnabled,
+                secondaryOuterEnabled = nextDual
+            )
+        }
+    }
+
+    fun setSelectedStickerDualGlowColor(colorInt: Int) {
+        updateSelectedStickerGlow {
+            it.copy(outerEnabled = true, secondaryOuterEnabled = true, secondaryOuterColor = colorInt)
+        }
+    }
+
+    fun addFramePresetLayer(preset: FramePresetDefinition) {
+        val offsetIndex = _uiState.value.workingSnapshot.stickerLayers.size % 3
+        val frameStyle = StickerFrameStyle(
+            category = preset.category,
+            presetId = preset.id,
+            primaryColor = preset.defaultPrimaryColor,
+            secondaryColor = preset.defaultSecondaryColor,
+            thicknessPx = preset.defaultThicknessPx,
+            cornerRadiusDp = preset.defaultCornerRadiusDp
+        )
+        val newLayer = StickerOverlayLayer(
+            id = "frame_${UUID.randomUUID()}",
+            customName = "Frame: ${preset.name}",
+            x = (0.5f + offsetIndex * 0.015f).coerceIn(0.2f, 0.8f),
+            y = (0.5f + offsetIndex * 0.015f).coerceIn(0.2f, 0.8f),
+            scale = 0.78f,
+            widthRatio = 0.78f,
+            heightRatio = 0.78f,
+            frameStyle = frameStyle
+        )
+        insertStickerLayer(newLayer)
+        bumpStudioRefresh()
+    }
+
+    fun updateSelectedFrameStyle(transform: (StickerFrameStyle) -> StickerFrameStyle) {
+        updateSelectedSticker { st ->
+            val current = st.frameStyle ?: return@updateSelectedSticker st
+            st.copy(frameStyle = transform(current))
+        }
+    }
 
     fun deleteSelectedSticker() {
         val targetId = _uiState.value.selectedOverlayLayerId ?: return

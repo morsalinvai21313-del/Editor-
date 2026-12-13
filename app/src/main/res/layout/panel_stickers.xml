@@ -226,7 +226,56 @@
 
         </LinearLayout>
 
-        <!-- Filter Tabs: All | Recent | Favorites | My Stickers | Imported | Packs -->
+        <!-- Recent Searches Strip -->
+        <LinearLayout
+            android:id="@+id/layoutStickerRecentSearchBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="5dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:fontFamily="@font/inter"
+                android:text="@string/sticker_recent_searches"
+                android:textColor="@color/text_secondary"
+                android:textSize="10sp" />
+
+            <HorizontalScrollView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:overScrollMode="never"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/layoutStickerRecentSearches"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+
+            </HorizontalScrollView>
+
+            <TextView
+                android:id="@+id/btnClearRecentSearches"
+                android:layout_width="wrap_content"
+                android:layout_height="24dp"
+                android:layout_marginStart="4dp"
+                android:background="@drawable/bg_pill_dark"
+                android:gravity="center"
+                android:paddingStart="8dp"
+                android:paddingEnd="8dp"
+                android:text="@string/sticker_clear_recent_searches"
+                android:textColor="@color/text_secondary"
+                android:textSize="10sp" />
+
+        </LinearLayout>
+
+        <!-- Filter Tabs: All | Popular | Recently Added | Recent | Favorites | My Stickers | Imported | Packs -->
         <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -242,11 +291,27 @@
 
         </HorizontalScrollView>
 
-        <!-- 20 Categories Scrollable Strip -->
+        <!-- 14 Studio Collections Strip -->
         <HorizontalScrollView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
+            android:overScrollMode="never"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/layoutStudioCategories"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+
+        </HorizontalScrollView>
+
+        <!-- 24 Detailed Categories Scrollable Strip -->
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
             android:overScrollMode="never"
             android:scrollbars="none">
 
@@ -316,6 +381,212 @@
 
     </LinearLayout>
 
+    <!-- 1b. FRAMES & BORDERS STUDIO SECTION -->
+    <LinearLayout
+        android:id="@+id/sectionStickerFrames"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="@font/inter"
+            android:text="@string/frame_hint"
+            android:textColor="@color/text_secondary"
+            android:textSize="11sp" />
+
+        <HorizontalScrollView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:overScrollMode="never"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/layoutFrameCategories"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+
+        </HorizontalScrollView>
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvFramePresets"
+            android:layout_width="match_parent"
+            android:layout_height="156dp"
+            android:layout_marginTop="6dp"
+            android:clipToPadding="false"
+            android:overScrollMode="never" />
+
+        <LinearLayout
+            android:id="@+id/layoutSelectedFrameControls"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_card_surface"
+            android:orientation="vertical"
+            android:padding="8dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btnFramePrimaryColor"
+                    android:layout_width="0dp"
+                    android:layout_height="30dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_pill_dark"
+                    android:gravity="center"
+                    android:text="@string/frame_primary_color"
+                    android:textColor="@color/text_primary"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/btnFrameSecondaryColor"
+                    android:layout_width="0dp"
+                    android:layout_height="30dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_pill_dark"
+                    android:gravity="center"
+                    android:text="@string/frame_secondary_color"
+                    android:textColor="@color/text_primary"
+                    android:textSize="11sp" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="60dp"
+                    android:layout_height="wrap_content"
+                    android:text="@string/frame_thickness"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderFrameThickness"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="1.0"
+                    android:value="12.0"
+                    android:valueFrom="2.0"
+                    android:valueTo="36.0"
+                    app:haloColor="@color/ripple_coral"
+                    app:labelBehavior="gone"
+                    app:thumbColor="@color/text_primary"
+                    app:thumbRadius="6dp"
+                    app:trackColorActive="@color/accent_coral"
+                    app:trackColorInactive="@color/border_hairline"
+                    app:trackHeight="3dp" />
+
+                <TextView
+                    android:id="@+id/tvFrameThicknessVal"
+                    android:layout_width="34dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:textColor="@color/accent_coral"
+                    android:textSize="11sp" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="60dp"
+                    android:layout_height="wrap_content"
+                    android:text="@string/frame_corner_radius"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderFrameCorner"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="1.0"
+                    android:value="16.0"
+                    android:valueFrom="0.0"
+                    android:valueTo="60.0"
+                    app:haloColor="@color/ripple_coral"
+                    app:labelBehavior="gone"
+                    app:thumbColor="@color/text_primary"
+                    app:thumbRadius="6dp"
+                    app:trackColorActive="@color/accent_coral"
+                    app:trackColorInactive="@color/border_hairline"
+                    app:trackHeight="3dp" />
+
+                <TextView
+                    android:id="@+id/tvFrameCornerVal"
+                    android:layout_width="34dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:textColor="@color/accent_coral"
+                    android:textSize="11sp" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="60dp"
+                    android:layout_height="wrap_content"
+                    android:text="@string/frame_opacity"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderFrameOpacity"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="1.0"
+                    android:value="100.0"
+                    android:valueFrom="10.0"
+                    android:valueTo="100.0"
+                    app:haloColor="@color/ripple_coral"
+                    app:labelBehavior="gone"
+                    app:thumbColor="@color/text_primary"
+                    app:thumbRadius="6dp"
+                    app:trackColorActive="@color/accent_coral"
+                    app:trackColorInactive="@color/border_hairline"
+                    app:trackHeight="3dp" />
+
+                <TextView
+                    android:id="@+id/tvFrameOpacityVal"
+                    android:layout_width="34dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:textColor="@color/accent_coral"
+                    android:textSize="11sp" />
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+    </LinearLayout>
+
     <!-- 2. CUSTOM PACKS SECTION -->
     <LinearLayout
         android:id="@+id/sectionStickerPacks"
@@ -339,6 +610,20 @@
                 android:text="@string/sticker_filter_packs"
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/btnStickerImportPack"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_pill_dark"
+                android:fontFamily="@font/inter"
+                android:gravity="center"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="@string/sticker_pack_import"
+                android:textColor="@color/text_primary"
+                android:textSize="11sp" />
 
             <TextView
                 android:id="@+id/btnStickerCreatePack"
@@ -509,6 +794,7 @@
                     android:id="@+id/btnStickerShadowColor"
                     android:layout_width="wrap_content"
                     android:layout_height="30dp"
+                    android:layout_marginEnd="6dp"
                     android:background="@drawable/bg_pill_dark"
                     android:gravity="center"
                     android:paddingStart="10dp"
@@ -516,6 +802,44 @@
                     android:text="@string/shadow_color"
                     android:textColor="@color/text_primary"
                     android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/btnStickerShadowSoft"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/bg_pill_dark"
+                    android:gravity="center"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="@string/sticker_shadow_soft"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/btnStickerShadowHard"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:layout_marginEnd="4dp"
+                    android:background="@drawable/bg_pill_dark"
+                    android:gravity="center"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="@string/sticker_shadow_hard"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/btnStickerShadowInner"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:background="@drawable/bg_pill_dark"
+                    android:gravity="center"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="@string/sticker_shadow_inner"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10sp" />
 
             </LinearLayout>
 
@@ -599,6 +923,86 @@
 
             </LinearLayout>
 
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="56dp"
+                    android:layout_height="wrap_content"
+                    android:text="@string/sticker_shadow_opacity"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderStickerShadowOpacity"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="1.0"
+                    android:value="72.0"
+                    android:valueFrom="5.0"
+                    android:valueTo="100.0"
+                    app:haloColor="@color/ripple_coral"
+                    app:labelBehavior="gone"
+                    app:thumbColor="@color/text_primary"
+                    app:thumbRadius="6dp"
+                    app:trackColorActive="@color/accent_coral"
+                    app:trackColorInactive="@color/border_hairline"
+                    app:trackHeight="3dp" />
+
+                <TextView
+                    android:id="@+id/tvStickerShadowOpacityVal"
+                    android:layout_width="34dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:textColor="@color/accent_coral"
+                    android:textSize="11sp" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="56dp"
+                    android:layout_height="wrap_content"
+                    android:text="@string/sticker_shadow_angle"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderStickerShadowAngle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="5.0"
+                    android:value="45.0"
+                    android:valueFrom="0.0"
+                    android:valueTo="360.0"
+                    app:haloColor="@color/ripple_coral"
+                    app:labelBehavior="gone"
+                    app:thumbColor="@color/text_primary"
+                    app:thumbRadius="6dp"
+                    app:trackColorActive="@color/accent_coral"
+                    app:trackColorInactive="@color/border_hairline"
+                    app:trackHeight="3dp" />
+
+                <TextView
+                    android:id="@+id/tvStickerShadowAngleVal"
+                    android:layout_width="34dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:textColor="@color/accent_coral"
+                    android:textSize="11sp" />
+
+            </LinearLayout>
+
         </LinearLayout>
 
         <!-- 3b. Glow Controls -->
@@ -610,51 +1014,85 @@
             android:orientation="vertical"
             android:visibility="gone">
 
-            <LinearLayout
+            <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:overScrollMode="never"
+                android:scrollbars="none">
 
-                <TextView
-                    android:id="@+id/btnStickerOuterGlowToggle"
+                <LinearLayout
                     android:layout_width="wrap_content"
-                    android:layout_height="30dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:gravity="center"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:text="@string/shape_glow_outer"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="11sp" />
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                <TextView
-                    android:id="@+id/btnStickerOuterGlowColor"
-                    android:layout_width="wrap_content"
-                    android:layout_height="30dp"
-                    android:layout_marginEnd="6dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:gravity="center"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:text="@string/shape_outer_color"
-                    android:textColor="@color/text_primary"
-                    android:textSize="11sp" />
+                    <TextView
+                        android:id="@+id/btnStickerOuterGlowToggle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_pill_dark"
+                        android:gravity="center"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="@string/shape_glow_outer"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
 
-                <TextView
-                    android:id="@+id/btnStickerInnerGlowToggle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="30dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:gravity="center"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:text="@string/shape_glow_inner"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="11sp" />
+                    <TextView
+                        android:id="@+id/btnStickerOuterGlowColor"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_pill_dark"
+                        android:gravity="center"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="@string/shape_outer_color"
+                        android:textColor="@color/text_primary"
+                        android:textSize="11sp" />
 
-            </LinearLayout>
+                    <TextView
+                        android:id="@+id/btnStickerInnerGlowToggle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_pill_dark"
+                        android:gravity="center"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="@string/shape_glow_inner"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/btnStickerDualGlowToggle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_pill_dark"
+                        android:gravity="center"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="@string/sticker_glow_dual"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/btnStickerDualGlowColor"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:background="@drawable/bg_pill_dark"
+                        android:gravity="center"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="@string/sticker_glow_dual_color"
+                        android:textColor="@color/text_primary"
+                        android:textSize="11sp" />
+
+                </LinearLayout>
+
+            </HorizontalScrollView>
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -707,36 +1145,164 @@
             android:orientation="vertical"
             android:visibility="gone">
 
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:overScrollMode="never"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btnStickerOutlineToggle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_pill_dark"
+                        android:gravity="center"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="@string/effect_enable"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/btnStickerOutlineColor"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_pill_dark"
+                        android:gravity="center"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="@string/sticker_outline_color"
+                        android:textColor="@color/text_primary"
+                        android:textSize="11sp" />
+
+                    <TextView
+                        android:id="@+id/btnStickerOutlineRounded"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_pill_dark"
+                        android:gravity="center"
+                        android:paddingStart="9dp"
+                        android:paddingEnd="9dp"
+                        android:text="@string/sticker_outline_rounded"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="10sp" />
+
+                    <TextView
+                        android:id="@+id/btnStickerOutlineGradient"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_pill_dark"
+                        android:gravity="center"
+                        android:paddingStart="9dp"
+                        android:paddingEnd="9dp"
+                        android:text="@string/sticker_outline_gradient"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="10sp" />
+
+                    <TextView
+                        android:id="@+id/btnStickerOutlineGradColor2"
+                        android:layout_width="wrap_content"
+                        android:layout_height="30dp"
+                        android:background="@drawable/bg_pill_dark"
+                        android:gravity="center"
+                        android:paddingStart="9dp"
+                        android:paddingEnd="9dp"
+                        android:text="@string/sticker_outline_gradient_2"
+                        android:textColor="@color/text_primary"
+                        android:textSize="10sp" />
+
+                </LinearLayout>
+
+            </HorizontalScrollView>
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="5dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <TextView
-                    android:id="@+id/btnStickerOutlineToggle"
+                    android:id="@+id/btnStickerOutlineOuter"
                     android:layout_width="wrap_content"
-                    android:layout_height="30dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/bg_pill_dark"
+                    android:gravity="center"
+                    android:paddingStart="9dp"
+                    android:paddingEnd="9dp"
+                    android:text="@string/sticker_outline_outer"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/btnStickerOutlineInner"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/bg_pill_dark"
+                    android:gravity="center"
+                    android:paddingStart="9dp"
+                    android:paddingEnd="9dp"
+                    android:text="@string/sticker_outline_inner"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/btnStickerOutlineBoth"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/bg_pill_dark"
+                    android:gravity="center"
+                    android:paddingStart="9dp"
+                    android:paddingEnd="9dp"
+                    android:text="@string/sticker_outline_both"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/btnStickerOutlineAddLayer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/bg_pill_dark"
+                    android:gravity="center"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="@string/sticker_outline_add_layer"
+                    android:textColor="@color/text_primary"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/btnStickerOutlineClearLayers"
+                    android:layout_width="wrap_content"
+                    android:layout_height="28dp"
                     android:layout_marginEnd="6dp"
                     android:background="@drawable/bg_pill_dark"
                     android:gravity="center"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:text="@string/effect_enable"
+                    android:paddingStart="8dp"
+                    android:paddingEnd="8dp"
+                    android:text="@string/sticker_outline_clear_layers"
                     android:textColor="@color/text_secondary"
-                    android:textSize="11sp" />
+                    android:textSize="10sp" />
 
                 <TextView
-                    android:id="@+id/btnStickerOutlineColor"
+                    android:id="@+id/tvStickerOutlineLayerCount"
                     android:layout_width="wrap_content"
-                    android:layout_height="30dp"
-                    android:background="@drawable/bg_pill_dark"
-                    android:gravity="center"
-                    android:paddingStart="10dp"
-                    android:paddingEnd="10dp"
-                    android:text="@string/sticker_outline_color"
-                    android:textColor="@color/text_primary"
-                    android:textSize="11sp" />
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/accent_coral"
+                    android:textSize="10sp" />
 
             </LinearLayout>
 
@@ -761,7 +1327,7 @@
                     android:stepSize="1.0"
                     android:value="6.0"
                     android:valueFrom="1.0"
-                    android:valueTo="24.0"
+                    android:valueTo="28.0"
                     app:haloColor="@color/ripple_coral"
                     app:labelBehavior="gone"
                     app:thumbColor="@color/text_primary"
@@ -992,6 +1558,210 @@
 
                 <TextView
                     android:id="@+id/tvStickerBlurVal"
+                    android:layout_width="34dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:textColor="@color/accent_coral"
+                    android:textSize="11sp" />
+
+            </LinearLayout>
+
+        </LinearLayout>
+
+        <!-- 3g. Color Adjustment Controls -->
+        <LinearLayout
+            android:id="@+id/groupStickerEffColor"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btnStickerColorTint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:layout_marginEnd="6dp"
+                    android:background="@drawable/bg_pill_dark"
+                    android:gravity="center"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="@string/sticker_color_tint"
+                    android:textColor="@color/text_primary"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/btnStickerColorReset"
+                    android:layout_width="wrap_content"
+                    android:layout_height="30dp"
+                    android:background="@drawable/bg_pill_dark"
+                    android:gravity="center"
+                    android:paddingStart="10dp"
+                    android:paddingEnd="10dp"
+                    android:text="@string/sticker_color_reset"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="64dp"
+                    android:layout_height="wrap_content"
+                    android:text="@string/sticker_color_tint_strength"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderStickerTintIntensity"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="1.0"
+                    android:value="0.0"
+                    android:valueFrom="0.0"
+                    android:valueTo="100.0"
+                    app:haloColor="@color/ripple_coral"
+                    app:labelBehavior="gone"
+                    app:thumbColor="@color/text_primary"
+                    app:thumbRadius="6dp"
+                    app:trackColorActive="@color/accent_coral"
+                    app:trackColorInactive="@color/border_hairline"
+                    app:trackHeight="3dp" />
+
+                <TextView
+                    android:id="@+id/tvStickerTintIntensityVal"
+                    android:layout_width="34dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:textColor="@color/accent_coral"
+                    android:textSize="11sp" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="64dp"
+                    android:layout_height="wrap_content"
+                    android:text="@string/sticker_color_brightness"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderStickerBrightness"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="1.0"
+                    android:value="0.0"
+                    android:valueFrom="-100.0"
+                    android:valueTo="100.0"
+                    app:haloColor="@color/ripple_coral"
+                    app:labelBehavior="gone"
+                    app:thumbColor="@color/text_primary"
+                    app:thumbRadius="6dp"
+                    app:trackColorActive="@color/accent_coral"
+                    app:trackColorInactive="@color/border_hairline"
+                    app:trackHeight="3dp" />
+
+                <TextView
+                    android:id="@+id/tvStickerBrightnessVal"
+                    android:layout_width="34dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:textColor="@color/accent_coral"
+                    android:textSize="11sp" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="64dp"
+                    android:layout_height="wrap_content"
+                    android:text="@string/sticker_color_contrast"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderStickerContrast"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="1.0"
+                    android:value="0.0"
+                    android:valueFrom="-100.0"
+                    android:valueTo="100.0"
+                    app:haloColor="@color/ripple_coral"
+                    app:labelBehavior="gone"
+                    app:thumbColor="@color/text_primary"
+                    app:thumbRadius="6dp"
+                    app:trackColorActive="@color/accent_coral"
+                    app:trackColorInactive="@color/border_hairline"
+                    app:trackHeight="3dp" />
+
+                <TextView
+                    android:id="@+id/tvStickerContrastVal"
+                    android:layout_width="34dp"
+                    android:layout_height="wrap_content"
+                    android:gravity="end"
+                    android:textColor="@color/accent_coral"
+                    android:textSize="11sp" />
+
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="32dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="64dp"
+                    android:layout_height="wrap_content"
+                    android:text="@string/sticker_color_saturation"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/sliderStickerSaturation"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:stepSize="1.0"
+                    android:value="0.0"
+                    android:valueFrom="-100.0"
+                    android:valueTo="100.0"
+                    app:haloColor="@color/ripple_coral"
+                    app:labelBehavior="gone"
+                    app:thumbColor="@color/text_primary"
+                    app:thumbRadius="6dp"
+                    app:trackColorActive="@color/accent_coral"
+                    app:trackColorInactive="@color/border_hairline"
+                    app:trackHeight="3dp" />
+
+                <TextView
+                    android:id="@+id/tvStickerSaturationVal"
                     android:layout_width="34dp"
                     android:layout_height="wrap_content"
                     android:gravity="end"

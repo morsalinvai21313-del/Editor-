@@ -93,7 +93,9 @@ data class ShapeGlowStyle(
     val innerColor: Int = 0xFFFFFFFF.toInt(),
     val innerRadius: Float = 10f,
     val innerIntensity: Float = 0.70f,
-    val innerOpacity: Float = 0.80f
+    val innerOpacity: Float = 0.80f,
+    val secondaryOuterEnabled: Boolean = false,
+    val secondaryOuterColor: Int = 0xFF38BDF8.toInt()
 )
 
 data class ShapeSurfaceStyle(

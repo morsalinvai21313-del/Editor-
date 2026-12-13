@@ -77,8 +77,11 @@ enum class ContextualToolActionId {
     // Sticker Selected
     STK_REPLACE,
     STK_OPACITY,
+    STK_COLOR_ADJUST,
     STK_SHADOW,
+    STK_GLOW,
     STK_STROKE,
+    STK_BLUR,
     STK_3D,
     STK_TRANSFORM,
     STK_RESIZE,
@@ -183,15 +186,18 @@ object ContextualToolbarResolver {
     )
 
     val stickerTools: List<ContextualToolItem> = listOf(
-        ContextualToolItem(ContextualToolActionId.STK_REPLACE, R.string.tool_ctx_replace, R.drawable.ic_replace, EditorToolType.STICKERS),
-        ContextualToolItem(ContextualToolActionId.STK_OPACITY, R.string.tool_ctx_opacity, R.drawable.ic_opacity, EditorToolType.STICKERS),
-        ContextualToolItem(ContextualToolActionId.STK_SHADOW, R.string.tool_ctx_shadow, R.drawable.ic_shadow, EditorToolType.STICKERS),
-        ContextualToolItem(ContextualToolActionId.STK_STROKE, R.string.tool_ctx_stroke, R.drawable.ic_stroke, EditorToolType.STICKERS),
-        ContextualToolItem(ContextualToolActionId.STK_3D, R.string.tool_ctx_3d, R.drawable.ic_3d_cube, EditorToolType.STICKERS),
         ContextualToolItem(ContextualToolActionId.STK_TRANSFORM, R.string.ed_tool_transform, R.drawable.ic_crop, EditorToolType.STICKERS),
         ContextualToolItem(ContextualToolActionId.STK_RESIZE, R.string.tool_ctx_resize, R.drawable.ic_resize, EditorToolType.STICKERS),
         ContextualToolItem(ContextualToolActionId.STK_ROTATE, R.string.tool_ctx_rotation, R.drawable.ic_rotate_cw, EditorToolType.STICKERS),
         ContextualToolItem(ContextualToolActionId.STK_FLIP, R.string.ed_tool_flip, R.drawable.ic_flip_h, EditorToolType.STICKERS),
+        ContextualToolItem(ContextualToolActionId.STK_OPACITY, R.string.tool_ctx_opacity, R.drawable.ic_opacity, EditorToolType.STICKERS),
+        ContextualToolItem(ContextualToolActionId.STK_COLOR_ADJUST, R.string.tool_ctx_color_adjust, R.drawable.ic_adjust, EditorToolType.STICKERS),
+        ContextualToolItem(ContextualToolActionId.STK_STROKE, R.string.tool_ctx_stroke, R.drawable.ic_stroke, EditorToolType.STICKERS),
+        ContextualToolItem(ContextualToolActionId.STK_SHADOW, R.string.tool_ctx_shadow, R.drawable.ic_shadow, EditorToolType.STICKERS),
+        ContextualToolItem(ContextualToolActionId.STK_GLOW, R.string.tool_ctx_glow, R.drawable.ic_glow, EditorToolType.STICKERS),
+        ContextualToolItem(ContextualToolActionId.STK_BLUR, R.string.tool_ctx_blur, R.drawable.ic_blur_bg, EditorToolType.STICKERS),
+        ContextualToolItem(ContextualToolActionId.STK_3D, R.string.tool_ctx_3d, R.drawable.ic_3d_cube, EditorToolType.STICKERS),
+        ContextualToolItem(ContextualToolActionId.STK_REPLACE, R.string.tool_ctx_replace, R.drawable.ic_replace, EditorToolType.STICKERS),
         ContextualToolItem(ContextualToolActionId.STK_COLOR_REMOVER, R.string.ed_tool_custom_bg_remover, R.drawable.ic_remove_bg, EditorToolType.CUSTOM_BG_REMOVER),
         ContextualToolItem(ContextualToolActionId.COMMON_COPY, R.string.tool_ctx_copy, R.drawable.ic_duplicate),
         ContextualToolItem(ContextualToolActionId.COMMON_DELETE, R.string.tool_ctx_delete, R.drawable.ic_delete, isDestructive = true)

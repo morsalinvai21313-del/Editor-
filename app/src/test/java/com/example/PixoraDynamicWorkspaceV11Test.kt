@@ -297,15 +297,18 @@ class PixoraDynamicWorkspaceV11Test {
         assertEquals(ToolbarContextMode.STICKER, resolved.contextMode)
         assertEquals(
             listOf(
-                ContextualToolActionId.STK_REPLACE,
-                ContextualToolActionId.STK_OPACITY,
-                ContextualToolActionId.STK_SHADOW,
-                ContextualToolActionId.STK_STROKE,
-                ContextualToolActionId.STK_3D,
                 ContextualToolActionId.STK_TRANSFORM,
                 ContextualToolActionId.STK_RESIZE,
                 ContextualToolActionId.STK_ROTATE,
                 ContextualToolActionId.STK_FLIP,
+                ContextualToolActionId.STK_OPACITY,
+                ContextualToolActionId.STK_COLOR_ADJUST,
+                ContextualToolActionId.STK_STROKE,
+                ContextualToolActionId.STK_SHADOW,
+                ContextualToolActionId.STK_GLOW,
+                ContextualToolActionId.STK_BLUR,
+                ContextualToolActionId.STK_3D,
+                ContextualToolActionId.STK_REPLACE,
                 ContextualToolActionId.STK_COLOR_REMOVER,
                 ContextualToolActionId.COMMON_COPY,
                 ContextualToolActionId.COMMON_DELETE

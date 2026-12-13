@@ -18,21 +18,28 @@ import com.example.data.StickerLibraryRepository
 import com.example.databinding.DialogPackPreviewBinding
 import com.example.databinding.DialogStickerPreviewBinding
 import com.example.databinding.PanelStickersBinding
+import android.view.inputmethod.EditorInfo
+import com.example.engine.FrameOverlayRenderer
 import com.example.engine.LayerZOrderAction
 import com.example.engine.ObjectAlignmentAction
 import com.example.engine.StickerAssetDecoder
 import com.example.model.ContextualToolActionId
+import com.example.model.FrameCategory
 import com.example.model.LayerBlendMode
+import com.example.model.OutlinePlacement
 import com.example.model.ShapeEmbossMode
 import com.example.model.StickerFilterTab
 import com.example.model.StickerLibraryAsset
 import com.example.model.StickerOverlayLayer
 import com.example.model.StickerPack
 import com.example.model.StickerSourceType
+import com.example.model.TextShadowMode
 import com.example.ui.editor.ColorPickerDialogHelper
 import com.example.ui.editor.EditorUiState
 import com.example.ui.editor.EditorViewModel
 import com.example.ui.editor.setSnappedValue
+import com.example.ui.editor.adapters.FramePresetAdapter
+import com.example.ui.editor.adapters.FramePresetUiItem
 import com.example.ui.editor.adapters.StickerAdapter
 import com.example.ui.editor.adapters.StickerGridEntry
 import com.example.ui.editor.adapters.StickerPackAdapter
@@ -46,20 +53,24 @@ class StickerStudioPanelController(
     private val activity: AppCompatActivity,
     private val binding: PanelStickersBinding,
     private val viewModel: EditorViewModel,
-    private val onRequestImportSticker: () -> Unit
+    private val onRequestImportSticker: () -> Unit,
+    private val onRequestImportPack: () -> Unit = {},
+    private val onRequestExportPack: (StickerPack) -> Unit = {}
 ) {
 
     enum class StudioTab(val labelRes: Int) {
         LIBRARY(R.string.sticker_tab_library),
+        FRAMES(R.string.sticker_tab_frames),
         PACKS(R.string.sticker_tab_packs),
         EFFECTS(R.string.sticker_tab_effects),
         TRANSFORM(R.string.sticker_tab_transform)
     }
 
     enum class EffectSubTab(val labelRes: Int) {
+        COLOR(R.string.sticker_eff_color),
+        OUTLINE(R.string.sticker_eff_outline),
         SHADOW(R.string.sticker_eff_shadow),
         GLOW(R.string.sticker_eff_glow),
-        OUTLINE(R.string.sticker_eff_outline),
         BLUR(R.string.sticker_eff_blur),
         EMBOSS(R.string.sticker_eff_emboss),
         EXTRUDE_3D(R.string.sticker_eff_3d)
@@ -67,9 +78,11 @@ class StickerStudioPanelController(
 
     private var activeTab = StudioTab.LIBRARY
     private var activeFilterTab = StickerFilterTab.ALL
-    private var activeEffectSubTab = EffectSubTab.SHADOW
+    private var activeEffectSubTab = EffectSubTab.OUTLINE
+    private var selectedStudioCollectionId: String? = null
     private var selectedCategoryId: String? = null
     private var selectedPackIdForFilter: String? = null
+    private var selectedFrameCategory: FrameCategory? = null
     private var searchQuery: String = ""
     private var isExpanded = false
     private var isReplaceMode = false
@@ -77,19 +90,24 @@ class StickerStudioPanelController(
 
     private val studioTabViews = mutableMapOf<StudioTab, TextView>()
     private val filterTabViews = mutableMapOf<StickerFilterTab, TextView>()
+    private val studioCollectionViews = mutableMapOf<String, TextView>()
     private val categoryViews = mutableMapOf<String, TextView>()
+    private val frameCategoryViews = mutableMapOf<String, TextView>()
     private val effectSubTabViews = mutableMapOf<EffectSubTab, TextView>()
     private val embossModeViews = mutableMapOf<ShapeEmbossMode, TextView>()
     private val blendModeViews = mutableMapOf<LayerBlendMode, TextView>()
 
     private lateinit var stickerAdapter: StickerAdapter
+    private lateinit var framePresetAdapter: FramePresetAdapter
     private lateinit var packAdapter: StickerPackAdapter
 
     fun setup() {
         StickerLibraryRepository.ensureLoaded(activity)
         buildStudioTabs()
         buildFilterTabs()
+        buildStudioCollectionsStrip()
         buildCategoryStrip()
+        buildFrameCategoryStrip()
         buildSuggestionChips()
         buildBlendModeChips()
         buildEffectSubTabs()
@@ -97,8 +115,10 @@ class StickerStudioPanelController(
         setupLists()
         setupListeners()
         switchTab(StudioTab.LIBRARY)
-        switchEffectSubTab(EffectSubTab.SHADOW)
+        switchEffectSubTab(EffectSubTab.OUTLINE)
         refreshCatalogViews()
+        refreshRecentSearches()
+        refreshFramesList(viewModel.uiState.value.selectedStickerLayer())
     }
 
     fun setImportingLoading(loading: Boolean) {
@@ -110,6 +130,7 @@ class StickerStudioPanelController(
     fun refreshAfterExternalChange() {
         refreshCatalogViews()
         refreshPacksList()
+        refreshRecentSearches()
     }
 
     fun render(state: EditorUiState) {
@@ -137,10 +158,14 @@ class StickerStudioPanelController(
             try {
                 renderSelectedEffects(state, sel)
                 renderSelectedTransform(state, sel)
+                renderSelectedFrameControls(sel)
             } finally {
                 suppressCallbacks = false
             }
+        } else {
+            binding.layoutSelectedFrameControls.visibility = View.GONE
         }
+        refreshFramesList(sel)
         refreshCatalogViews()
     }
 
@@ -180,6 +205,31 @@ class StickerStudioPanelController(
         }
     }
 
+    private fun buildStudioCollectionsStrip() {
+        val dp = activity.resources.displayMetrics.density
+        binding.layoutStudioCategories.removeAllViews()
+        studioCollectionViews.clear()
+
+        val allPill = createPill(activity.getString(R.string.sticker_studio_cats_label), dp)
+        allPill.setOnClickListener {
+            selectedStudioCollectionId = null
+            refreshCatalogViews()
+        }
+        studioCollectionViews[KEY_ALL_STUDIO] = allPill
+        binding.layoutStudioCategories.addView(allPill)
+
+        StickerLibraryRepository.getStudioCategories(activity).forEach { col ->
+            val tv = createPill(col.name, dp)
+            tv.setOnClickListener {
+                selectedStudioCollectionId = col.id
+                selectedCategoryId = null
+                refreshCatalogViews()
+            }
+            studioCollectionViews[col.id] = tv
+            binding.layoutStudioCategories.addView(tv)
+        }
+    }
+
     private fun buildCategoryStrip() {
         val dp = activity.resources.displayMetrics.density
         binding.layoutStickerCategories.removeAllViews()
@@ -188,6 +238,7 @@ class StickerStudioPanelController(
         val allPill = createPill(activity.getString(R.string.sticker_cat_all), dp)
         allPill.setOnClickListener {
             selectedCategoryId = null
+            selectedStudioCollectionId = null
             refreshCatalogViews()
         }
         categoryViews[KEY_ALL_CAT] = allPill
@@ -197,10 +248,35 @@ class StickerStudioPanelController(
             val tv = createPill(cat.name, dp)
             tv.setOnClickListener {
                 selectedCategoryId = cat.id
+                selectedStudioCollectionId = null
                 refreshCatalogViews()
             }
             categoryViews[cat.id] = tv
             binding.layoutStickerCategories.addView(tv)
+        }
+    }
+
+    private fun buildFrameCategoryStrip() {
+        val dp = activity.resources.displayMetrics.density
+        binding.layoutFrameCategories.removeAllViews()
+        frameCategoryViews.clear()
+
+        val allPill = createPill(activity.getString(R.string.frames_cat_all), dp)
+        allPill.setOnClickListener {
+            selectedFrameCategory = null
+            refreshFramesList(viewModel.uiState.value.selectedStickerLayer())
+        }
+        frameCategoryViews[KEY_ALL_FRAMES] = allPill
+        binding.layoutFrameCategories.addView(allPill)
+
+        FrameCategory.entries.forEach { cat ->
+            val tv = createPill(activity.getString(cat.labelRes), dp)
+            tv.setOnClickListener {
+                selectedFrameCategory = cat
+                refreshFramesList(viewModel.uiState.value.selectedStickerLayer())
+            }
+            frameCategoryViews[cat.name] = tv
+            binding.layoutFrameCategories.addView(tv)
         }
     }
 
@@ -212,6 +288,8 @@ class StickerStudioPanelController(
             tv.setOnClickListener {
                 binding.etStickerSearch.setText(term)
                 binding.etStickerSearch.setSelection(term.length)
+                StickerLibraryRepository.recordSearchQuery(activity, term)
+                refreshRecentSearches()
             }
             binding.layoutStickerSuggestions.addView(tv)
         }
@@ -277,6 +355,12 @@ class StickerStudioPanelController(
         binding.rvStickers.layoutManager = GridLayoutManager(activity, 4)
         binding.rvStickers.adapter = stickerAdapter
 
+        framePresetAdapter = FramePresetAdapter { preset ->
+            viewModel.addFramePresetLayer(preset)
+        }
+        binding.rvFramePresets.layoutManager = GridLayoutManager(activity, 3)
+        binding.rvFramePresets.adapter = framePresetAdapter
+
         packAdapter = StickerPackAdapter(
             onPackClick = { pack -> showPackPreviewDialog(pack) },
             onPackMenuClick = { pack -> showPackActionsMenu(pack) }
@@ -316,11 +400,52 @@ class StickerStudioPanelController(
             }
             override fun afterTextChanged(s: Editable?) = Unit
         })
+        binding.etStickerSearch.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH && searchQuery.trim().isNotEmpty()) {
+                StickerLibraryRepository.recordSearchQuery(activity, searchQuery)
+                refreshRecentSearches()
+            }
+            false
+        }
         binding.btnStickerSearchClear.setOnClickListener {
             binding.etStickerSearch.setText("")
         }
+        binding.btnClearRecentSearches.setOnClickListener {
+            StickerLibraryRepository.clearRecentSearches(activity)
+            refreshRecentSearches()
+        }
 
         binding.btnStickerCreatePack.setOnClickListener { showCreatePackDialog() }
+        binding.btnStickerImportPack.setOnClickListener { onRequestImportPack() }
+
+        // Frames & Borders controls
+        binding.btnFramePrimaryColor.setOnClickListener {
+            val cur = viewModel.uiState.value.selectedStickerLayer()?.frameStyle?.primaryColor ?: Color.WHITE
+            ColorPickerDialogHelper.show(activity, cur, R.string.frame_primary_color) { chosen ->
+                viewModel.updateSelectedFrameStyle { it.copy(primaryColor = chosen) }
+            }
+        }
+        binding.btnFrameSecondaryColor.setOnClickListener {
+            val cur = viewModel.uiState.value.selectedStickerLayer()?.frameStyle?.secondaryColor ?: 0xFFFF525A.toInt()
+            ColorPickerDialogHelper.show(activity, cur, R.string.frame_secondary_color) { chosen ->
+                viewModel.updateSelectedFrameStyle { it.copy(secondaryColor = chosen) }
+            }
+        }
+        binding.sliderFrameThickness.addOnChangeListener { _, v, fromUser ->
+            if (fromUser && !suppressCallbacks) {
+                viewModel.updateSelectedFrameStyle { it.copy(thicknessPx = v) }
+            }
+        }
+        binding.sliderFrameCorner.addOnChangeListener { _, v, fromUser ->
+            if (fromUser && !suppressCallbacks) {
+                viewModel.updateSelectedFrameStyle { it.copy(cornerRadiusDp = v) }
+            }
+        }
+        binding.sliderFrameOpacity.addOnChangeListener { _, v, fromUser ->
+            if (fromUser && !suppressCallbacks) {
+                viewModel.updateSelectedStickerOpacity(v)
+            }
+        }
 
         // Opacity & Effects listeners
         binding.sliderStickerOpacity.addOnChangeListener { _, v, fromUser ->
@@ -337,6 +462,15 @@ class StickerStudioPanelController(
                 viewModel.updateSelectedStickerShadow { it.copy(enabled = true, colorInt = chosen) }
             }
         }
+        binding.btnStickerShadowSoft.setOnClickListener {
+            viewModel.setSelectedStickerShadowMode(TextShadowMode.SOFT_OUTER)
+        }
+        binding.btnStickerShadowHard.setOnClickListener {
+            viewModel.setSelectedStickerShadowMode(TextShadowMode.HARD_OUTER)
+        }
+        binding.btnStickerShadowInner.setOnClickListener {
+            viewModel.setSelectedStickerShadowMode(TextShadowMode.INNER)
+        }
         binding.sliderStickerShadowBlur.addOnChangeListener { _, v, fromUser ->
             if (fromUser && !suppressCallbacks) {
                 viewModel.updateSelectedStickerShadow { it.copy(enabled = true, blurRadius = v) }
@@ -345,6 +479,16 @@ class StickerStudioPanelController(
         binding.sliderStickerShadowDist.addOnChangeListener { _, v, fromUser ->
             if (fromUser && !suppressCallbacks) {
                 viewModel.updateSelectedStickerShadow { it.copy(enabled = true, distance = v) }
+            }
+        }
+        binding.sliderStickerShadowOpacity.addOnChangeListener { _, v, fromUser ->
+            if (fromUser && !suppressCallbacks) {
+                viewModel.setSelectedStickerShadowOpacity(v / 100f)
+            }
+        }
+        binding.sliderStickerShadowAngle.addOnChangeListener { _, v, fromUser ->
+            if (fromUser && !suppressCallbacks) {
+                viewModel.setSelectedStickerShadowAngle(v)
             }
         }
 
@@ -359,6 +503,15 @@ class StickerStudioPanelController(
         }
         binding.btnStickerInnerGlowToggle.setOnClickListener {
             viewModel.updateSelectedStickerGlow { it.copy(innerEnabled = !it.innerEnabled) }
+        }
+        binding.btnStickerDualGlowToggle.setOnClickListener {
+            viewModel.toggleSelectedStickerDualGlow()
+        }
+        binding.btnStickerDualGlowColor.setOnClickListener {
+            val cur = viewModel.uiState.value.selectedStickerLayer()?.glow?.secondaryOuterColor ?: 0xFF38BDF8.toInt()
+            ColorPickerDialogHelper.show(activity, cur, R.string.sticker_glow_dual_color) { chosen ->
+                viewModel.setSelectedStickerDualGlowColor(chosen)
+            }
         }
         binding.sliderStickerGlowRadius.addOnChangeListener { _, v, fromUser ->
             if (fromUser && !suppressCallbacks) {
@@ -377,9 +530,77 @@ class StickerStudioPanelController(
                 viewModel.updateSelectedStickerOutline { it.copy(enabled = true, colorInt = chosen) }
             }
         }
+        binding.btnStickerOutlineOuter.setOnClickListener {
+            viewModel.setSelectedStickerOutlinePlacement(OutlinePlacement.OUTER)
+        }
+        binding.btnStickerOutlineInner.setOnClickListener {
+            viewModel.setSelectedStickerOutlinePlacement(OutlinePlacement.INNER)
+        }
+        binding.btnStickerOutlineBoth.setOnClickListener {
+            viewModel.setSelectedStickerOutlinePlacement(OutlinePlacement.BOTH)
+        }
+        binding.btnStickerOutlineRounded.setOnClickListener {
+            viewModel.toggleSelectedStickerOutlineRounded()
+        }
+        binding.btnStickerOutlineGradient.setOnClickListener {
+            viewModel.toggleSelectedStickerOutlineGradient()
+        }
+        binding.btnStickerOutlineGradColor2.setOnClickListener {
+            val cur = viewModel.uiState.value.selectedStickerLayer()?.outline?.gradient?.colors?.getOrNull(1)
+                ?: 0xFF38BDF8.toInt()
+            ColorPickerDialogHelper.show(activity, cur, R.string.sticker_outline_gradient_2) { chosen ->
+                viewModel.setSelectedStickerOutlineGradientColor(1, chosen)
+            }
+        }
+        binding.btnStickerOutlineAddLayer.setOnClickListener {
+            val cur = viewModel.uiState.value.selectedStickerLayer()?.outline?.extraStrokes?.lastOrNull()?.colorInt
+                ?: 0xFF38BDF8.toInt()
+            ColorPickerDialogHelper.show(activity, cur, R.string.sticker_outline_add_layer) { chosen ->
+                viewModel.addSelectedStickerOutlineExtraLayer(colorInt = chosen, width = 5f)
+            }
+        }
+        binding.btnStickerOutlineClearLayers.setOnClickListener {
+            viewModel.clearSelectedStickerOutlineExtraLayers()
+        }
         binding.sliderStickerOutlineWidth.addOnChangeListener { _, v, fromUser ->
             if (fromUser && !suppressCallbacks) {
                 viewModel.updateSelectedStickerOutline { it.copy(enabled = true, width = v) }
+            }
+        }
+
+        // Color adjustment listeners
+        binding.btnStickerColorTint.setOnClickListener {
+            val cur = viewModel.uiState.value.selectedStickerLayer()?.colorAdjustment?.tintColor ?: 0xFFFF525A.toInt()
+            ColorPickerDialogHelper.show(activity, cur, R.string.sticker_color_tint) { chosen ->
+                viewModel.updateSelectedStickerColorAdjustment { adj ->
+                    adj.copy(
+                        tintColor = chosen,
+                        tintIntensity = if (adj.tintIntensity < 0.1f) 0.5f else adj.tintIntensity
+                    )
+                }
+            }
+        }
+        binding.btnStickerColorReset.setOnClickListener {
+            viewModel.resetSelectedStickerColorAdjustment()
+        }
+        binding.sliderStickerTintIntensity.addOnChangeListener { _, v, fromUser ->
+            if (fromUser && !suppressCallbacks) {
+                viewModel.updateSelectedStickerColorAdjustment { it.copy(tintIntensity = (v / 100f).coerceIn(0f, 1f)) }
+            }
+        }
+        binding.sliderStickerBrightness.addOnChangeListener { _, v, fromUser ->
+            if (fromUser && !suppressCallbacks) {
+                viewModel.updateSelectedStickerColorAdjustment { it.copy(brightness = v) }
+            }
+        }
+        binding.sliderStickerContrast.addOnChangeListener { _, v, fromUser ->
+            if (fromUser && !suppressCallbacks) {
+                viewModel.updateSelectedStickerColorAdjustment { it.copy(contrast = v) }
+            }
+        }
+        binding.sliderStickerSaturation.addOnChangeListener { _, v, fromUser ->
+            if (fromUser && !suppressCallbacks) {
+                viewModel.updateSelectedStickerColorAdjustment { it.copy(saturation = v) }
             }
         }
 
@@ -457,8 +678,10 @@ class StickerStudioPanelController(
             if (isReplaceMode && viewModel.uiState.value.selectedStickerLayer() != null) View.VISIBLE else View.GONE
         studioTabViews.forEach { (t, tv) -> stylePill(tv, t == tab) }
         binding.sectionStickerLibrary.visibility = if (tab == StudioTab.LIBRARY) View.VISIBLE else View.GONE
+        binding.sectionStickerFrames.visibility = if (tab == StudioTab.FRAMES) View.VISIBLE else View.GONE
         binding.sectionStickerPacks.visibility = if (tab == StudioTab.PACKS) View.VISIBLE else View.GONE
-        val hasSel = viewModel.uiState.value.selectedStickerLayer() != null
+        val sel = viewModel.uiState.value.selectedStickerLayer()
+        val hasSel = sel != null
         binding.sectionStickerEffects.visibility =
             if (tab == StudioTab.EFFECTS && hasSel) View.VISIBLE else View.GONE
         binding.sectionStickerTransform.visibility =
@@ -468,6 +691,8 @@ class StickerStudioPanelController(
         binding.scrollStickerBody.scrollTo(0, 0)
         if (tab == StudioTab.PACKS) {
             refreshPacksList()
+        } else if (tab == StudioTab.FRAMES) {
+            refreshFramesList(sel)
         }
     }
 
@@ -492,6 +717,10 @@ class StickerStudioPanelController(
     }
 
     private fun applyOrReplaceSticker(asset: StickerLibraryAsset) {
+        if (searchQuery.trim().isNotEmpty()) {
+            StickerLibraryRepository.recordSearchQuery(activity, searchQuery)
+            refreshRecentSearches()
+        }
         if (consumeReplaceModeIfActive() && viewModel.replaceSelectedStickerAsset(activity, asset)) {
             Snackbar.make(binding.root, R.string.sticker_replaced_msg, Snackbar.LENGTH_SHORT).show()
         } else {
@@ -506,15 +735,30 @@ class StickerStudioPanelController(
                 clearReplaceMode()
                 switchTab(StudioTab.EFFECTS)
             }
+            ContextualToolActionId.STK_COLOR_ADJUST -> {
+                clearReplaceMode()
+                switchTab(StudioTab.EFFECTS)
+                switchEffectSubTab(EffectSubTab.COLOR)
+            }
             ContextualToolActionId.STK_SHADOW -> {
                 clearReplaceMode()
                 switchTab(StudioTab.EFFECTS)
                 switchEffectSubTab(EffectSubTab.SHADOW)
             }
+            ContextualToolActionId.STK_GLOW -> {
+                clearReplaceMode()
+                switchTab(StudioTab.EFFECTS)
+                switchEffectSubTab(EffectSubTab.GLOW)
+            }
             ContextualToolActionId.STK_STROKE -> {
                 clearReplaceMode()
                 switchTab(StudioTab.EFFECTS)
                 switchEffectSubTab(EffectSubTab.OUTLINE)
+            }
+            ContextualToolActionId.STK_BLUR -> {
+                clearReplaceMode()
+                switchTab(StudioTab.EFFECTS)
+                switchEffectSubTab(EffectSubTab.BLUR)
             }
             ContextualToolActionId.STK_3D -> {
                 clearReplaceMode()
@@ -538,6 +782,7 @@ class StickerStudioPanelController(
     private fun switchEffectSubTab(sub: EffectSubTab) {
         activeEffectSubTab = sub
         effectSubTabViews.forEach { (s, tv) -> stylePill(tv, s == sub) }
+        binding.groupStickerEffColor.visibility = if (sub == EffectSubTab.COLOR) View.VISIBLE else View.GONE
         binding.groupStickerEffShadow.visibility = if (sub == EffectSubTab.SHADOW) View.VISIBLE else View.GONE
         binding.groupStickerEffGlow.visibility = if (sub == EffectSubTab.GLOW) View.VISIBLE else View.GONE
         binding.groupStickerEffOutline.visibility = if (sub == EffectSubTab.OUTLINE) View.VISIBLE else View.GONE
@@ -546,10 +791,63 @@ class StickerStudioPanelController(
         binding.groupStickerEff3D.visibility = if (sub == EffectSubTab.EXTRUDE_3D) View.VISIBLE else View.GONE
     }
 
+    private fun refreshRecentSearches() {
+        val recent = StickerLibraryRepository.getRecentSearches(activity)
+        binding.layoutStickerRecentSearches.removeAllViews()
+        binding.layoutStickerRecentSearchBar.visibility = if (recent.isEmpty()) View.GONE else View.VISIBLE
+        if (recent.isEmpty()) return
+        val dp = activity.resources.displayMetrics.density
+        recent.forEach { term ->
+            val tv = createPill(term, dp)
+            tv.setOnClickListener {
+                binding.etStickerSearch.setText(term)
+                binding.etStickerSearch.setSelection(term.length)
+            }
+            binding.layoutStickerRecentSearches.addView(tv)
+        }
+    }
+
+    private fun refreshFramesList(selectedLayer: StickerOverlayLayer?) {
+        frameCategoryViews.forEach { (key, tv) ->
+            val isSel = (key == KEY_ALL_FRAMES && selectedFrameCategory == null) ||
+                (key == selectedFrameCategory?.name)
+            stylePill(tv, isSel)
+        }
+        val activePresetId = selectedLayer?.frameStyle?.presetId
+        val items = StickerLibraryRepository.getFramePresets(selectedFrameCategory).map { preset ->
+            FramePresetUiItem(preset = preset, isSelected = preset.id == activePresetId)
+        }
+        framePresetAdapter.submitList(items)
+    }
+
+    private fun renderSelectedFrameControls(sel: StickerOverlayLayer) {
+        val fs = sel.frameStyle
+        if (fs == null) {
+            binding.layoutSelectedFrameControls.visibility = View.GONE
+            return
+        }
+        binding.layoutSelectedFrameControls.visibility = View.VISIBLE
+        val thick = fs.thicknessPx.coerceIn(2f, 36f)
+        binding.sliderFrameThickness.setSnappedValue(thick)
+        binding.tvFrameThicknessVal.text = thick.roundToInt().toString()
+        val corner = fs.cornerRadiusDp.coerceIn(0f, 60f)
+        binding.sliderFrameCorner.setSnappedValue(corner)
+        binding.tvFrameCornerVal.text = corner.roundToInt().toString()
+        val opPct = (sel.opacity * 100f).roundToInt().coerceIn(10, 100)
+        binding.sliderFrameOpacity.setSnappedValue(opPct.toFloat())
+        binding.tvFrameOpacityVal.text = activity.getString(R.string.percent_format, opPct)
+    }
+
     private fun refreshCatalogViews() {
         filterTabViews.forEach { (tab, tv) -> stylePill(tv, tab == activeFilterTab) }
+        studioCollectionViews.forEach { (key, tv) ->
+            val selected = (key == KEY_ALL_STUDIO && selectedStudioCollectionId == null) ||
+                (key == selectedStudioCollectionId)
+            stylePill(tv, selected)
+        }
         categoryViews.forEach { (key, tv) ->
-            val selected = (key == KEY_ALL_CAT && selectedCategoryId == null) || (key == selectedCategoryId)
+            val selected = (key == KEY_ALL_CAT && selectedCategoryId == null && selectedStudioCollectionId == null) ||
+                (key == selectedCategoryId && selectedStudioCollectionId == null)
             stylePill(tv, selected)
         }
 
@@ -558,7 +856,8 @@ class StickerStudioPanelController(
             query = searchQuery,
             categoryId = selectedCategoryId,
             tab = activeFilterTab,
-            selectedPackId = selectedPackIdForFilter
+            selectedPackId = selectedPackIdForFilter,
+            studioCollectionId = selectedStudioCollectionId
         )
         val entries = list.map { asset ->
             StickerGridEntry(
@@ -593,20 +892,54 @@ class StickerStudioPanelController(
         val activeBlend = state.workingSnapshot.getLayerBlendMode(sel.id)
         blendModeViews.forEach { (mode, tv) -> stylePill(tv, mode == activeBlend) }
 
-        stylePill(binding.btnStickerShadowToggle, sel.shadow.enabled)
-        binding.sliderStickerShadowBlur.setSnappedValue(sel.shadow.blurRadius)
-        binding.tvStickerShadowBlurVal.text = sel.shadow.blurRadius.roundToInt().toString()
-        binding.sliderStickerShadowDist.setSnappedValue(sel.shadow.distance)
-        binding.tvStickerShadowDistVal.text = sel.shadow.distance.roundToInt().toString()
+        // Color adjustment
+        val adj = sel.colorAdjustment
+        val tintPct = (adj.tintIntensity * 100f).roundToInt().coerceIn(0, 100)
+        binding.sliderStickerTintIntensity.setSnappedValue(tintPct.toFloat())
+        binding.tvStickerTintIntensityVal.text = activity.getString(R.string.percent_format, tintPct)
+        binding.sliderStickerBrightness.setSnappedValue(adj.brightness.coerceIn(-100f, 100f))
+        binding.tvStickerBrightnessVal.text = adj.brightness.roundToInt().toString()
+        binding.sliderStickerContrast.setSnappedValue(adj.contrast.coerceIn(-100f, 100f))
+        binding.tvStickerContrastVal.text = adj.contrast.roundToInt().toString()
+        binding.sliderStickerSaturation.setSnappedValue(adj.saturation.coerceIn(-100f, 100f))
+        binding.tvStickerSaturationVal.text = adj.saturation.roundToInt().toString()
+        stylePill(binding.btnStickerColorReset, !adj.isDefault())
 
+        // Shadow
+        stylePill(binding.btnStickerShadowToggle, sel.shadow.enabled)
+        stylePill(binding.btnStickerShadowSoft, sel.shadow.enabled && sel.shadow.mode == TextShadowMode.SOFT_OUTER)
+        stylePill(binding.btnStickerShadowHard, sel.shadow.enabled && sel.shadow.mode == TextShadowMode.HARD_OUTER)
+        stylePill(binding.btnStickerShadowInner, sel.shadow.enabled && sel.shadow.mode == TextShadowMode.INNER)
+        binding.sliderStickerShadowBlur.setSnappedValue(sel.shadow.blurRadius.coerceIn(0f, 36f))
+        binding.tvStickerShadowBlurVal.text = sel.shadow.blurRadius.roundToInt().toString()
+        binding.sliderStickerShadowDist.setSnappedValue(sel.shadow.distance.coerceIn(0f, 40f))
+        binding.tvStickerShadowDistVal.text = sel.shadow.distance.roundToInt().toString()
+        val shOpPct = (sel.shadow.opacity * 100f).roundToInt().coerceIn(5, 100)
+        binding.sliderStickerShadowOpacity.setSnappedValue(shOpPct.toFloat())
+        binding.tvStickerShadowOpacityVal.text = activity.getString(R.string.percent_format, shOpPct)
+        val shAngle = ((sel.shadow.angleDegrees % 360f) + 360f) % 360f
+        binding.sliderStickerShadowAngle.setSnappedValue(shAngle)
+        binding.tvStickerShadowAngleVal.text = "${shAngle.roundToInt()}°"
+
+        // Glow
         stylePill(binding.btnStickerOuterGlowToggle, sel.glow.outerEnabled)
         stylePill(binding.btnStickerInnerGlowToggle, sel.glow.innerEnabled)
-        binding.sliderStickerGlowRadius.setSnappedValue(sel.glow.outerRadius)
+        stylePill(binding.btnStickerDualGlowToggle, sel.glow.secondaryOuterEnabled)
+        binding.sliderStickerGlowRadius.setSnappedValue(sel.glow.outerRadius.coerceIn(2f, 40f))
         binding.tvStickerGlowRadiusVal.text = sel.glow.outerRadius.roundToInt().toString()
 
+        // Outline
         stylePill(binding.btnStickerOutlineToggle, sel.outline.enabled)
-        binding.sliderStickerOutlineWidth.setSnappedValue(sel.outline.width)
+        stylePill(binding.btnStickerOutlineOuter, sel.outline.enabled && sel.outline.placement == OutlinePlacement.OUTER)
+        stylePill(binding.btnStickerOutlineInner, sel.outline.enabled && sel.outline.placement == OutlinePlacement.INNER)
+        stylePill(binding.btnStickerOutlineBoth, sel.outline.enabled && sel.outline.placement == OutlinePlacement.BOTH)
+        stylePill(binding.btnStickerOutlineRounded, sel.outline.roundedEdges)
+        stylePill(binding.btnStickerOutlineGradient, sel.outline.useGradient)
+        binding.sliderStickerOutlineWidth.setSnappedValue(sel.outline.width.coerceIn(1f, 28f))
         binding.tvStickerOutlineWidthVal.text = sel.outline.width.roundToInt().toString()
+        val layerCount = if (sel.outline.enabled) 1 + sel.outline.extraStrokes.size else 0
+        binding.tvStickerOutlineLayerCount.text =
+            activity.getString(R.string.sticker_outline_layers_count, layerCount)
 
         val blurVal = sel.blurRadius.coerceIn(0f, 30f)
         binding.sliderStickerBlur.setSnappedValue(blurVal)
@@ -766,6 +1099,7 @@ class StickerStudioPanelController(
             activity.getString(R.string.sticker_pack_add_stickers),
             activity.getString(R.string.sticker_pack_rename),
             activity.getString(R.string.sticker_pack_duplicate),
+            activity.getString(R.string.sticker_pack_export),
             activity.getString(R.string.sticker_pack_delete)
         )
         MaterialAlertDialogBuilder(activity)
@@ -785,7 +1119,8 @@ class StickerStudioPanelController(
                         StickerLibraryRepository.duplicatePack(activity, pack.id)
                         refreshPacksList()
                     }
-                    3 -> {
+                    3 -> onRequestExportPack(pack)
+                    4 -> {
                         StickerLibraryRepository.deletePack(activity, pack.id)
                         refreshPacksList()
                     }
@@ -992,5 +1327,7 @@ class StickerStudioPanelController(
 
     companion object {
         private const val KEY_ALL_CAT = "__all_categories__"
+        private const val KEY_ALL_STUDIO = "__all_studio_collections__"
+        private const val KEY_ALL_FRAMES = "__all_frame_categories__"
     }
 }

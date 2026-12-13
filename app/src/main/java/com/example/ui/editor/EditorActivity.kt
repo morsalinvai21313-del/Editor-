@@ -106,6 +106,7 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
     private var lastLoadedCropToolState = false
     private var blankEmptyDismissed = false
     private var pendingSafProjectName: String? = null
+    private var pendingExportPackId: String? = null
     private var activeToolbarMode: ToolbarContextMode? = null
     private var activeContextualActionId: ContextualToolActionId? = null
     private var lastToolbarHash: Int = 0
@@ -144,33 +145,90 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
         }
 
     private val importStickerLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+            if (uris.isEmpty()) return@registerForActivityResult
+            uris.forEach { takeBestEffortPersistablePermission(it) }
+            stickerStudioController.setImportingLoading(true)
+            lifecycleScope.launch {
+                val results = withContext(Dispatchers.IO) {
+                    uris.map { uri ->
+                        StickerLibraryRepository.importStickerFromUri(this@EditorActivity, uri)
+                    }
+                }
+                stickerStudioController.setImportingLoading(false)
+                val imported = results.mapNotNull { it.getOrNull() }
+                if (imported.isEmpty()) {
+                    val firstErr = results.firstNotNullOfOrNull { it.exceptionOrNull()?.message }
+                    Snackbar.make(
+                        binding.root,
+                        firstErr ?: getString(R.string.sticker_import_failed),
+                        Snackbar.LENGTH_LONG
+                    ).show()
+                    return@launch
+                }
+                stickerStudioController.refreshAfterExternalChange()
+                if (stickerStudioController.consumeReplaceModeIfActive() &&
+                    viewModel.replaceSelectedStickerAsset(this@EditorActivity, imported.first())
+                ) {
+                    imported.drop(1).forEach { viewModel.addStickerLibraryAsset(this@EditorActivity, it) }
+                    Snackbar.make(binding.root, R.string.sticker_replaced_msg, Snackbar.LENGTH_SHORT).show()
+                } else {
+                    imported.forEach { viewModel.addStickerLibraryAsset(this@EditorActivity, it) }
+                    val msg = if (imported.size == 1) {
+                        getString(R.string.sticker_import_success, imported.first().name)
+                    } else {
+                        getString(R.string.sticker_multi_import_success, imported.size)
+                    }
+                    Snackbar.make(binding.root, msg, Snackbar.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+    private val importPackLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri == null) return@registerForActivityResult
             takeBestEffortPersistablePermission(uri)
-            stickerStudioController.setImportingLoading(true)
             lifecycleScope.launch {
-                val result = withContext(Dispatchers.IO) {
-                    StickerLibraryRepository.importStickerFromUri(this@EditorActivity, uri)
+                val res = withContext(Dispatchers.IO) {
+                    StickerLibraryRepository.importPackFromUri(this@EditorActivity, uri)
                 }
-                stickerStudioController.setImportingLoading(false)
-                result.onSuccess { asset ->
+                res.onSuccess { pack ->
                     stickerStudioController.refreshAfterExternalChange()
-                    if (stickerStudioController.consumeReplaceModeIfActive() &&
-                        viewModel.replaceSelectedStickerAsset(this@EditorActivity, asset)
-                    ) {
-                        Snackbar.make(binding.root, R.string.sticker_replaced_msg, Snackbar.LENGTH_SHORT).show()
-                    } else {
-                        viewModel.addStickerLibraryAsset(this@EditorActivity, asset)
-                        Snackbar.make(
-                            binding.root,
-                            getString(R.string.sticker_import_success, asset.name),
-                            Snackbar.LENGTH_SHORT
-                        ).show()
-                    }
+                    Snackbar.make(
+                        binding.root,
+                        getString(R.string.sticker_pack_imported, pack.name),
+                        Snackbar.LENGTH_SHORT
+                    ).show()
                 }.onFailure { err ->
                     Snackbar.make(
                         binding.root,
-                        err.message ?: getString(R.string.sticker_import_failed),
+                        err.message ?: getString(R.string.sticker_pack_import_failed),
+                        Snackbar.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+
+    private val exportPackLauncher =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri: Uri? ->
+            val packId = pendingExportPackId
+            pendingExportPackId = null
+            if (uri == null || packId == null) return@registerForActivityResult
+            val packName = StickerLibraryRepository.getPackById(this, packId)?.name ?: "pack"
+            lifecycleScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    StickerLibraryRepository.exportPackToUri(this@EditorActivity, packId, uri)
+                }
+                res.onSuccess {
+                    Snackbar.make(
+                        binding.root,
+                        getString(R.string.sticker_pack_exported, packName),
+                        Snackbar.LENGTH_SHORT
+                    ).show()
+                }.onFailure { err ->
+                    Snackbar.make(
+                        binding.root,
+                        err.message ?: getString(R.string.sticker_pack_import_failed),
                         Snackbar.LENGTH_LONG
                     ).show()
                 }
@@ -987,6 +1045,14 @@ class EditorActivity : AppCompatActivity(), CanvasSetupBottomSheet.Listener, Exp
                 importStickerLauncher.launch(
                     arrayOf("image/png", "image/webp", "image/jpeg", "image/svg+xml")
                 )
+            },
+            onRequestImportPack = {
+                importPackLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+            },
+            onRequestExportPack = { pack ->
+                pendingExportPackId = pack.id
+                val safeName = ImageExportManager.sanitizeFileName(pack.name).ifBlank { "sticker_pack" }
+                exportPackLauncher.launch("$safeName.pxpack.json")
             }
         )
         stickerStudioController.setup()

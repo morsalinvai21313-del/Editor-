@@ -3,14 +3,20 @@ package com.example.data
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import android.util.Base64
+import com.example.engine.FrameOverlayRenderer
 import com.example.engine.StickerAssetDecoder
+import com.example.model.FrameCategory
+import com.example.model.FramePresetDefinition
 import com.example.model.StickerCategory
 import com.example.model.StickerFilterTab
 import com.example.model.StickerFormat
 import com.example.model.StickerLibraryAsset
 import com.example.model.StickerPack
+import com.example.model.StickerSemanticSearchProvider
 import com.example.model.StickerSourceType
 import com.example.model.StickerUsageEntry
+import com.example.model.StudioCategoryCollection
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -24,6 +30,7 @@ object StickerLibraryRepository {
     private const val KEY_RECENT_IDS = "recent_sticker_ids"
     private const val KEY_USAGE_HISTORY_JSON = "usage_history_json"
     private const val KEY_PACKS_JSON = "custom_packs_json"
+    private const val KEY_RECENT_SEARCHES = "recent_sticker_searches_json"
     private const val CATALOG_ASSET_PATH = "stickers_catalog.json"
     private const val CUSTOM_CATEGORY_ID = "custom_collections"
 
@@ -33,8 +40,106 @@ object StickerLibraryRepository {
     private val importedStickers = mutableListOf<StickerLibraryAsset>()
     private val favoriteIds = LinkedHashSet<String>()
     private val recentIds = mutableListOf<String>()
+    private val recentSearches = mutableListOf<String>()
     private val usageHistory = linkedMapOf<String, StickerUsageEntry>()
     private val customPacks = mutableListOf<StickerPack>()
+
+    @Volatile
+    var semanticSearchProvider: StickerSemanticSearchProvider? = null
+
+    private val studioCollections: List<StudioCategoryCollection> = listOf(
+        StudioCategoryCollection(
+            id = "studio_love",
+            name = "Love & Romantic",
+            categoryIds = listOf("hearts"),
+            keywords = listOf("love", "romantic", "valentine", "heart", "couple")
+        ),
+        StudioCategoryCollection(
+            id = "studio_flowers",
+            name = "Flowers & Nature",
+            categoryIds = listOf("flowers", "nature"),
+            keywords = listOf("flower", "lotus", "sakura", "leaf", "nature", "mountain", "tropical")
+        ),
+        StudioCategoryCollection(
+            id = "studio_gaming",
+            name = "Gaming",
+            categoryIds = listOf("gaming"),
+            keywords = listOf("gaming", "esports", "controller", "trophy", "arcade")
+        ),
+        StudioCategoryCollection(
+            id = "studio_birthday",
+            name = "Birthday & Celebration",
+            categoryIds = listOf("decorative"),
+            keywords = listOf("birthday", "celebration", "cake", "balloons", "confetti", "gift", "party")
+        ),
+        StudioCategoryCollection(
+            id = "studio_social",
+            name = "Social Media",
+            categoryIds = listOf("social_media"),
+            keywords = listOf("social", "live", "like", "verified", "camera", "creator")
+        ),
+        StudioCategoryCollection(
+            id = "studio_emoji",
+            name = "Emoji & Symbols",
+            categoryIds = listOf("emoji", "symbols", "stars", "crowns"),
+            keywords = listOf("emoji", "smile", "symbol", "infinity", "music", "compass", "star", "crown")
+        ),
+        StudioCategoryCollection(
+            id = "studio_decorative",
+            name = "Decorative Elements",
+            categoryIds = listOf("decorative", "decorative_borders", "3d_elements", "arrows"),
+            keywords = listOf("decorative", "ribbon", "flourish", "laurel", "arrow", "gem", "3d")
+        ),
+        StudioCategoryCollection(
+            id = "studio_islamic",
+            name = "Islamic Graphics",
+            categoryIds = listOf("symbols"),
+            keywords = listOf("islamic", "crescent", "lantern", "fanoos", "mandala", "arch", "mosque", "ramadan", "eid")
+        ),
+        StudioCategoryCollection(
+            id = "studio_typography",
+            name = "Typography Stickers",
+            categoryIds = listOf("custom_collections"),
+            keywords = listOf("typography", "new", "vip", "sale", "glow", "badge")
+        ),
+        StudioCategoryCollection(
+            id = "studio_neon",
+            name = "Light & Neon Effects",
+            categoryIds = listOf("neon", "light_effects", "lightning", "fire", "smoke"),
+            keywords = listOf("neon", "light", "flare", "sparkle", "lightning", "fire", "smoke", "glow")
+        ),
+        StudioCategoryCollection(
+            id = "studio_wings",
+            name = "Wings & Dragons",
+            categoryIds = listOf("wings", "dragons"),
+            keywords = listOf("wings", "dragon", "angel", "cyber", "crest", "myth")
+        ),
+        StudioCategoryCollection(
+            id = "studio_frames",
+            name = "Frames & Borders",
+            categoryIds = listOf("frames", "borders", "decorative_borders"),
+            keywords = listOf("frame", "border", "polaroid", "corner", "dotted")
+        ),
+        StudioCategoryCollection(
+            id = "studio_abstract",
+            name = "Abstract Graphics",
+            categoryIds = listOf("abstract"),
+            keywords = listOf("abstract", "wave", "orbit", "fluid")
+        ),
+        StudioCategoryCollection(
+            id = "studio_pro_design",
+            name = "Professional Design Elements",
+            categoryIds = listOf("abstract", "custom_collections", "arrows", "borders"),
+            keywords = listOf("professional", "design", "grid", "reticle", "bracket", "editorial", "stamp", "studio")
+        )
+    )
+
+    private val keywordStrictCollections = setOf(
+        "studio_birthday",
+        "studio_islamic",
+        "studio_typography",
+        "studio_pro_design"
+    )
 
     @Synchronized
     fun ensureLoaded(context: Context) {
@@ -45,6 +150,7 @@ object StickerLibraryRepository {
         importedStickers.clear()
         favoriteIds.clear()
         recentIds.clear()
+        recentSearches.clear()
         usageHistory.clear()
         customPacks.clear()
 
@@ -54,6 +160,7 @@ object StickerLibraryRepository {
         loadImportedStickers(prefs)
         loadFavorites(prefs)
         loadRecentIds(prefs)
+        loadRecentSearches(prefs)
         loadUsageHistory(prefs)
         loadPacks(prefs)
         loaded = true
@@ -62,6 +169,7 @@ object StickerLibraryRepository {
     @Synchronized
     fun resetForTest(context: Context) {
         loaded = false
+        semanticSearchProvider = null
         StickerAssetDecoder.clearCaches()
         ensureLoaded(context)
     }
@@ -180,6 +288,14 @@ object StickerLibraryRepository {
         return categories.toList()
     }
 
+    fun getStudioCategories(context: Context): List<StudioCategoryCollection> {
+        ensureLoaded(context)
+        return studioCollections
+    }
+
+    fun getFramePresets(category: FrameCategory? = null): List<FramePresetDefinition> =
+        FrameOverlayRenderer.getPresets(category)
+
     @Synchronized
     fun getCategoryName(context: Context, categoryId: String): String {
         ensureLoaded(context)
@@ -292,7 +408,8 @@ object StickerLibraryRepository {
         query: String = "",
         categoryId: String? = null,
         tab: StickerFilterTab = StickerFilterTab.ALL,
-        selectedPackId: String? = null
+        selectedPackId: String? = null,
+        studioCollectionId: String? = null
     ): List<StickerLibraryAsset> {
         ensureLoaded(context)
 
@@ -321,6 +438,28 @@ object StickerLibraryRepository {
         }
 
         val catFiltered = when {
+            !studioCollectionId.isNullOrBlank() -> {
+                val collection = studioCollections.firstOrNull { it.id == studioCollectionId }
+                if (collection == null) {
+                    baseList
+                } else {
+                    val strictKeywords = collection.id in keywordStrictCollections
+                    baseList.filter { sticker ->
+                        val catMatch = sticker.categoryId in collection.categoryIds
+                        val kwMatch = collection.keywords.any { kw ->
+                            sticker.name.lowercase().contains(kw) ||
+                                sticker.tags.any { it.lowercase().contains(kw) }
+                        }
+                        if (strictKeywords) {
+                            (catMatch && kwMatch) || sticker.tags.any { t ->
+                                collection.keywords.any { kw -> t.lowercase().contains(kw) }
+                            }
+                        } else {
+                            catMatch || kwMatch
+                        }
+                    }
+                }
+            }
             categoryId.isNullOrBlank() -> baseList
             categoryId == "popular" -> getPopularStickers(context).filter { it in baseList }
             categoryId == "recently_added" -> getRecentlyAddedStickers(context).filter { it in baseList }
@@ -339,19 +478,58 @@ object StickerLibraryRepository {
                 packNamesBySticker[sid] = (packNamesBySticker[sid].orEmpty()) + pName
             }
         }
+        val semantic = semanticSearchProvider
 
-        return catFiltered.filter { sticker ->
-            sticker.name.lowercase().contains(q) ||
-                catNameById[sticker.categoryId].orEmpty().contains(q) ||
+        val scored = catFiltered.mapNotNull { sticker ->
+            val catName = catNameById[sticker.categoryId].orEmpty()
+            val directMatch = sticker.name.lowercase().contains(q) ||
+                catName.contains(q) ||
                 sticker.tags.any { it.lowercase().contains(q) } ||
                 sticker.format.label.lowercase().contains(q) ||
                 packNamesBySticker[sticker.id].orEmpty().any { it.contains(q) }
+            val semanticScore = semantic?.scoreMatch(q, sticker, catName) ?: 0f
+            if (directMatch || semanticScore > 0.35f) {
+                sticker to (if (directMatch) 1f + semanticScore else semanticScore)
+            } else {
+                null
+            }
+        }
+        return if (semantic != null) {
+            scored.sortedByDescending { it.second }.map { it.first }
+        } else {
+            scored.map { it.first }
         }
     }
 
     fun getSearchSuggestions(context: Context): List<String> {
         ensureLoaded(context)
-        return listOf("Fire", "Neon", "Wings", "Crown", "Dragon", "Gaming", "Heart", "SVG", "PNG")
+        return listOf("Fire", "Neon", "Wings", "Crown", "Dragon", "Gaming", "Heart", "Islamic", "Birthday", "SVG", "PNG")
+    }
+
+    @Synchronized
+    fun getRecentSearches(context: Context): List<String> {
+        ensureLoaded(context)
+        return recentSearches.toList()
+    }
+
+    @Synchronized
+    fun recordSearchQuery(context: Context, query: String) {
+        ensureLoaded(context)
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return
+        recentSearches.removeAll { it.equals(trimmed, ignoreCase = true) }
+        recentSearches.add(0, trimmed)
+        if (recentSearches.size > 10) {
+            recentSearches.subList(10, recentSearches.size).clear()
+        }
+        persistRecentSearches(context)
+    }
+
+    @Synchronized
+    fun clearRecentSearches(context: Context) {
+        ensureLoaded(context)
+        recentSearches.clear()
+        persistRecentSearches(context)
     }
 
     // --- Import & Sticker Library CRUD ---
@@ -647,6 +825,171 @@ object StickerLibraryRepository {
         return true
     }
 
+    @Synchronized
+    fun exportPackToJson(context: Context, packId: String): Result<String> {
+        ensureLoaded(context)
+        val pack = customPacks.firstOrNull { it.id == packId }
+            ?: return Result.failure(IllegalArgumentException("Sticker pack not found"))
+        val stickerMap = getAllStickers(context).associateBy { it.id }
+        val itemsArr = JSONArray()
+        pack.stickerIds.forEach { sid ->
+            val asset = stickerMap[sid] ?: return@forEach
+            val itemObj = JSONObject().apply {
+                put("id", asset.id)
+                put("name", asset.name)
+                put("categoryId", asset.categoryId)
+                put("format", asset.format.name)
+                put("tags", JSONArray(asset.tags))
+                put("widthPx", asset.widthPx)
+                put("heightPx", asset.heightPx)
+                put("hasTransparency", asset.hasTransparency)
+                put("isImported", asset.isImported)
+            }
+            val filePath = asset.filePath
+            if (asset.isImported && !filePath.isNullOrBlank()) {
+                val f = File(filePath)
+                if (f.exists() && f.isFile) {
+                    val b64 = Base64.encodeToString(f.readBytes(), Base64.NO_WRAP)
+                    itemObj.put("base64Data", b64)
+                }
+            }
+            itemsArr.put(itemObj)
+        }
+        val root = JSONObject().apply {
+            put("version", 1)
+            put("packId", pack.id)
+            put("name", pack.name)
+            put("createdAtMillis", pack.createdAtMillis)
+            put("stickers", itemsArr)
+        }
+        return Result.success(root.toString(2))
+    }
+
+    fun exportPackToFile(context: Context, packId: String, destFile: File): Result<File> {
+        val json = exportPackToJson(context, packId).getOrElse { return Result.failure(it) }
+        return runCatching {
+            destFile.parentFile?.let { if (!it.exists()) it.mkdirs() }
+            destFile.writeText(json, Charsets.UTF_8)
+            destFile
+        }
+    }
+
+    fun exportPackToUri(context: Context, packId: String, uri: Uri): Result<Unit> {
+        val json = exportPackToJson(context, packId).getOrElse { return Result.failure(it) }
+        return runCatching {
+            context.contentResolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                it.write(json)
+            } ?: error("Cannot open output stream for pack export")
+        }
+    }
+
+    @Synchronized
+    fun importPackFromJson(context: Context, jsonText: String): Result<StickerPack> {
+        ensureLoaded(context)
+        val appCtx = context.applicationContext
+        return runCatching {
+            val root = JSONObject(jsonText)
+            val packName = root.optString("name").trim().ifBlank { "Imported Pack" }
+            val stickersArr = root.optJSONArray("stickers") ?: JSONArray()
+            val resolvedIds = mutableListOf<String>()
+            val existingAll = getAllStickers(appCtx).associateBy { it.id }
+
+            val stickerDir = File(appCtx.filesDir, "imported_stickers")
+            val thumbDir = File(appCtx.filesDir, "sticker_thumbs")
+            var importedDirty = false
+
+            for (i in 0 until stickersArr.length()) {
+                val obj = stickersArr.optJSONObject(i) ?: continue
+                val origId = obj.optString("id")
+                val b64 = obj.optString("base64Data").takeIf { it.isNotBlank() }
+                if (b64 != null) {
+                    val rawBytes = Base64.decode(b64, Base64.DEFAULT)
+                    val newId = if (origId.isNotBlank() && existingAll[origId] == null) {
+                        origId
+                    } else {
+                        "imp_${UUID.randomUUID()}"
+                    }
+                    val formatName = obj.optString("format", StickerFormat.PNG.name)
+                    val ext = runCatching { StickerFormat.valueOf(formatName).extension }.getOrDefault("png")
+                    val displayName = obj.optString("name").ifBlank { "Imported Sticker" }
+                    val savedPair = StickerAssetDecoder.inspectAndSaveBytes(
+                        bytes = rawBytes,
+                        rawDisplayName = "$displayName.$ext",
+                        destDir = stickerDir,
+                        stickerId = newId
+                    ).getOrNull() ?: continue
+                    val (savedFile, meta) = savedPair
+                    val thumbFile = StickerAssetDecoder.generateThumbnailFile(
+                        context = appCtx,
+                        sourceFile = savedFile,
+                        format = meta.format,
+                        thumbDir = thumbDir,
+                        stickerId = newId
+                    )
+                    val asset = StickerLibraryAsset(
+                        id = newId,
+                        name = displayName,
+                        categoryId = obj.optString("categoryId", CUSTOM_CATEGORY_ID).takeIf { cid ->
+                            categories.any { it.id == cid }
+                        } ?: CUSTOM_CATEGORY_ID,
+                        filePath = savedFile.absolutePath,
+                        thumbnailPath = thumbFile?.absolutePath,
+                        format = meta.format,
+                        sourceType = StickerSourceType.IMPORTED_FILE,
+                        tags = obj.optJSONArray("tags").toStringList().ifEmpty {
+                            listOf("imported", meta.format.label.lowercase())
+                        },
+                        widthPx = meta.width,
+                        heightPx = meta.height,
+                        hasTransparency = meta.hasAlpha,
+                        sizeBytes = meta.sizeBytes,
+                        importDateMillis = System.currentTimeMillis()
+                    )
+                    importedStickers.add(0, asset)
+                    importedDirty = true
+                    resolvedIds.add(newId)
+                } else if (origId.isNotBlank() && existingAll[origId] != null) {
+                    resolvedIds.add(origId)
+                }
+            }
+
+            if (importedDirty) {
+                persistImportedStickers(appCtx)
+            }
+            val uniquePackName = if (customPacks.any { it.name.equals(packName, ignoreCase = true) }) {
+                "$packName (Imported)"
+            } else {
+                packName
+            }
+            val pack = StickerPack(
+                id = "pack_${UUID.randomUUID()}",
+                name = uniquePackName,
+                stickerIds = resolvedIds.distinct(),
+                createdAtMillis = System.currentTimeMillis()
+            )
+            customPacks.add(0, pack)
+            persistPacks(appCtx)
+            pack
+        }
+    }
+
+    fun importPackFromFile(context: Context, sourceFile: File): Result<StickerPack> {
+        if (!sourceFile.exists() || !sourceFile.isFile) {
+            return Result.failure(IllegalArgumentException("Sticker pack file does not exist"))
+        }
+        val text = runCatching { sourceFile.readText(Charsets.UTF_8) }
+            .getOrElse { return Result.failure(it) }
+        return importPackFromJson(context, text)
+    }
+
+    fun importPackFromUri(context: Context, uri: Uri): Result<StickerPack> {
+        val text = runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: error("Cannot read selected pack file")
+        }.getOrElse { return Result.failure(it) }
+        return importPackFromJson(context, text)
+    }
+
     // --- Persistence Serialization ---
 
     private fun loadImportedStickers(prefs: SharedPreferences) {
@@ -731,6 +1074,21 @@ object StickerLibraryRepository {
 
     private fun persistRecentIds(context: Context) {
         prefs(context).edit().putString(KEY_RECENT_IDS, JSONArray(recentIds).toString()).apply()
+    }
+
+    private fun loadRecentSearches(prefs: SharedPreferences) {
+        val raw = prefs.getString(KEY_RECENT_SEARCHES, null) ?: return
+        runCatching {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val q = arr.getString(i).trim()
+                if (q.isNotBlank()) recentSearches.add(q)
+            }
+        }
+    }
+
+    private fun persistRecentSearches(context: Context) {
+        prefs(context).edit().putString(KEY_RECENT_SEARCHES, JSONArray(recentSearches).toString()).apply()
     }
 
     private fun loadUsageHistory(prefs: SharedPreferences) {

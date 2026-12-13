@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.RectF
 import android.net.Uri
 import android.os.Handler
@@ -12,6 +13,7 @@ import android.provider.OpenableColumns
 import android.util.LruCache
 import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
+import androidx.exifinterface.media.ExifInterface
 import com.caverock.androidsvg.SVG
 import com.example.model.StickerFormat
 import java.io.ByteArrayInputStream
@@ -164,7 +166,7 @@ object StickerAssetDecoder {
         )
     }
 
-    private fun inspectAndSaveBytes(
+    fun inspectAndSaveBytes(
         bytes: ByteArray,
         rawDisplayName: String,
         destDir: File,
@@ -214,10 +216,16 @@ object StickerAssetDecoder {
             runCatching {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-                val w = bounds.outWidth
-                val h = bounds.outHeight
+                var w = bounds.outWidth
+                var h = bounds.outHeight
                 if (w <= 0 || h <= 0) {
                     throw IllegalArgumentException("Cannot decode ${format.label} bitmap")
+                }
+                val orientation = readExifOrientation(bytes)
+                if (isExifDimensionsSwapped(orientation)) {
+                    val tmp = w
+                    w = h
+                    h = tmp
                 }
                 val hasAlpha = if (format == StickerFormat.JPEG) {
                     false
@@ -327,8 +335,9 @@ object StickerAssetDecoder {
         targetHeight: Int,
         allowCache: Boolean = true
     ): Bitmap? {
-        val reqW = targetWidth.coerceIn(16, 2048)
-        val reqH = targetHeight.coerceIn(16, 2048)
+        val maxLimit = if (allowCache) 2048 else 4096
+        val reqW = targetWidth.coerceIn(16, maxLimit)
+        val reqH = targetHeight.coerceIn(16, maxLimit)
         val cacheKey = thumbKey(assetPath.orEmpty(), drawableRes, max(reqW, reqH))
         if (allowCache) {
             fullCache.get(cacheKey)?.takeIf { !it.isRecycled }?.let { return it }
@@ -407,14 +416,24 @@ object StickerAssetDecoder {
         BitmapFactory.decodeFile(path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
-        val sample = computeInSampleSize(bounds.outWidth, bounds.outHeight, reqW, reqH)
+        val orientation = runCatching {
+            ExifInterface(path).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            )
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+        val effReqW = if (isExifDimensionsSwapped(orientation)) reqH else reqW
+        val effReqH = if (isExifDimensionsSwapped(orientation)) reqW else reqH
+        val sample = computeInSampleSize(bounds.outWidth, bounds.outHeight, effReqW, effReqH)
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inPremultiplied = true
         }
         return runCatching { BitmapFactory.decodeFile(path, opts) }.getOrNull()?.let { bmp ->
-            ensureArgb8888(bmp)
+            val argb = ensureArgb8888(bmp)
+            applyExifOrientation(argb, orientation)
         }
     }
 
@@ -423,15 +442,64 @@ object StickerAssetDecoder {
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
-        val sample = computeInSampleSize(bounds.outWidth, bounds.outHeight, reqW, reqH)
+        val orientation = readExifOrientation(bytes)
+        val effReqW = if (isExifDimensionsSwapped(orientation)) reqH else reqW
+        val effReqH = if (isExifDimensionsSwapped(orientation)) reqW else reqH
+        val sample = computeInSampleSize(bounds.outWidth, bounds.outHeight, effReqW, effReqH)
         val opts = BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
             inPremultiplied = true
         }
         return runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) }.getOrNull()?.let { bmp ->
-            ensureArgb8888(bmp)
+            val argb = ensureArgb8888(bmp)
+            applyExifOrientation(argb, orientation)
         }
+    }
+
+    private fun readExifOrientation(bytes: ByteArray): Int = runCatching {
+        ByteArrayInputStream(bytes).use { stream ->
+            ExifInterface(stream).getAttributeInt(
+                ExifInterface.TAG_ORIENTATION,
+                ExifInterface.ORIENTATION_NORMAL
+            )
+        }
+    }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+
+    private fun isExifDimensionsSwapped(orientation: Int): Boolean =
+        orientation == ExifInterface.ORIENTATION_ROTATE_90 ||
+            orientation == ExifInterface.ORIENTATION_ROTATE_270 ||
+            orientation == ExifInterface.ORIENTATION_TRANSPOSE ||
+            orientation == ExifInterface.ORIENTATION_TRANSVERSE
+
+    private fun applyExifOrientation(bmp: Bitmap, orientation: Int): Bitmap {
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.setScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.setRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> {
+                matrix.setRotate(180f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.setRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.setRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.setRotate(270f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.setRotate(270f)
+            else -> return bmp
+        }
+        val transformed = runCatching {
+            Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, matrix, true)
+        }.getOrNull() ?: return bmp
+        if (transformed !== bmp && !bmp.isRecycled) {
+            bmp.recycle()
+        }
+        return ensureArgb8888(transformed)
     }
 
     private fun renderDrawableToBitmap(
@@ -441,8 +509,8 @@ object StickerAssetDecoder {
         reqH: Int
     ): Bitmap? {
         val drawable = ContextCompat.getDrawable(context, drawableRes)?.mutate() ?: return null
-        val w = reqW.coerceIn(16, 2048)
-        val h = reqH.coerceIn(16, 2048)
+        val w = reqW.coerceIn(16, 4096)
+        val h = reqH.coerceIn(16, 4096)
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         drawable.setBounds(0, 0, w, h)

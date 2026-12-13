@@ -1,6 +1,9 @@
 package com.example.model
 
+import android.graphics.Color
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import com.example.R
 
 enum class StickerFormat(val extension: String, val label: String) {
     VECTOR_DRAWABLE("xml", "VECTOR"),
@@ -68,3 +71,63 @@ data class StickerUsageEntry(
     val lastUsedMillis: Long,
     val useCount: Int = 1
 )
+
+data class StickerColorAdjustment(
+    val tintColor: Int = 0xFFFF525A.toInt(),
+    val tintIntensity: Float = 0f,      // 0f..1f
+    val brightness: Float = 0f,         // -100f..100f
+    val contrast: Float = 0f,           // -100f..100f
+    val saturation: Float = 0f          // -100f..100f
+) {
+    fun isDefault(): Boolean =
+        tintIntensity <= 0.01f &&
+            kotlin.math.abs(brightness) <= 0.5f &&
+            kotlin.math.abs(contrast) <= 0.5f &&
+            kotlin.math.abs(saturation) <= 0.5f
+}
+
+enum class FrameCategory(@StringRes val labelRes: Int) {
+    DECORATIVE(R.string.frames_cat_decorative),
+    FLORAL(R.string.frames_cat_floral),
+    GAMING(R.string.frames_cat_gaming),
+    NEON(R.string.frames_cat_neon),
+    MINIMAL(R.string.frames_cat_minimal),
+    ROUNDED(R.string.frames_cat_rounded),
+    ARTISTIC(R.string.frames_cat_artistic),
+    CUSTOM(R.string.frames_cat_custom)
+}
+
+data class FramePresetDefinition(
+    val id: String,
+    val name: String,
+    val category: FrameCategory,
+    val defaultPrimaryColor: Int = Color.WHITE,
+    val defaultSecondaryColor: Int = 0xFFFF525A.toInt(),
+    val defaultThicknessPx: Float = 12f,
+    val defaultCornerRadiusDp: Float = 18f
+)
+
+data class StickerFrameStyle(
+    val category: FrameCategory = FrameCategory.MINIMAL,
+    val presetId: String = "frame_minimal_clean",
+    val primaryColor: Int = Color.WHITE,
+    val secondaryColor: Int = 0xFFFF525A.toInt(),
+    val thicknessPx: Float = 12f,
+    val cornerRadiusDp: Float = 18f
+)
+
+data class StudioCategoryCollection(
+    val id: String,
+    val name: String,
+    val categoryIds: List<String>,
+    val keywords: List<String> = emptyList()
+)
+
+fun interface StickerSemanticSearchProvider {
+    fun scoreMatch(
+        query: String,
+        sticker: StickerLibraryAsset,
+        categoryName: String
+    ): Float
+}
+

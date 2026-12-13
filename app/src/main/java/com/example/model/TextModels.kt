@@ -181,6 +181,10 @@ data class TextEmbossStyle(
     val surfaceContrast: Float = 0.6f
 )
 
+enum class OutlinePlacement {
+    OUTER, INNER, BOTH
+}
+
 data class TextOutlineStyle(
     val enabled: Boolean = false,
     val colorInt: Int = Color.BLACK,
@@ -190,7 +194,9 @@ data class TextOutlineStyle(
         enabled = false,
         colors = listOf(0xFFFFD54F.toInt(), 0xFFFF525A.toInt())
     ),
-    val extraStrokes: List<TextStrokeLayer> = emptyList()
+    val extraStrokes: List<TextStrokeLayer> = emptyList(),
+    val placement: OutlinePlacement = OutlinePlacement.OUTER,
+    val roundedEdges: Boolean = true
 )
 
 data class TextGlowStyle(

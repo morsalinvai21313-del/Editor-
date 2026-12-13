@@ -218,6 +218,8 @@ data class StickerOverlayLayer(
     val emboss: ShapeEmbossStyle = ShapeEmbossStyle(),
     val extrusion3d: Text3DStyle = Text3DStyle(enabled = false),
     val blurRadius: Float = 0f,
+    val colorAdjustment: StickerColorAdjustment = StickerColorAdjustment(),
+    val frameStyle: StickerFrameStyle? = null,
     val blendMode: LayerBlendMode = LayerBlendMode.NORMAL,
     val isVisible: Boolean = true,
     val isLocked: Boolean = false,
